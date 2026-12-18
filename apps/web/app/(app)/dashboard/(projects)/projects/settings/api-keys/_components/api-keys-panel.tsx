@@ -290,9 +290,14 @@ function KeyRow({ k }: { k: ApiKeyPublic }) {
   );
 }
 
+/**
+ * Fixed locale + time zone so the server render and the browser hydrate to
+ * the same string (the server runs in UTC, the owner's browser in Dhaka).
+ */
 function formatDate(d: Date | string): string {
   const dt = typeof d === "string" ? new Date(d) : d;
-  return dt.toLocaleString(undefined, {
+  return dt.toLocaleString("en-GB", {
+    timeZone: "Asia/Dhaka",
     year: "numeric",
     month: "short",
     day: "numeric",

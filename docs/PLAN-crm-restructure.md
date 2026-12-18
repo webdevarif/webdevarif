@@ -150,7 +150,15 @@ Changing this is a ~10-line edit in `app/layout.tsx` + CSS variables; reversible
 
 ## 8. Stage log
 - Stage 0 ✅ live backup, staging DB (local Docker, port 55434), app runs on staging at http://localhost:3000, row counts live == staging (58 tables), `db:migrate` up to date.
-- Stage 1 (in progress) ✅ removed English tutor/drills, Smart Feed (+ its cron section), Resume generator, `/api/tts`, `/api/transcribe`; playwright file-tracing re-pointed from the deleted resume-PDF route to the invoice PDF routes so prod invoice PDFs keep working. Typecheck clean; dashboard pages 200, removed pages 404.
+- Stage 1 ✅ removed English tutor/drills, Smart Feed (+ its cron section), Resume generator, `/api/tts`, `/api/transcribe`; playwright file-tracing re-pointed from the deleted resume-PDF route to the invoice PDF routes so prod invoice PDFs keep working. Typecheck clean; dashboard pages 200, removed pages 404.
+- Stage 1+2 ✅ toolbox + MCP v2 + docs (instead of moving files into `packages/toolbox`, which would have rewritten hundreds of imports for no gain, the tools got ONE registry that wraps the existing, untouched lib code):
+  - `apps/web/lib/toolbox/` — `types.ts` (ToolDef), `registry.ts` (25 tools in 8 groups), `calc.ts` (funnel + A/B maths ported out of the old pages), `run.ts` (one validate+run path for MCP and REST), `spec.ts` (docs + markdown generated from the zod schemas).
+  - MCP `/api/mcp` = 13 client/invoice tools + 25 toolbox tools + `toolbox_docs` (39). Any scoped key can connect; every tool re-checks its own scope. Big base64 blobs are stripped from MCP output and it is capped at 60k chars.
+  - REST: `POST /api/v1/tools/<name>`, `GET /api/v1/tools` (`?format=md`), `GET /api/v1/tools/<name>`. The 17 old `/api/v1/*` paths are now 1-line wrappers on the same tools, so existing callers keep working. New scopes: `shopify:read`, `social:read`, `media:write`.
+  - Docs page `/dashboard/api` ("Tools & MCP"): one `<details>` accordion per tool — how it works, input table from the schema, output fields, MCP args + output example + curl, and whether its API key is set on this server. Download .md for handing to another assistant.
+  - Removed the tool form pages (lead tools, all web/SEO tools, strategy tools, image studio, social profile optimizer, listing optimizer page; its results component moved into the Shopify app page that still uses it). Old URLs redirect to the docs. GM Prospecting is parked: hidden from the sidebar, pages kept because the public `/r/<token>` report links import them; Outreach workspace absorbs it in Stage 3.
+  - Fixed a hydration error on the API-keys panel (dates rendered in the server's UTC vs the browser's +06).
+  - Verified on staging: typecheck clean, no new eslint errors (27 pre-existing ones untouched), REST calls (funnel, A/B, sample size, email validator, validation error, missing key), MCP initialize + tools/list (39) + tools/call (website_domain, toolbox_docs), docs page renders with no console errors.
 
 ## 9. Old open decisions (answered above)
 1. Dev against a copy of live (recommended) or live itself?

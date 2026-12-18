@@ -1,32 +1,16 @@
-import { z } from "zod";
-
-import { authenticateApiKey, readJsonBody } from "@/lib/api/auth";
-import { jsonError, jsonOk } from "@/lib/api/respond";
-import { harvestEmails } from "@/lib/audit/email-harvester";
+import { preflight, toolRestHandler } from "@/lib/toolbox/run";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
-const bodySchema = z.object({
-  domain: z.string().trim().min(3, "domain is required").max(200),
-});
+/**
+ * POST /api/v1/leads/email-finder: legacy path for the `email_finder` toolbox tool.
+ * Same as POST /api/v1/tools/email_finder. Definition, docs and input schema
+ * live in lib/toolbox/registry.ts.
+ */
+export const POST = toolRestHandler("email_finder");
 
-export async function POST(req: Request): Promise<Response> {
-  const auth = await authenticateApiKey(req, "leads:read");
-  if (!auth.ok) return auth.response;
-
-  const body = await readJsonBody(req);
-  if (!body.ok) return body.response;
-
-  const parsed = bodySchema.safeParse(body.value);
-  if (!parsed.success) {
-    return jsonError("VALIDATION_FAILED", parsed.error.issues[0]?.message ?? "Invalid body.", 400);
-  }
-
-  try {
-    const result = await harvestEmails(parsed.data.domain);
-    return jsonOk(result);
-  } catch (err) {
-    return jsonError("INTERNAL", err instanceof Error ? err.message : "Failed.", 500);
-  }
+export function OPTIONS(): Response {
+  return preflight();
 }

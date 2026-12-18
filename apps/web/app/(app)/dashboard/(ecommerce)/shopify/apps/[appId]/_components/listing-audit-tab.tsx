@@ -6,7 +6,7 @@ import { Button } from "@kit/ui/button";
 import { Input } from "@kit/ui/input";
 
 import { setAppStoreUrlAction } from "../_lib/actions";
-import { ListingOptimizerResults } from "../../../listing-optimizer/_components/listing-optimizer-results";
+import { ListingOptimizerResults } from "./listing-optimizer-results";
 
 type Props = {
   appGid: string;

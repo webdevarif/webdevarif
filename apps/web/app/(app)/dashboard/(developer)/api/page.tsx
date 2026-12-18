@@ -4,112 +4,169 @@ import { listApiKeys } from "@kit/database";
 
 import { API_SCOPES } from "@/lib/api/scopes";
 import { requireUser } from "@/lib/auth/session";
+import { TRACKER_TOOL_SCOPES, listClientTrackerToolDocs } from "@/lib/mcp/catalog";
+import { allToolSpecs } from "@/lib/toolbox/spec";
+import { TOOL_GROUPS } from "@/lib/toolbox/types";
 
 import { ApiKeysPanel } from "@/app/(app)/dashboard/(projects)/projects/settings/api-keys/_components/api-keys-panel";
 
-import { ApiDocs } from "./_components/api-docs";
-import { ExportButton } from "./_components/export-button";
+import { CodeBlock } from "./_components/code-block";
+import { ToolAccordion, TrackerToolAccordion } from "./_components/tool-accordion";
 
 export const metadata = {
-  title: "API & Docs · webdevarif",
+  title: "Tools & MCP · webdevarif",
 };
 
-export default async function DeveloperApiPage() {
+/**
+ * Documentation for every reusable tool. There are deliberately no forms
+ * here: tools run from Hermes / Claude over MCP, or over REST. Everything on
+ * this page is generated from lib/toolbox/registry.ts and the MCP tracker
+ * definitions, so it always matches what the endpoints really accept.
+ */
+export default async function ToolsDocsPage() {
   const user = await requireUser();
-  const [keys, baseUrl] = await Promise.all([
-    listApiKeys(user.id),
-    resolveBaseUrl(),
-  ]);
+  const [keys, baseUrl] = await Promise.all([listApiKeys(user.id), resolveBaseUrl()]);
+  const specs = allToolSpecs({ withEnvStatus: true });
+  const trackerTools = listClientTrackerToolDocs();
+  const notReady = specs.filter((s) => s.requires.some((r) => r.configured === false)).length;
+
+  const mcpUrl = `${baseUrl}/api/mcp`;
+  const claudeCmd = `claude mcp add --transport http webdevarif ${mcpUrl} \\\n  --header "Authorization: Bearer <your api key>"`;
+  const hermesYaml = `mcp_servers:\n  webdevarif:\n    url: ${mcpUrl}\n    headers:\n      Authorization: "Bearer \${WEBDEVARIF_API_KEY}"`;
+
+  const chip =
+    "rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground";
 
   return (
-    <div className="mx-auto max-w-4xl px-6 py-10 sm:px-8">
-      <header className="mb-8">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-label">— developers</p>
-            <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-              API Docs
-            </h1>
-            <p className="text-comment mt-2">
-              {`// call your tools from anywhere — create a key, send a POST, get JSON back`}
-            </p>
-          </div>
-          <ExportButton baseUrl={baseUrl} />
-        </div>
-      </header>
-
-      <GettingStarted baseUrl={baseUrl} />
-
-      <section className="mt-12">
-        <ApiKeysPanel keys={keys} />
-      </section>
-
-      <section className="mt-12 space-y-4">
+    <div className="mx-auto max-w-5xl px-6 py-10 sm:px-8">
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="text-xl font-semibold">Endpoints</h2>
-          <p className="text-comment mt-1">
-            {`// each endpoint requires a key with the matching scope`}
+          <p className="text-label">— developers</p>
+          <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Tools &amp; MCP</h1>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+            Every reusable tool, as documentation only. Run them from Hermes, Claude or any MCP
+            client, or over REST with an API key. Open a tool to see how it works, what to send and
+            what comes back.
           </p>
         </div>
-        <ApiDocs baseUrl={baseUrl} />
-      </section>
+        <a
+          href="/api/v1/tools?format=md"
+          download="webdevarif-tools.md"
+          className="inline-flex h-8 items-center rounded-md border border-border px-3 text-sm transition-colors hover:bg-muted/40"
+        >
+          Download .md
+        </a>
+      </header>
+
+      <dl className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Stat label="Toolbox tools" value={specs.length} />
+        <Stat label="Client & invoice tools" value={trackerTools.length} />
+        <Stat label="Groups" value={TOOL_GROUPS.length + 1} />
+        <Stat label="Waiting for a key" value={notReady} warn={notReady > 0} />
+      </dl>
+
+      <nav aria-label="Tool groups" className="mt-6 flex flex-wrap gap-2">
+        {TOOL_GROUPS.map((g) => (
+          <a key={g.id} href={`#group-${g.id}`} className={chip}>
+            {g.label}
+          </a>
+        ))}
+        <a href="#group-clients" className={chip}>
+          Clients &amp; invoices
+        </a>
+        <a href="#connect" className={chip}>
+          Connect &amp; keys
+        </a>
+      </nav>
+
+      <div className="mt-10 space-y-12">
+        {TOOL_GROUPS.map((g) => {
+          const inGroup = specs.filter((s) => s.group === g.id);
+          if (!inGroup.length) return null;
+          return (
+            <section key={g.id} id={`group-${g.id}`} className="scroll-mt-24 space-y-3">
+              <GroupHeading title={g.label} blurb={g.blurb} count={inGroup.length} />
+              <div className="space-y-2">
+                {inGroup.map((s) => (
+                  <ToolAccordion key={s.name} spec={s} baseUrl={baseUrl} />
+                ))}
+              </div>
+            </section>
+          );
+        })}
+
+        <section id="group-clients" className="scroll-mt-24 space-y-3">
+          <GroupHeading
+            title="Clients & invoices"
+            blurb="Log priced work for a client, turn it into a PDF invoice, send it and record payment."
+            count={trackerTools.length}
+          />
+          <div className="space-y-2">
+            {trackerTools.map((t) => (
+              <TrackerToolAccordion
+                key={t.name}
+                name={t.name}
+                description={t.description}
+                scope={TRACKER_TOOL_SCOPES[t.name]}
+                fields={t.fields}
+              />
+            ))}
+          </div>
+        </section>
+
+        <section id="connect" className="scroll-mt-24 space-y-5">
+          <GroupHeading
+            title="Connect & keys"
+            blurb="One API key, one MCP URL. The key's scopes decide which tools it may run."
+          />
+          <div className="grid gap-3 lg:grid-cols-2">
+            <CodeBlock label="MCP url (streamable http)" code={mcpUrl} />
+            <CodeBlock
+              label="REST"
+              code={`POST ${baseUrl}/api/v1/tools/<name>\nGET  ${baseUrl}/api/v1/tools        (list as JSON)\nGET  ${baseUrl}/api/v1/tools?format=md`}
+            />
+            <CodeBlock label="Claude Code" code={claudeCmd} />
+            <CodeBlock label="Hermes config.yaml" code={hermesYaml} />
+          </div>
+          <div className="rounded-lg border border-border bg-card p-4">
+            <p className="text-label">Scopes</p>
+            <ul className="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+              {API_SCOPES.map((s) => (
+                <li key={s.id} className="text-xs text-muted-foreground">
+                  <code className="font-mono text-foreground">{s.id}</code> — {s.description}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <ApiKeysPanel keys={keys} />
+        </section>
+      </div>
     </div>
   );
 }
 
-function GettingStarted({ baseUrl }: { baseUrl: string }) {
+function GroupHeading({ title, blurb, count }: { title: string; blurb: string; count?: number }) {
   return (
-    <section className="space-y-5 rounded-xl border border-border bg-card p-5">
+    <div className="flex items-end justify-between gap-4 border-b border-border pb-2">
       <div>
-        <h2 className="text-xl font-semibold">Getting started</h2>
-        <p className="text-comment mt-1">
-          {`// server-to-server REST — authenticate with a bearer key`}
-        </p>
+        <h2 className="text-xl font-semibold">{title}</h2>
+        <p className="mt-0.5 text-sm text-muted-foreground">{blurb}</p>
       </div>
+      {count != null ? <span className="text-meta shrink-0">{count} tools</span> : null}
+    </div>
+  );
+}
 
-      <ol className="space-y-3 text-sm text-muted-foreground">
-        <li>
-          <span className="font-semibold text-foreground">1.</span> Create an
-          API key below and copy it — it is shown only once.
-        </li>
-        <li>
-          <span className="font-semibold text-foreground">2.</span> Send the key
-          on every request:{" "}
-          <code className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-xs">
-            Authorization: Bearer tm_…
-          </code>
-        </li>
-        <li>
-          <span className="font-semibold text-foreground">3.</span> POST JSON to
-          an endpoint below. The base URL is{" "}
-          <code className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-xs">
-            {baseUrl}
-          </code>
-        </li>
-      </ol>
-
-      <div className="space-y-2">
-        <p className="text-label">Scopes</p>
-        <ul className="space-y-1.5">
-          {API_SCOPES.map((s) => (
-            <li key={s.id} className="text-xs">
-              <code className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-foreground">
-                {s.id}
-              </code>
-              <span className="ml-2 text-muted-foreground">
-                — {s.description}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="rounded-lg border border-border bg-background/60 p-3">
-        <p className="text-comment text-xs">
-          {`// keep keys secret — they are not meant for browser-side code. responses are { ok, data } on success or { ok: false, error } on failure.`}
-        </p>
-      </div>
-    </section>
+function Stat({ label, value, warn }: { label: string; value: number; warn?: boolean }) {
+  return (
+    <div className="rounded-lg border border-border bg-card px-4 py-3">
+      <dt className="text-label">{label}</dt>
+      <dd
+        className={`mt-1.5 font-mono text-2xl font-semibold tabular-nums ${warn ? "text-warning" : "text-foreground"}`}
+      >
+        {value}
+      </dd>
+    </div>
   );
 }
 

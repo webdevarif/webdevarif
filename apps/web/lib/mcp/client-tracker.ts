@@ -107,11 +107,25 @@ export function buildClientTrackerServer(
   key: ApiKeyRow,
   baseUrl: string,
 ): McpServer {
-  const userId = key.userId;
   const server = new McpServer(
     { name: "webdevarif-client-tracker", version: "1.0.0" },
     { capabilities: { tools: {} } },
   );
+  registerClientTrackerTools(server, key, baseUrl);
+  return server;
+}
+
+/**
+ * Register the client/invoice tools onto any MCP server. Split out so the
+ * combined `/api/mcp` server can mount them next to the toolbox, and so the
+ * docs page can enumerate them with a recording stub (handlers never run).
+ */
+export function registerClientTrackerTools(
+  server: Pick<McpServer, "registerTool">,
+  key: ApiKeyRow,
+  baseUrl: string,
+): void {
+  const userId = key.userId;
 
   // ─── Clients ────────────────────────────────────────────────────────
 
@@ -854,6 +868,4 @@ export function buildClientTrackerServer(
       );
     },
   );
-
-  return server;
 }

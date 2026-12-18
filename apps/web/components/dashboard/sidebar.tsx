@@ -7,28 +7,19 @@ import { useMemo, useState } from "react";
 
 import {
   BarChartIcon as BarChart3,
-  BeakerIcon as Beaker,
   BuildingIcon as Building,
-  CheckIcon as Check,
   ChevronDownIcon as ChevronDown,
   CodeIcon as Code2,
   DashboardIcon as LayoutDashboard,
   FileTextIcon as FileText,
   LinkIcon,
   MagicWandIcon as MagicWand,
-  GaugeIcon as Gauge,
   GlobeIcon as Globe,
-  MapPinIcon as MapPin,
-  MousePointerIcon as MousePointer2,
   NetworkIcon as Network,
   RocketIcon as Rocket,
-  SearchIcon as Search,
   SettingsIcon as Settings,
   ShoppingCartIcon as ShoppingCart,
-  SmartphoneIcon as Smartphone,
-  SparklesIcon as Sparkles,
   StoreIcon as Store,
-  TargetIcon as Target,
   VideoIcon as Video,
 } from "@kit/ui/icons";
 
@@ -64,9 +55,13 @@ const pinnedNav: NavLeaf[] = [
   { href: "/dashboard/outreach", label: "Outreach", icon: Rocket },
   { href: "/dashboard/videos", label: "Videos", icon: Video },
   { href: "/dashboard/link-shortener", label: "Link Shortener", icon: LinkIcon },
-  { href: "/dashboard/api", label: "API Docs", icon: Code2 },
+  { href: "/dashboard/api", label: "Tools & MCP", icon: Code2 },
 ];
 
+// Scrapers, audits and AI analysers have no forms any more: they run over
+// MCP / REST and are documented under Tools & MCP. GM Prospecting is parked
+// (its pages still exist for the public /r report links) until the
+// Outreach workspace absorbs it.
 const categories: NavCategory[] = [
   {
     id: "clients",
@@ -109,158 +104,21 @@ const categories: NavCategory[] = [
           },
         ],
       },
-    ],
-  },
-  {
-    id: "lead-generate",
-    label: "Lead Generate",
-    subgroups: [
-      {
-        id: "gmb",
-        label: "Google My Business",
-        icon: MapPin,
-        items: [
-          { href: "/dashboard/gm-prospecting", label: "GM Prospecting", icon: Store },
-          {
-            href: "/dashboard/gm-prospecting/reports",
-            label: "Reports",
-            icon: FileText,
-          },
-        ],
-      },
-      {
-        id: "shopify-hunting",
-        label: "Shopify Stores",
-        icon: ShoppingCart,
-        items: [
-          {
-            href: "/dashboard/tools/shopify-store-hunter",
-            label: "Store Hunter",
-            icon: Target,
-          },
-        ],
-      },
-      {
-        id: "contact-discovery",
-        label: "Contact Discovery",
-        icon: Search,
-        items: [
-          {
-            href: "/dashboard/tools/email-finder",
-            label: "Email Finder",
-            icon: Search,
-          },
-          {
-            href: "/dashboard/tools/email-validator",
-            label: "Email Validator",
-            icon: Check,
-          },
-        ],
-      },
-    ],
-  },
-  {
-    id: "website-digital",
-    label: "Web & Digital",
-    subgroups: [
-      {
-        id: "website-foundations",
-        label: "Website Foundations",
-        icon: Globe,
-        items: [
-          {
-            href: "/dashboard/tools/domain-hosting",
-            label: "Domain & Hosting",
-            icon: Globe,
-          },
-          {
-            href: "/dashboard/tools/website-speed",
-            label: "Website Speed",
-            icon: Gauge,
-          },
-          {
-            href: "/dashboard/tools/mobile-responsiveness",
-            label: "Mobile Responsiveness",
-            icon: Smartphone,
-          },
-          {
-            href: "/dashboard/tools/cms-detector",
-            label: "CMS Detector",
-            icon: Code2,
-          },
-        ],
-      },
-      {
-        id: "advanced-seo",
-        label: "Advanced SEO",
-        icon: Sparkles,
-        items: [
-          {
-            href: "/dashboard/tools/ai-seo",
-            label: "AI SEO",
-            icon: Sparkles,
-          },
-          {
-            href: "/dashboard/tools/geo",
-            label: "GEO",
-            icon: Sparkles,
-          },
-          {
-            href: "/dashboard/tools/semantic-seo",
-            label: "Semantic SEO",
-            icon: Network,
-          },
-          {
-            href: "/dashboard/tools/entity-seo",
-            label: "Entity SEO",
-            icon: Network,
-          },
-        ],
-      },
-      {
-        id: "cro",
-        label: "CRO",
-        icon: MousePointer2,
-        items: [
-          {
-            href: "/dashboard/tools/ab-testing",
-            label: "A/B Testing",
-            icon: Beaker,
-          },
-        ],
-      },
-    ],
-  },
-  {
-    id: "ecommerce",
-    label: "E-commerce",
-    subgroups: [
       {
         id: "shopify",
-        label: "Shopify",
+        label: "Shopify Apps",
         icon: ShoppingCart,
-        items: [
-          {
-            href: "/dashboard/shopify",
-            label: "Apps",
-            icon: Store,
-          },
-          {
-            href: "/dashboard/shopify/listing-optimizer",
-            label: "Listing Optimizer",
-            icon: Rocket,
-          },
-        ],
+        items: [{ href: "/dashboard/shopify", label: "Apps", icon: Store }],
       },
     ],
   },
   {
-    id: "social-media",
-    label: "Social Media",
+    id: "content",
+    label: "Content",
     subgroups: [
       {
         id: "social-content",
-        label: "Content",
+        label: "Social",
         icon: MagicWand,
         items: [
           {
@@ -268,66 +126,6 @@ const categories: NavCategory[] = [
             label: "Social Studio",
             icon: MagicWand,
           },
-        ],
-      },
-      {
-        id: "social-tools",
-        label: "Profile Tools",
-        icon: Target,
-        items: [
-          {
-            href: "/dashboard/tools/social-profile-optimizer",
-            label: "Profile Optimizer",
-            icon: Sparkles,
-          },
-        ],
-      },
-    ],
-  },
-  {
-    id: "strategy",
-    label: "Strategy & AI",
-    subgroups: [
-      {
-        id: "competitive",
-        label: "Research",
-        icon: Target,
-        items: [
-          {
-            href: "/dashboard/tools/competitor-finder",
-            label: "Competitor Finder",
-            icon: Search,
-          },
-          {
-            href: "/dashboard/tools/competitor-analysis",
-            label: "Competitor Analysis",
-            icon: Target,
-          },
-          {
-            href: "/dashboard/tools/buyer-persona",
-            label: "Buyer Persona",
-            icon: Network,
-          },
-          {
-            href: "/dashboard/tools/marketing-funnel",
-            label: "Marketing Funnel",
-            icon: BarChart3,
-          },
-        ],
-      },
-      {
-        id: "ai",
-        label: "AI Tools",
-        icon: Sparkles,
-        items: [
-          { href: "/dashboard/ai/image-studio", label: "Image Studio", icon: MagicWand },
-        ],
-      },
-      {
-        id: "career",
-        label: "Career",
-        icon: FileText,
-        items: [
           { href: "/dashboard/profile", label: "My Profile", icon: Network },
         ],
       },
@@ -433,21 +231,25 @@ export function SidebarContent({
           />
         ))}
 
-        {/* Workspace footer items */}
-        <div className="mt-6 px-3">
-          <p className="text-label">workspace</p>
-        </div>
-        <ul className="mt-2 space-y-0.5">
-          {workspaceNav.map((leaf) => (
-            <li key={leaf.href}>
-              <LeafLink
-                leaf={leaf}
-                activeHref={activeHref}
-                onNavigate={onNavigate}
-              />
-            </li>
-          ))}
-        </ul>
+        {/* Workspace footer items (filled when workspaces land, Stage 3) */}
+        {workspaceNav.length > 0 ? (
+          <>
+            <div className="mt-6 px-3">
+              <p className="text-label">workspace</p>
+            </div>
+            <ul className="mt-2 space-y-0.5">
+              {workspaceNav.map((leaf) => (
+                <li key={leaf.href}>
+                  <LeafLink
+                    leaf={leaf}
+                    activeHref={activeHref}
+                    onNavigate={onNavigate}
+                  />
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
       </nav>
 
       <div className="border-t border-border px-5 py-4">

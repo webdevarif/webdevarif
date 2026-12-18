@@ -1,10 +1,10 @@
 import type { NextConfig } from "next";
 
-// Tools that moved into /dashboard/tools/* in the protected-routes
-// refactor. Used to scope legacy /tools/* redirects so they don't
-// hijack the PUBLIC marketing tools at /tools/css-clamp-generator,
-// /tools/css-box-shadow-generator, etc. (see (marketing)/tools/).
-const PROTECTED_TOOL_SLUGS = [
+// Old dashboard tool slugs. Their form pages were removed: the tools now
+// run over MCP / REST and are documented at /dashboard/api. Old links land
+// on those docs. Scoped by slug so the PUBLIC marketing tools at
+// /tools/css-clamp-generator etc. (see (marketing)/tools/) are untouched.
+const RETIRED_TOOL_SLUGS = [
   "ab-testing",
   "ai-seo",
   "buyer-persona",
@@ -18,10 +18,10 @@ const PROTECTED_TOOL_SLUGS = [
   "geo",
   "marketing-funnel",
   "mobile-responsiveness",
+  "resume-generator",
   "semantic-seo",
   "shopify-store-hunter",
   "social-profile-optimizer",
-  "social-studio",
   "website-speed",
 ] as const;
 
@@ -86,26 +86,21 @@ const nextConfig: NextConfig = {
       { source: "/projects", destination: "/dashboard/projects", permanent: true },
       { source: "/gm-prospecting/:rest*", destination: "/dashboard/gm-prospecting/:rest*", permanent: true },
       { source: "/gm-prospecting", destination: "/dashboard/gm-prospecting", permanent: true },
-      // /tools/* is shared between PUBLIC marketing tools (CSS Clamp,
-      // Box Shadow, Gradient, Schema generators, etc. — see
-      // (marketing)/tools/) and the PROTECTED dashboard tools. A blanket
-      // /tools/:rest* redirect would hijack the public tools, so we
-      // enumerate only the protected slugs that moved into /dashboard/.
-      ...PROTECTED_TOOL_SLUGS.flatMap((slug) => [
-        {
-          source: `/tools/${slug}`,
-          destination: `/dashboard/tools/${slug}`,
-          permanent: true,
-        },
-        {
-          source: `/tools/${slug}/:rest*`,
-          destination: `/dashboard/tools/${slug}/:rest*`,
-          permanent: true,
-        },
+      // /tools/* is shared with the PUBLIC marketing tools, so only the
+      // retired dashboard slugs are redirected (to the tool docs).
+      ...RETIRED_TOOL_SLUGS.flatMap((slug) => [
+        { source: `/tools/${slug}/:rest*`, destination: "/dashboard/api", permanent: false },
+        { source: `/tools/${slug}`, destination: "/dashboard/api", permanent: false },
+        { source: `/dashboard/tools/${slug}/:rest*`, destination: "/dashboard/api", permanent: false },
+        { source: `/dashboard/tools/${slug}`, destination: "/dashboard/api", permanent: false },
       ]),
+      { source: "/tools/social-studio/:rest*", destination: "/dashboard/tools/social-studio/:rest*", permanent: true },
+      { source: "/tools/social-studio", destination: "/dashboard/tools/social-studio", permanent: true },
+      { source: "/dashboard/shopify/listing-optimizer", destination: "/dashboard/api#tool-shopify_listing_audit", permanent: false },
+      { source: "/dashboard/ai/:rest*", destination: "/dashboard/api#group-media", permanent: false },
       { source: "/shopify/:rest*", destination: "/dashboard/shopify/:rest*", permanent: true },
       { source: "/shopify", destination: "/dashboard/shopify", permanent: true },
-      { source: "/ai/:rest*", destination: "/dashboard/ai/:rest*", permanent: true },
+      { source: "/ai/:rest*", destination: "/dashboard/api#group-media", permanent: false },
       { source: "/profile/:rest*", destination: "/dashboard/profile/:rest*", permanent: true },
       { source: "/profile", destination: "/dashboard/profile", permanent: true },
       { source: "/outreach/:rest*", destination: "/dashboard/outreach/:rest*", permanent: true },

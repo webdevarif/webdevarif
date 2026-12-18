@@ -1,33 +1,16 @@
-import { z } from "zod";
-
-import { authenticateApiKey, readJsonBody } from "@/lib/api/auth";
-import { jsonError, jsonOk } from "@/lib/api/respond";
-import { huntShopifyStores } from "@/lib/ai/shopify-store-hunter";
+import { preflight, toolRestHandler } from "@/lib/toolbox/run";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
-const bodySchema = z.object({
-  niche: z.string().trim().min(2, "niche is required").max(200),
-  country: z.string().trim().min(2, "country is required").max(100),
-});
+/**
+ * POST /api/v1/leads/shopify-hunter: legacy path for the `shopify_store_hunter` toolbox tool.
+ * Same as POST /api/v1/tools/shopify_store_hunter. Definition, docs and input schema
+ * live in lib/toolbox/registry.ts.
+ */
+export const POST = toolRestHandler("shopify_store_hunter");
 
-export async function POST(req: Request): Promise<Response> {
-  const auth = await authenticateApiKey(req, "leads:read");
-  if (!auth.ok) return auth.response;
-
-  const body = await readJsonBody(req);
-  if (!body.ok) return body.response;
-
-  const parsed = bodySchema.safeParse(body.value);
-  if (!parsed.success) {
-    return jsonError("VALIDATION_FAILED", parsed.error.issues[0]?.message ?? "Invalid body.", 400);
-  }
-
-  try {
-    const result = await huntShopifyStores(parsed.data);
-    return jsonOk(result);
-  } catch (err) {
-    return jsonError("INTERNAL", err instanceof Error ? err.message : "Failed.", 500);
-  }
+export function OPTIONS(): Response {
+  return preflight();
 }

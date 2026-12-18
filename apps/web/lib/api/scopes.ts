@@ -55,7 +55,23 @@ export const API_SCOPES = [
     id: "strategy:read",
     label: "Strategy & Research",
     description:
-      "Competitor finder, competitor analysis, and buyer persona generator.",
+      "Competitor finder and analysis, buyer personas, funnel and A/B-test calculators.",
+  },
+  {
+    id: "shopify:read",
+    label: "Shopify Tools",
+    description: "Shopify App Store listing audit.",
+  },
+  {
+    id: "social:read",
+    label: "Social Tools",
+    description: "Social profile review from a screenshot or URL.",
+  },
+  {
+    id: "media:write",
+    label: "Image Tools",
+    description:
+      "Generate and critique images (each call costs money on OpenRouter).",
   },
   {
     id: "focus:write",

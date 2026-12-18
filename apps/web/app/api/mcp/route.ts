@@ -1,4 +1,4 @@
-import { createMcpHandler } from "@modelcontextprotocol/server";
+import { McpServer, createMcpHandler } from "@modelcontextprotocol/server";
 
 import {
   findActiveApiKeyByHash,
@@ -6,7 +6,9 @@ import {
   type ApiKeyRow,
 } from "@kit/database";
 
-import { buildClientTrackerServer } from "@/lib/mcp/client-tracker";
+import { ALL_SCOPES } from "@/lib/api/scopes";
+import { registerClientTrackerTools } from "@/lib/mcp/client-tracker";
+import { registerToolboxTools } from "@/lib/mcp/toolbox";
 import { extractBearerToken, hashApiKey } from "@/lib/tracker/api-key";
 import { allow } from "@/lib/tracker/rate-limit";
 
@@ -15,28 +17,24 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Remote MCP endpoint for the Client Tracker.
+ * Remote MCP endpoint: the Client Tracker (clients, tasks, invoices) plus the
+ * toolbox (maps, leads, website, SEO, strategy, Shopify, social, images).
  *
  * Streamable HTTP, stateless — one server instance per request, so any node
  * can serve any call and nothing has to be kept warm between them.
  *
- * Auth reuses the dashboard's existing API keys rather than inventing a
- * second credential: `Authorization: Bearer <key>` is hashed and looked up
- * exactly the way `/api/v1/*` does it. Connecting needs any ONE of the four
- * tracker scopes; each individual tool then re-checks the specific scope it
- * needs, so a read-only key can browse but never bill.
+ * Auth reuses the dashboard's API keys: `Authorization: Bearer <key>` is
+ * hashed and looked up exactly the way `/api/v1/*` does it. Any scope lets a
+ * key connect; every tool then re-checks the specific scope it needs, so a
+ * read-only key can browse but never bill, and a leads key cannot run the
+ * paid image tools.
  *
  * Connect from Claude Code:
  *   claude mcp add --transport http webdevarif https://<host>/api/mcp \
- *     --header "Authorization: Bearer tm_xxx"
+ *     --header "Authorization: Bearer <key>"
  */
-
-const TRACKER_SCOPES = [
-  "clients:read",
-  "clients:write",
-  "invoices:read",
-  "invoices:write",
-];
+/** Any known scope may connect; each tool re-checks the one it needs. */
+const CONNECT_SCOPES: readonly string[] = ALL_SCOPES;
 
 /** Generous for an agent, still capped if a key ever leaks. */
 const PER_MINUTE = 120;
@@ -66,7 +64,7 @@ function unauthorized(message: string, status = 401): Response {
       headers: {
         ...CORS_HEADERS,
         ...(status === 401
-          ? { "WWW-Authenticate": 'Bearer realm="webdevarif-client-tracker"' }
+          ? { "WWW-Authenticate": 'Bearer realm="webdevarif"' }
           : {}),
       },
     },
@@ -89,11 +87,11 @@ async function authenticate(req: Request): Promise<AuthOutcome> {
     return { ok: false, response: unauthorized("Invalid or revoked API key.") };
   }
 
-  if (!TRACKER_SCOPES.some((s) => key.scopes.includes(s))) {
+  if (!CONNECT_SCOPES.some((s) => key.scopes.includes(s))) {
     return {
       ok: false,
       response: unauthorized(
-        `This key has no Client Tracker scopes. Grant at least one of: ${TRACKER_SCOPES.join(", ")}.`,
+        "This key has no scopes. Edit it under Projects → API Keys and grant the scopes for the tools you want.",
         403,
       ),
     };
@@ -147,7 +145,13 @@ const handler = createMcpHandler(({ authInfo }) => {
     // beats silently handing out an unscoped server.
     throw new Error("MCP handler invoked without verified auth context");
   }
-  return buildClientTrackerServer(extra.key, extra.baseUrl);
+  const server = new McpServer(
+    { name: "webdevarif", version: "2.0.0" },
+    { capabilities: { tools: {} } },
+  );
+  registerClientTrackerTools(server, extra.key, extra.baseUrl);
+  registerToolboxTools(server, extra.key, extra.baseUrl);
+  return server;
 });
 
 export async function POST(req: Request): Promise<Response> {
@@ -180,7 +184,7 @@ export async function POST(req: Request): Promise<Response> {
 export async function GET(): Promise<Response> {
   return Response.json(
     {
-      name: "webdevarif-client-tracker",
+      name: "webdevarif",
       transport: "streamable-http",
       mode: "stateless",
       hint: 'POST JSON-RPC here with "Authorization: Bearer <api key>". Add it to Claude Code with: claude mcp add --transport http webdevarif <this-url> --header "Authorization: Bearer <key>"',
