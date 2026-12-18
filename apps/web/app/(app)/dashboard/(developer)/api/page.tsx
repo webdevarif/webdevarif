@@ -4,7 +4,7 @@ import { listApiKeys } from "@kit/database";
 
 import { API_SCOPES } from "@/lib/api/scopes";
 import { requireUser } from "@/lib/auth/session";
-import { TRACKER_TOOL_SCOPES, listClientTrackerToolDocs } from "@/lib/mcp/catalog";
+import { CRM_TOOL_SCOPES, TRACKER_TOOL_SCOPES, listClientTrackerToolDocs, listCrmToolDocs } from "@/lib/mcp/catalog";
 import { allToolSpecs } from "@/lib/toolbox/spec";
 import { TOOL_GROUPS } from "@/lib/toolbox/types";
 
@@ -28,6 +28,7 @@ export default async function ToolsDocsPage() {
   const [keys, baseUrl] = await Promise.all([listApiKeys(user.id), resolveBaseUrl()]);
   const specs = allToolSpecs({ withEnvStatus: true });
   const trackerTools = listClientTrackerToolDocs();
+  const crmTools = listCrmToolDocs();
   const notReady = specs.filter((s) => s.requires.some((r) => r.configured === false)).length;
 
   const mcpUrl = `${baseUrl}/api/mcp`;
@@ -60,8 +61,8 @@ export default async function ToolsDocsPage() {
 
       <dl className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Toolbox tools" value={specs.length} />
-        <Stat label="Client & invoice tools" value={trackerTools.length} />
-        <Stat label="Groups" value={TOOL_GROUPS.length + 1} />
+        <Stat label="CRM, client & invoice tools" value={crmTools.length + trackerTools.length} />
+        <Stat label="Groups" value={TOOL_GROUPS.length + 2} />
         <Stat label="Waiting for a key" value={notReady} warn={notReady > 0} />
       </dl>
 
@@ -71,6 +72,9 @@ export default async function ToolsDocsPage() {
             {g.label}
           </a>
         ))}
+        <a href="#group-crm" className={chip}>
+          CRM
+        </a>
         <a href="#group-clients" className={chip}>
           Clients &amp; invoices
         </a>
@@ -94,6 +98,25 @@ export default async function ToolsDocsPage() {
             </section>
           );
         })}
+
+        <section id="group-crm" className="scroll-mt-24 space-y-3">
+          <GroupHeading
+            title="CRM"
+            blurb="Workspaces, items (tasks, posts, videos, outreach), goals and the activity diary. This is how Hermes reads where things stand and writes what it did."
+            count={crmTools.length}
+          />
+          <div className="space-y-2">
+            {crmTools.map((t) => (
+              <TrackerToolAccordion
+                key={t.name}
+                name={t.name}
+                description={t.description}
+                scope={CRM_TOOL_SCOPES[t.name]}
+                fields={t.fields}
+              />
+            ))}
+          </div>
+        </section>
 
         <section id="group-clients" className="scroll-mt-24 space-y-3">
           <GroupHeading

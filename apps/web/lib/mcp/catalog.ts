@@ -8,6 +8,9 @@ import type { ApiKeyRow } from "@kit/database";
 import { fieldsOf, type ToolField } from "@/lib/toolbox/spec";
 
 import { registerClientTrackerTools } from "./client-tracker";
+import { registerCrmTools } from "./crm";
+
+export { CRM_TOOL_SCOPES } from "./crm";
 
 export type McpToolDoc = { name: string; description: string; fields: ToolField[] };
 
@@ -17,6 +20,16 @@ export type McpToolDoc = { name: string; description: string; fields: ToolField[
  * from the real tool definitions.
  */
 export function listClientTrackerToolDocs(): McpToolDoc[] {
+  return record((server, key) => registerClientTrackerTools(server, key, ""));
+}
+
+export function listCrmToolDocs(): McpToolDoc[] {
+  return record((server, key) => registerCrmTools(server, key));
+}
+
+function record(
+  register: (server: Pick<McpServer, "registerTool">, key: ApiKeyRow) => void,
+): McpToolDoc[] {
   const out: McpToolDoc[] = [];
   const recorder = {
     registerTool(name: string, config: { description?: string; inputSchema?: z.ZodObject }) {
@@ -30,7 +43,7 @@ export function listClientTrackerToolDocs(): McpToolDoc[] {
   } as unknown as Pick<McpServer, "registerTool">;
 
   const stubKey = { id: "docs", userId: "docs", scopes: [] } as unknown as ApiKeyRow;
-  registerClientTrackerTools(recorder, stubKey, "");
+  register(recorder, stubKey);
   return out;
 }
 

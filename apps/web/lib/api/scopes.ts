@@ -22,6 +22,16 @@ export type ApiScope = {
 
 export const API_SCOPES = [
   {
+    id: "crm:read",
+    label: "CRM — Read",
+    description: "Read workspaces, items, goals, activity and the overview (where do I stand).",
+  },
+  {
+    id: "crm:write",
+    label: "CRM — Write",
+    description: "Create and update workspaces, items, goals, and log what was done.",
+  },
+  {
     id: "summary:read",
     label: "Project Summary",
     description:

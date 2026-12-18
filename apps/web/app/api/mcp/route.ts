@@ -8,6 +8,7 @@ import {
 
 import { ALL_SCOPES } from "@/lib/api/scopes";
 import { registerClientTrackerTools } from "@/lib/mcp/client-tracker";
+import { registerCrmTools } from "@/lib/mcp/crm";
 import { registerToolboxTools } from "@/lib/mcp/toolbox";
 import { extractBearerToken, hashApiKey } from "@/lib/tracker/api-key";
 import { allow } from "@/lib/tracker/rate-limit";
@@ -17,7 +18,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Remote MCP endpoint: the Client Tracker (clients, tasks, invoices) plus the
+ * Remote MCP endpoint: the CRM (workspaces, items, goals, activity), the
+ * Client Tracker (clients, tasks, invoices) and the
  * toolbox (maps, leads, website, SEO, strategy, Shopify, social, images).
  *
  * Streamable HTTP, stateless — one server instance per request, so any node
@@ -149,6 +151,7 @@ const handler = createMcpHandler(({ authInfo }) => {
     { name: "webdevarif", version: "2.0.0" },
     { capabilities: { tools: {} } },
   );
+  registerCrmTools(server, extra.key);
   registerClientTrackerTools(server, extra.key, extra.baseUrl);
   registerToolboxTools(server, extra.key, extra.baseUrl);
   return server;

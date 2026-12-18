@@ -1,0 +1,257 @@
+import Link from "next/link";
+
+import type { WorkItemRow, WorkspaceRow } from "@kit/database";
+import { cn } from "@kit/ui/lib/utils";
+
+import { setItemStatusAction } from "@/app/(app)/dashboard/_crm/actions";
+import { dayOf, fmtDay, fmtTime, relDay, today } from "@/lib/crm/dates";
+import { colorOf } from "@/lib/crm/palette";
+import { CHANNELS, ITEM_KINDS, ITEM_PRIORITIES } from "@/lib/crm/schemas";
+
+import { Chip, Field, type ChipTone } from "./ui";
+
+const KIND_LABEL: Record<string, string> = {
+  task: "Task",
+  post: "Post",
+  video: "Video",
+  outreach: "Outreach",
+  milestone: "Milestone",
+};
+
+const PRIORITY_TONE: Record<string, ChipTone> = {
+  low: "neutral",
+  normal: "sky",
+  high: "orange",
+  urgent: "rose",
+};
+
+export const CHANNEL_LABEL: Record<string, string> = {
+  facebook: "Facebook",
+  instagram: "Instagram",
+  linkedin: "LinkedIn",
+  pinterest: "Pinterest",
+  youtube: "YouTube",
+  x: "X",
+  tiktok: "TikTok",
+  email: "Email",
+  blog: "Blog",
+  other: "Other",
+};
+
+/** The day an item lives on (scheduled day, else due day). */
+export function itemDay(it: WorkItemRow): string | null {
+  return it.scheduledAt ? dayOf(it.scheduledAt) : it.dueDate;
+}
+
+function whenText(it: WorkItemRow): { text: string; late: boolean } {
+  const d = itemDay(it);
+  if (!d) return { text: "No date", late: false };
+  const open = it.status === "todo" || it.status === "doing";
+  const late = open && d < today();
+  const rel = relDay(d);
+  const time = it.scheduledAt ? ` · ${fmtTime(it.scheduledAt)}` : "";
+  return { text: `${fmtDay(d)}${time} (${rel})`, late };
+}
+
+/** Pipeline-style card for the workspace board. */
+export function ItemCard({ item, slug }: { item: WorkItemRow; slug: string }) {
+  const w = whenText(item);
+  return (
+    <article className="rounded-[12px] border border-border bg-card p-3.5 shadow-[var(--crm-shadow)] transition-shadow hover:shadow-[var(--crm-shadow-lift)]">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[0.75rem] text-muted-foreground">
+          {KIND_LABEL[item.kind] ?? item.kind}
+          {item.channel ? ` · ${CHANNEL_LABEL[item.channel] ?? item.channel}` : ""}
+        </span>
+        {item.priority !== "normal" ? <Chip tone={PRIORITY_TONE[item.priority] ?? "neutral"}>{cap(item.priority)}</Chip> : null}
+      </div>
+      <h3 className={cn("mt-2 text-[0.9375rem] font-medium leading-snug text-foreground", item.status === "done" && "text-muted-foreground line-through decoration-[#c8c8c3]")}>
+        {item.title}
+      </h3>
+      {item.notes ? <p className="mt-1 line-clamp-2 text-[0.8125rem] text-muted-foreground">{item.notes}</p> : null}
+      <dl className="mt-3 space-y-1 text-[0.8125rem]">
+        <div className="flex justify-between gap-3">
+          <dt className="text-muted-foreground">{item.scheduledAt ? "Scheduled" : "Due"}</dt>
+          <dd className={cn("text-right", w.late ? "font-medium text-[#e5484d]" : "text-foreground")}>{w.text}</dd>
+        </div>
+        {item.source !== "manual" ? (
+          <div className="flex justify-between gap-3">
+            <dt className="text-muted-foreground">Added by</dt>
+            <dd className="text-foreground">{item.source === "mcp" ? "Hermes / MCP" : cap(item.source)}</dd>
+          </div>
+        ) : null}
+        {item.externalUrl ? (
+          <div className="flex justify-between gap-3">
+            <dt className="text-muted-foreground">Result</dt>
+            <dd className="truncate">
+              <a href={item.externalUrl} target="_blank" rel="noreferrer" className="text-[var(--crm-accent-ink)] underline-offset-2 hover:underline">
+                Open link
+              </a>
+            </dd>
+          </div>
+        ) : null}
+      </dl>
+      <StatusButtons item={item} slug={slug} />
+    </article>
+  );
+}
+
+function StatusButtons({ item, slug }: { item: WorkItemRow; slug: string }) {
+  const next: { status: string; label: string; primary?: boolean }[] =
+    item.status === "todo"
+      ? [
+          { status: "doing", label: "Start" },
+          { status: "done", label: "Done", primary: true },
+        ]
+      : item.status === "doing"
+        ? [
+            { status: "todo", label: "Back" },
+            { status: "done", label: "Done", primary: true },
+          ]
+        : [{ status: "todo", label: "Reopen" }];
+  return (
+    <div className="mt-3 flex items-center gap-1.5 border-t border-[var(--crm-line)] pt-3">
+      {next.map((n) => (
+        <form key={n.status} action={setItemStatusAction}>
+          <input type="hidden" name="id" value={item.id} />
+          <input type="hidden" name="status" value={n.status} />
+          <input type="hidden" name="slug" value={slug} />
+          <button type="submit" className={cn("crm-btn crm-btn-sm", n.primary ? "crm-btn-secondary" : "crm-btn-ghost")}>
+            {n.label}
+          </button>
+        </form>
+      ))}
+      {item.status !== "done" && item.status !== "dropped" ? (
+        <form action={setItemStatusAction} className="ml-auto">
+          <input type="hidden" name="id" value={item.id} />
+          <input type="hidden" name="status" value="dropped" />
+          <input type="hidden" name="slug" value={slug} />
+          <button type="submit" className="crm-btn crm-btn-sm crm-btn-ghost text-muted-foreground" title="Drop this item">
+            Drop
+          </button>
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+/** Compact row for lists on the home screen. */
+export function ItemRow({ item, workspace }: { item: WorkItemRow; workspace?: WorkspaceRow }) {
+  const w = whenText(item);
+  const c = workspace ? colorOf(workspace.color) : null;
+  const done = item.status === "done";
+  return (
+    <li className="group flex items-center gap-3 rounded-[10px] px-2.5 py-2 transition-colors hover:bg-[#f7f7f5]">
+      <form action={setItemStatusAction}>
+        <input type="hidden" name="id" value={item.id} />
+        <input type="hidden" name="status" value={done ? "todo" : "done"} />
+        <input type="hidden" name="slug" value={workspace?.slug ?? ""} />
+        <button
+          type="submit"
+          aria-label={done ? `Reopen ${item.title}` : `Mark ${item.title} done`}
+          className={cn(
+            "flex size-[18px] items-center justify-center rounded-[5px] border transition-colors",
+            done ? "border-[#ff5b14] bg-[#ff5b14] text-white" : "border-[#cfcfca] bg-white hover:border-[#ff5b14]",
+          )}
+        >
+          {done ? (
+            <svg viewBox="0 0 12 12" className="size-3" aria-hidden>
+              <path d="M2.5 6.2 5 8.5l4.5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          ) : null}
+        </button>
+      </form>
+      <div className="min-w-0 flex-1">
+        <p className={cn("truncate text-[0.875rem] text-foreground", done && "text-muted-foreground line-through decoration-[#c8c8c3]")}>{item.title}</p>
+        <p className="mt-0.5 flex items-center gap-1.5 text-[0.75rem] text-muted-foreground">
+          {workspace && c ? (
+            <Link href={`/dashboard/workspaces/${workspace.slug}`} className="inline-flex items-center gap-1 hover:text-foreground">
+              <span className="size-2 rounded-[2px]" style={{ background: c.solid }} />
+              {workspace.name}
+            </Link>
+          ) : null}
+          {workspace ? <span aria-hidden>·</span> : null}
+          <span>{KIND_LABEL[item.kind] ?? item.kind}{item.channel ? ` · ${CHANNEL_LABEL[item.channel] ?? item.channel}` : ""}</span>
+        </p>
+      </div>
+      <span className={cn("shrink-0 text-[0.75rem]", w.late ? "font-medium text-[#e5484d]" : "text-muted-foreground")}>
+        {item.scheduledAt ? fmtTime(item.scheduledAt) : itemDay(item) ? relDay(itemDay(item)!) : ""}
+      </span>
+    </li>
+  );
+}
+
+/** Inputs for a new item. `workspaces` adds a picker; `slug` pins it. */
+export function NewItemFields({ workspaces, slug, defaultDay }: { workspaces?: WorkspaceRow[]; slug?: string; defaultDay?: string }) {
+  return (
+    <>
+      {slug ? <input type="hidden" name="workspace" value={slug} /> : null}
+      <Field label="Title">
+        <input name="title" required minLength={2} maxLength={300} className="crm-field" placeholder="e.g. Facebook post: new feature demo" />
+      </Field>
+      <div className="grid gap-3 @lg:grid-cols-3">
+        <Field label="Type">
+          <select name="kind" className="crm-field" defaultValue="task">
+            {ITEM_KINDS.map((k) => (
+              <option key={k} value={k}>{KIND_LABEL[k]}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Priority">
+          <select name="priority" className="crm-field" defaultValue="normal">
+            {ITEM_PRIORITIES.map((p) => (
+              <option key={p} value={p}>{cap(p)}</option>
+            ))}
+          </select>
+        </Field>
+        {workspaces ? (
+          <Field label="Workspace">
+            <select name="workspace" className="crm-field" defaultValue="">
+              <option value="">None</option>
+              {workspaces.map((w) => (
+                <option key={w.id} value={w.slug}>{w.name}</option>
+              ))}
+            </select>
+          </Field>
+        ) : (
+          <Field label="Channel">
+            <select name="channel" className="crm-field" defaultValue="">
+              <option value="">—</option>
+              {CHANNELS.map((c) => (
+                <option key={c} value={c}>{CHANNEL_LABEL[c]}</option>
+              ))}
+            </select>
+          </Field>
+        )}
+      </div>
+      <div className="grid gap-3 @lg:grid-cols-3">
+        <Field label="Due date">
+          <input type="date" name="dueDate" className="crm-field" />
+        </Field>
+        <Field label="Scheduled day" hint="For posts and videos">
+          <input type="date" name="scheduledDay" className="crm-field" defaultValue={defaultDay} />
+        </Field>
+        <Field label="Time">
+          <input type="time" name="scheduledTime" className="crm-field" />
+        </Field>
+      </div>
+      {workspaces ? (
+        <Field label="Channel">
+          <select name="channel" className="crm-field" defaultValue="">
+            <option value="">—</option>
+            {CHANNELS.map((c) => (
+              <option key={c} value={c}>{CHANNEL_LABEL[c]}</option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
+      <Field label="Notes">
+        <textarea name="notes" rows={2} maxLength={5000} className="crm-field" placeholder="Optional" />
+      </Field>
+    </>
+  );
+}
+
+export function cap(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}

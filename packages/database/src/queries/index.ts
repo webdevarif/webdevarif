@@ -31,3 +31,4 @@ export * from "./focus-sessions";
 export * from "./clients";
 export * from "./tasks";
 export * from "./invoices";
+export * from "./crm";

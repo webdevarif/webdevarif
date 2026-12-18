@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Syne, DM_Mono } from "next/font/google";
+import { Anek_Bangla, DM_Mono, Syne } from "next/font/google";
 import "@kit/ui/styles/globals.css";
 
 import { Providers } from "@/components/providers";
@@ -8,6 +8,19 @@ const syne = Syne({
   variable: "--font-sans",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800"],
+});
+
+/**
+ * Dashboard (CRM) face: one family that sets Bangla and Latin with the same
+ * rhythm, so mixed "আজকে 3 post" lines sit evenly. Variable weight. Not
+ * preloaded: only pages under the CRM theme use it, so the public site never
+ * downloads it.
+ */
+const anekBangla = Anek_Bangla({
+  variable: "--font-anek",
+  subsets: ["bengali", "latin", "latin-ext"],
+  display: "swap",
+  preload: false,
 });
 
 const dmMono = DM_Mono({
@@ -30,7 +43,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`dark ${syne.variable} ${dmMono.variable} h-full antialiased`}
+      className={`dark ${syne.variable} ${anekBangla.variable} ${dmMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-background text-foreground">
         {/* Impact.com site verification — hoisted into <head> by React 19.

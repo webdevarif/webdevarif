@@ -1,0 +1,286 @@
+import "server-only";
+
+import { and, asc, desc, eq, gte, inArray, isNotNull, lte, ne, or, sql } from "drizzle-orm";
+
+import { db } from "../client";
+import {
+  activityLog,
+  goals,
+  workItems,
+  workspaces,
+  type ActivityRow,
+  type GoalRow,
+  type NewActivityRow,
+  type NewGoalRow,
+  type NewWorkItemRow,
+  type NewWorkspaceRow,
+  type WorkItemRow,
+  type WorkspaceRow,
+} from "../schema/crm";
+
+// ─── Workspaces ───────────────────────────────────────────────────────
+
+export async function listWorkspaces(
+  userId: string,
+  opts: { includeArchived?: boolean } = {},
+): Promise<WorkspaceRow[]> {
+  return db
+    .select()
+    .from(workspaces)
+    .where(
+      opts.includeArchived
+        ? eq(workspaces.userId, userId)
+        : and(eq(workspaces.userId, userId), ne(workspaces.status, "archived")),
+    )
+    .orderBy(asc(workspaces.sortOrder), asc(workspaces.createdAt));
+}
+
+/** Look a workspace up by id, slug, or (case-insensitive) name. */
+export async function findWorkspace(userId: string, ref: string): Promise<WorkspaceRow | null> {
+  const needle = ref.trim();
+  if (!needle) return null;
+  const isUuid = /^[0-9a-f-]{36}$/i.test(needle);
+  const [row] = await db
+    .select()
+    .from(workspaces)
+    .where(
+      and(
+        eq(workspaces.userId, userId),
+        or(
+          ...(isUuid ? [eq(workspaces.id, needle)] : []),
+          eq(workspaces.slug, needle.toLowerCase()),
+          sql`lower(${workspaces.name}) = ${needle.toLowerCase()}`,
+        ),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
+export async function createWorkspace(input: NewWorkspaceRow): Promise<WorkspaceRow> {
+  const [row] = await db.insert(workspaces).values(input).returning();
+  if (!row) throw new Error("workspace insert returned no row");
+  return row;
+}
+
+export async function updateWorkspace(
+  userId: string,
+  id: string,
+  patch: Partial<Omit<NewWorkspaceRow, "id" | "userId" | "createdAt">>,
+): Promise<WorkspaceRow | null> {
+  const [row] = await db
+    .update(workspaces)
+    .set({ ...patch, updatedAt: new Date() })
+    .where(and(eq(workspaces.userId, userId), eq(workspaces.id, id)))
+    .returning();
+  return row ?? null;
+}
+
+export async function workspaceSlugTaken(userId: string, slug: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(and(eq(workspaces.userId, userId), eq(workspaces.slug, slug)))
+    .limit(1);
+  return Boolean(row);
+}
+
+// ─── Goals ────────────────────────────────────────────────────────────
+
+export async function listGoals(
+  userId: string,
+  f: { workspaceId?: string; status?: string } = {},
+): Promise<GoalRow[]> {
+  const parts = [eq(goals.userId, userId)];
+  if (f.workspaceId) parts.push(eq(goals.workspaceId, f.workspaceId));
+  if (f.status) parts.push(eq(goals.status, f.status));
+  return db
+    .select()
+    .from(goals)
+    .where(and(...parts))
+    .orderBy(asc(goals.dueDate), asc(goals.createdAt));
+}
+
+export async function findGoal(userId: string, id: string): Promise<GoalRow | null> {
+  const [row] = await db
+    .select()
+    .from(goals)
+    .where(and(eq(goals.userId, userId), eq(goals.id, id)))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function createGoal(input: NewGoalRow): Promise<GoalRow> {
+  const [row] = await db.insert(goals).values(input).returning();
+  if (!row) throw new Error("goal insert returned no row");
+  return row;
+}
+
+export async function updateGoal(
+  userId: string,
+  id: string,
+  patch: Partial<Omit<NewGoalRow, "id" | "userId" | "createdAt">>,
+): Promise<GoalRow | null> {
+  const [row] = await db
+    .update(goals)
+    .set({ ...patch, updatedAt: new Date() })
+    .where(and(eq(goals.userId, userId), eq(goals.id, id)))
+    .returning();
+  return row ?? null;
+}
+
+// ─── Work items ───────────────────────────────────────────────────────
+
+export type WorkItemFilter = {
+  workspaceId?: string;
+  statuses?: string[];
+  kind?: string;
+  /** Items whose day (scheduled day, else due day; Dhaka time) is in [from, to]. YYYY-MM-DD. */
+  from?: string;
+  to?: string;
+  /** Open items (todo/doing) due before this date. */
+  overdueBefore?: string;
+  /** Only items completed at or after this instant. */
+  completedSince?: Date;
+  limit?: number;
+};
+
+/** The one date an item "lives" on: its scheduled day, else its due day. */
+export const ITEM_DAY = sql<string>`COALESCE((${workItems.scheduledAt} AT TIME ZONE 'Asia/Dhaka')::date, ${workItems.dueDate})`;
+
+export async function listWorkItems(userId: string, f: WorkItemFilter = {}): Promise<WorkItemRow[]> {
+  const parts = [eq(workItems.userId, userId)];
+  if (f.workspaceId) parts.push(eq(workItems.workspaceId, f.workspaceId));
+  if (f.statuses?.length) parts.push(inArray(workItems.status, f.statuses));
+  if (f.kind) parts.push(eq(workItems.kind, f.kind));
+  if (f.from) parts.push(sql`${ITEM_DAY} >= ${f.from}::date`);
+  if (f.to) parts.push(sql`${ITEM_DAY} <= ${f.to}::date`);
+  if (f.completedSince) parts.push(gte(workItems.completedAt, f.completedSince));
+  if (f.overdueBefore) {
+    parts.push(inArray(workItems.status, ["todo", "doing"]));
+    parts.push(sql`${ITEM_DAY} < ${f.overdueBefore}::date`);
+  }
+  return db
+    .select()
+    .from(workItems)
+    .where(and(...parts))
+    .orderBy(
+      sql`${ITEM_DAY} ASC NULLS LAST`,
+      asc(workItems.scheduledAt),
+      desc(workItems.createdAt),
+    )
+    .limit(f.limit ?? 500);
+}
+
+export async function findWorkItem(userId: string, id: string): Promise<WorkItemRow | null> {
+  const [row] = await db
+    .select()
+    .from(workItems)
+    .where(and(eq(workItems.userId, userId), eq(workItems.id, id)))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function createWorkItem(input: NewWorkItemRow): Promise<WorkItemRow> {
+  const [row] = await db.insert(workItems).values(input).returning();
+  if (!row) throw new Error("work item insert returned no row");
+  return row;
+}
+
+export async function updateWorkItem(
+  userId: string,
+  id: string,
+  patch: Partial<Omit<NewWorkItemRow, "id" | "userId" | "createdAt">>,
+): Promise<WorkItemRow | null> {
+  const [row] = await db
+    .update(workItems)
+    .set({ ...patch, updatedAt: new Date() })
+    .where(and(eq(workItems.userId, userId), eq(workItems.id, id)))
+    .returning();
+  return row ?? null;
+}
+
+/** Per-workspace open / done-in-window / overdue counts in one query. */
+export async function workItemCounts(
+  userId: string,
+  opts: { doneSince: Date; today: string },
+): Promise<
+  { workspaceId: string | null; open: number; doing: number; doneRecent: number; overdue: number }[]
+> {
+  const rows = await db
+    .select({
+      workspaceId: workItems.workspaceId,
+      open: sql<number>`count(*) filter (where ${workItems.status} in ('todo','doing'))::int`,
+      doing: sql<number>`count(*) filter (where ${workItems.status} = 'doing')::int`,
+      doneRecent: sql<number>`count(*) filter (where ${workItems.status} = 'done' and ${workItems.completedAt} >= ${opts.doneSince.toISOString()}::timestamptz)::int`,
+      overdue: sql<number>`count(*) filter (where ${workItems.status} in ('todo','doing') and ${ITEM_DAY} < ${opts.today}::date)::int`,
+    })
+    .from(workItems)
+    .where(eq(workItems.userId, userId))
+    .groupBy(workItems.workspaceId);
+  return rows;
+}
+
+// ─── Activity ─────────────────────────────────────────────────────────
+
+export async function logActivity(input: NewActivityRow): Promise<ActivityRow> {
+  const [row] = await db.insert(activityLog).values(input).returning();
+  if (!row) throw new Error("activity insert returned no row");
+  return row;
+}
+
+export async function listActivity(
+  userId: string,
+  f: { workspaceId?: string; since?: Date; limit?: number } = {},
+): Promise<ActivityRow[]> {
+  const parts = [eq(activityLog.userId, userId)];
+  if (f.workspaceId) parts.push(eq(activityLog.workspaceId, f.workspaceId));
+  if (f.since) parts.push(gte(activityLog.occurredAt, f.since));
+  return db
+    .select()
+    .from(activityLog)
+    .where(and(...parts))
+    .orderBy(desc(activityLog.occurredAt))
+    .limit(f.limit ?? 50);
+}
+
+/**
+ * Activity per workspace per day (Dhaka time) since `since`. Feeds the
+ * focus chart and drift detection.
+ */
+export async function activityByWorkspaceDay(
+  userId: string,
+  since: Date,
+): Promise<{ workspaceId: string | null; day: string; count: number }[]> {
+  const day = sql<string>`to_char((${activityLog.occurredAt} AT TIME ZONE 'Asia/Dhaka')::date, 'YYYY-MM-DD')`;
+  return db
+    .select({ workspaceId: activityLog.workspaceId, day, count: sql<number>`count(*)::int` })
+    .from(activityLog)
+    .where(and(eq(activityLog.userId, userId), gte(activityLog.occurredAt, since)))
+    .groupBy(activityLog.workspaceId, day);
+}
+
+/** Most recent activity per workspace (for "untouched for N days"). */
+export async function lastActivityByWorkspace(
+  userId: string,
+): Promise<{ workspaceId: string; at: Date }[]> {
+  const rows = await db
+    .select({
+      workspaceId: activityLog.workspaceId,
+      at: sql<Date>`max(${activityLog.occurredAt})`,
+    })
+    .from(activityLog)
+    .where(and(eq(activityLog.userId, userId), isNotNull(activityLog.workspaceId)))
+    .groupBy(activityLog.workspaceId);
+  return rows
+    .filter((r): r is { workspaceId: string; at: Date } => Boolean(r.workspaceId))
+    .map((r) => ({ workspaceId: r.workspaceId, at: new Date(r.at) }));
+}
+
+export async function countActivitySince(userId: string, since: Date): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(activityLog)
+    .where(and(eq(activityLog.userId, userId), gte(activityLog.occurredAt, since), lte(activityLog.occurredAt, new Date())));
+  return row?.n ?? 0;
+}

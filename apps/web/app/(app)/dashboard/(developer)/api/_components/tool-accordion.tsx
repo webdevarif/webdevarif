@@ -147,7 +147,7 @@ export function TrackerToolAccordion({
         </Section>
         <Section title="Output">
           <p className="text-sm text-muted-foreground">
-            A short, readable text summary for the agent (amounts formatted in the client&apos;s currency, ids included for follow-up calls).
+            A short, readable text summary for the agent, with ids included for follow-up calls.
           </p>
         </Section>
       </div>
