@@ -159,7 +159,7 @@ export function TaskAttachments({
             />
           </div>
         ) : (
-          <span className="text-comment">{`// set R2_* in .env to enable uploads`}</span>
+          <span className="text-comment">{`Set R2_* in .env to enable uploads`}</span>
         )}
       </div>
 
@@ -190,8 +190,8 @@ export function TaskAttachments({
       {attachments.length === 0 ? (
         <p className="text-comment mt-2">
           {storageReady
-            ? `// nothing yet — pick a slot, then upload or drop a file here`
-            : `// nothing yet`}
+            ? `Nothing yet — pick a slot, then upload or drop a file here`
+            : `Nothing yet`}
         </p>
       ) : null}
     </div>
@@ -214,7 +214,7 @@ function ShotColumn({
       <div className="text-label mb-1.5">{label}</div>
       {shots.length === 0 ? (
         <div className="grid h-28 place-items-center rounded-lg border border-dashed border-border">
-          <span className="text-comment">{`// none`}</span>
+          <span className="text-comment">{`None`}</span>
         </div>
       ) : (
         <div className="space-y-2">

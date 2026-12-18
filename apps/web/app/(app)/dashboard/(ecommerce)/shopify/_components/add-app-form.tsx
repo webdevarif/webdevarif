@@ -152,7 +152,7 @@ function AddAppForm({ onClose }: { onClose: () => void }) {
             />
           </div>
           <p className="text-comment">
-            {"// app slug from your listing page — auto-detected if left blank"}
+            {"App slug from your listing page — auto-detected if left blank"}
           </p>
         </div>
       </div>
@@ -180,7 +180,7 @@ function AddAppForm({ onClose }: { onClose: () => void }) {
           {isPending ? "Connecting…" : "Connect app"}
         </Button>
         <p className="text-comment">
-          {"// credentials encrypted per-app · org ID from Partner Dashboard URL"}
+          {"Credentials encrypted per-app · org ID from Partner Dashboard URL"}
         </p>
       </div>
     </form>

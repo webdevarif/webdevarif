@@ -17,7 +17,7 @@ export default async function LibraryPage() {
       <PageHeader
         eyebrow="— taxonomy · the future cmo"
         title="Library"
-        description="// 30+ pillars · 75+ sub-pillars · 240+ topics"
+        description="30+ pillars · 75+ sub-pillars · 240+ topics"
       />
 
       {pillars.length === 0 ? <EmptyState /> : <PillarGrid pillars={pillars} />}
@@ -73,7 +73,7 @@ SEO,Keyword Research,Keyword Difficulty
       </ol>
 
       <p className="text-comment mt-6">
-        // the seed script is the next thing on deck
+        The seed script is the next thing on deck
       </p>
     </section>
   );
@@ -100,7 +100,7 @@ function PillarGrid({ pillars }: { pillars: PillarSummary[] }) {
             </p>
           ) : null}
           <p className="text-comment mt-4">
-            // {pillar.subPillarCount} sub-pillars · {pillar.topicCount} topics
+            {pillar.subPillarCount} sub-pillars · {pillar.topicCount} topics
           </p>
         </Link>
       ))}

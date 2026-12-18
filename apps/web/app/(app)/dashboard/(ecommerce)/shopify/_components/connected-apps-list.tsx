@@ -28,7 +28,7 @@ export function ConnectedAppsList({ apps }: Props) {
           No Shopify apps connected yet.
         </p>
         <p className="text-comment mt-2">
-          {"// add an app above to start tracking installs"}
+          {"Add an app above to start tracking installs"}
         </p>
       </div>
     );

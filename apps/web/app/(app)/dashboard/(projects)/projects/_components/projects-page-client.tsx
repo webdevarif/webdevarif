@@ -20,7 +20,7 @@ export function ProjectsPageClient({
       <header className="flex items-start justify-between gap-4">
         <div>
           <p className="text-label">&mdash; projects &middot; tracking</p>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+          <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">
             Connected Projects
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">

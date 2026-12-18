@@ -128,7 +128,7 @@ export function SettingsPanel({
 
       {error ? <p className="mt-3 text-xs text-destructive">{error}</p> : null}
       {savedAt ? (
-        <p className="mt-3 text-comment">{"// saved · refresh stats above"}</p>
+        <p className="mt-3 text-comment">{"Saved · refresh stats above"}</p>
       ) : null}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">

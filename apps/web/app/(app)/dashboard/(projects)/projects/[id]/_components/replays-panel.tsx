@@ -25,7 +25,7 @@ export function ReplaysList({ siteId, replays }: Props) {
     return (
       <div className="rounded-xl border border-dashed border-border bg-card/40 p-8 text-center">
         <p className="text-comment">
-          {`// no recorded sessions yet — replays only capture sampled sessions`}
+          {`No recorded sessions yet — replays only capture sampled sessions`}
         </p>
       </div>
     );
@@ -67,7 +67,7 @@ function ReplayRow({
           {replay.entryPage}
         </p>
         <p className="text-comment mt-0.5">
-          {`// ${new Date(replay.startedAt).toLocaleString()} · ${replay.deviceType ?? "—"} · ${replay.browser ?? "—"} · ${replay.chunkCount} chunk${replay.chunkCount === 1 ? "" : "s"}`}
+          {`${new Date(replay.startedAt).toLocaleString()} · ${replay.deviceType ?? "—"} · ${replay.browser ?? "—"} · ${replay.chunkCount} chunk${replay.chunkCount === 1 ? "" : "s"}`}
         </p>
       </div>
       <Button type="button" size="sm" onClick={onPlay}>
@@ -179,7 +179,7 @@ function ReplayPlayer({
           </button>
         </header>
         {state.kind === "loading" ? (
-          <p className="text-comment">{`// loading rrweb-player + chunks…`}</p>
+          <p className="text-comment">{`Loading rrweb-player + chunks…`}</p>
         ) : state.kind === "error" ? (
           <p className="text-sm text-destructive">{state.message}</p>
         ) : null}

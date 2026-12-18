@@ -77,12 +77,12 @@ export function InvoiceActions(props: Props) {
 
       {isDraft ? (
         <p className="text-comment mt-3 text-sm">
-          {`// draft — the share link stays dark until you send it or mark it sent`}
+          {`Draft — the share link stays dark until you send it or mark it sent`}
         </p>
       ) : null}
       {isVoid ? (
         <p className="text-comment mt-3 text-sm">
-          {`// voided — its work is back in the unbilled pile and can be re-invoiced`}
+          {`Voided — its work is back in the unbilled pile and can be re-invoiced`}
         </p>
       ) : null}
 
@@ -307,7 +307,7 @@ function PayPanel({
       className="mt-5 space-y-4 border-t border-border pt-5"
     >
       <p className="text-comment text-sm">
-        {`// balance is ${formatMoney(balanceCents, currency)} — leave the amount as-is to settle it in full`}
+        {`Balance is ${formatMoney(balanceCents, currency)} — leave the amount as-is to settle it in full`}
       </p>
 
       <div className="grid gap-4 sm:grid-cols-4">

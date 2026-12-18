@@ -41,9 +41,9 @@ export function ResultsMap({ results }: Props) {
     return (
       <div className="flex h-[360px] items-center justify-center rounded-lg border border-border bg-card">
         <p className="text-comment text-center">
-          // NEXT_PUBLIC_GOOGLE_MAPS_API_KEY not set
+          NEXT_PUBLIC_GOOGLE_MAPS_API_KEY not set
           <br />
-          // add it to apps/web/.env to render the map
+          Add it to apps/web/.env to render the map
         </p>
       </div>
     );
@@ -52,7 +52,7 @@ export function ResultsMap({ results }: Props) {
   if (placed.length === 0) {
     return (
       <div className="flex h-[360px] items-center justify-center rounded-lg border border-border bg-card">
-        <p className="text-comment">// no geolocated results to plot</p>
+        <p className="text-comment">No geolocated results to plot</p>
       </div>
     );
   }

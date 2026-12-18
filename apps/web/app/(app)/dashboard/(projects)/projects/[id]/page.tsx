@@ -109,7 +109,7 @@ export default async function ProjectDetailPage(props: {
   const baseUrl = await resolveBaseUrl();
 
   return (
-    <div className="mx-auto max-w-6xl px-6 py-10 sm:px-8">
+    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <ProjectHeader project={project} />
 
       <div className="mt-8">
@@ -201,7 +201,7 @@ function ModuleOffPanel({
 }) {
   return (
     <div className="rounded-xl border border-dashed border-border bg-card/40 p-8 text-center">
-      <p className="text-comment">{`// ${hint}`}</p>
+      <p className="text-comment">{`${hint}`}</p>
       <a
         href={`/dashboard/projects/${projectId}?tab=setup`}
         className="mt-3 inline-block text-sm text-primary hover:underline"

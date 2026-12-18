@@ -123,7 +123,7 @@ export function PersonasTab({
       {/* Toolbar */}
       <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-border bg-card p-5">
         <div>
-          <p className="text-label">— personas</p>
+          <p className="text-label">Personas</p>
           <p className="mt-1 text-sm text-muted-foreground">
             Two flavours: <span className="text-foreground">declared</span>{" "}
             (who you <em>want</em> as customers) and{" "}
@@ -147,7 +147,7 @@ export function PersonasTab({
       </div>
 
       {!canInfer ? (
-        <p className="text-comment">{`// inferred personas need Visitor Analytics on + a linked tracker site. Enable in Setup.`}</p>
+        <p className="text-comment">{`Inferred personas need Visitor Analytics on + a linked tracker site. Enable in Setup.`}</p>
       ) : null}
 
       {message ? (

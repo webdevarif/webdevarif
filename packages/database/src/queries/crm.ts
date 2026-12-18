@@ -6,6 +6,9 @@ import { db } from "../client";
 import {
   activityLog,
   goals,
+  workspaceConnections,
+  type ConnectionRow,
+  type NewConnectionRow,
   workItems,
   workspaces,
   type ActivityRow,
@@ -283,4 +286,85 @@ export async function countActivitySince(userId: string, since: Date): Promise<n
     .from(activityLog)
     .where(and(eq(activityLog.userId, userId), gte(activityLog.occurredAt, since), lte(activityLog.occurredAt, new Date())));
   return row?.n ?? 0;
+}
+
+// ─── Connections ──────────────────────────────────────────────────────
+
+export async function listConnections(
+  userId: string,
+  f: { workspaceId?: string; provider?: string } = {},
+): Promise<ConnectionRow[]> {
+  const parts = [eq(workspaceConnections.userId, userId)];
+  if (f.workspaceId) parts.push(eq(workspaceConnections.workspaceId, f.workspaceId));
+  if (f.provider) parts.push(eq(workspaceConnections.provider, f.provider));
+  return db
+    .select()
+    .from(workspaceConnections)
+    .where(and(...parts))
+    .orderBy(asc(workspaceConnections.createdAt));
+}
+
+export async function findConnection(userId: string, id: string): Promise<ConnectionRow | null> {
+  const [row] = await db
+    .select()
+    .from(workspaceConnections)
+    .where(and(eq(workspaceConnections.userId, userId), eq(workspaceConnections.id, id)))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Insert, or refresh the existing row for the same account in this workspace. */
+export async function upsertConnection(input: NewConnectionRow): Promise<ConnectionRow> {
+  const [row] = await db
+    .insert(workspaceConnections)
+    .values(input)
+    .onConflictDoUpdate({
+      target: [workspaceConnections.workspaceId, workspaceConnections.provider, workspaceConnections.externalId],
+      set: {
+        label: input.label,
+        config: input.config ?? {},
+        secret: input.secret ?? null,
+        status: input.status ?? "connected",
+        lastCheckedAt: input.lastCheckedAt ?? new Date(),
+        lastError: null,
+        updatedAt: new Date(),
+      },
+    })
+    .returning();
+  if (!row) throw new Error("connection upsert returned no row");
+  return row;
+}
+
+export async function updateConnection(
+  id: string,
+  patch: Partial<Pick<NewConnectionRow, "status" | "lastError" | "lastCheckedAt" | "label" | "config" | "secret">>,
+): Promise<void> {
+  await db.update(workspaceConnections).set({ ...patch, updatedAt: new Date() }).where(eq(workspaceConnections.id, id));
+}
+
+export async function deleteConnection(userId: string, id: string): Promise<void> {
+  await db
+    .delete(workspaceConnections)
+    .where(and(eq(workspaceConnections.userId, userId), eq(workspaceConnections.id, id)));
+}
+
+/**
+ * Claim posts whose time has come. The UPDATE … RETURNING flips them to
+ * "publishing" in one statement, so two overlapping cron runs can never
+ * both pick the same post.
+ */
+export async function claimDuePosts(limit = 10): Promise<WorkItemRow[]> {
+  const rows = await db.execute<{ id: string }>(sql`
+    UPDATE ${workItems} SET publish_status = 'publishing', updated_at = now()
+    WHERE id IN (
+      SELECT id FROM ${workItems}
+      WHERE publish_status = 'scheduled' AND scheduled_at <= now() AND connection_id IS NOT NULL
+      ORDER BY scheduled_at
+      LIMIT ${limit}
+      FOR UPDATE SKIP LOCKED
+    )
+    RETURNING id`);
+  const ids = (Array.isArray(rows) ? rows : (rows as { rows: { id: string }[] }).rows).map((r) => r.id);
+  if (!ids.length) return [];
+  return db.select().from(workItems).where(inArray(workItems.id, ids));
 }

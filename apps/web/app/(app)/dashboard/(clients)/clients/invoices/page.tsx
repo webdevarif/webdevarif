@@ -54,7 +54,7 @@ export default async function InvoicesPage({
           </Link>
         }
         title="Invoices"
-        description="// every invoice you have raised, and what is still owed"
+        description="Every invoice you have raised, and what is still owed"
         action={
           <Link
             href="/dashboard/clients/settings"
@@ -122,7 +122,7 @@ export default async function InvoicesPage({
           <div className="rounded-xl border border-dashed border-border p-10 text-center">
             <p className="font-medium">No invoices here</p>
             <p className="text-comment mt-1">
-              {`// open a client, pick the work to bill, and generate one`}
+              {`Open a client, pick the work to bill, and generate one`}
             </p>
           </div>
         ) : (

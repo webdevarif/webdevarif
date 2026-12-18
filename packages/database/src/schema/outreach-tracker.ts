@@ -9,6 +9,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 
+import { workspaces } from "./crm";
 import { users } from "./users";
 
 /**
@@ -22,6 +23,10 @@ export const outreachTracker = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    /** Null = personal outreach, not tied to a workspace. */
+    workspaceId: uuid("workspace_id").references(() => workspaces.id, {
+      onDelete: "set null",
+    }),
 
     // Prospect info
     contactName: varchar("contact_name", { length: 150 }),
@@ -69,6 +74,7 @@ export const outreachTracker = pgTable(
   },
   (table) => [
     index("outreach_tracker_user_id_idx").on(table.userId),
+    index("outreach_tracker_workspace_idx").on(table.workspaceId),
     index("outreach_tracker_status_idx").on(table.status),
     index("outreach_tracker_next_follow_up_idx").on(table.nextFollowUpAt),
     index("outreach_tracker_priority_idx").on(table.priority),

@@ -1,0 +1,393 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
+
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@kit/ui/dialog";
+import {
+  AlertIcon,
+  ExternalLinkIcon,
+  PlusIcon,
+  ReloadIcon,
+  UnlinkIcon,
+  VerifiedIcon,
+  WebIcon,
+} from "@kit/ui/icons";
+import { cn } from "@kit/ui/lib/utils";
+
+import {
+  connectAction,
+  disconnectAction,
+  listAccountsAction,
+  testConnectionAction,
+} from "@/app/(app)/dashboard/_crm/channel-actions";
+import { PROVIDERS, type Provider, type ProviderId, type PublicConnection } from "@/lib/crm/channels";
+
+/**
+ * The accounts a workspace is connected to, as a row of logo buttons
+ * ("Facebook · Connected"), plus the "Connect" flow:
+ *   1. pick a network,
+ *   2. paste its token (or pick a tracked site / Shopify app),
+ *   3. for Pages and boards, pick which one from the list the token can see,
+ *   4. we check it against the network and save it.
+ */
+
+export function ProviderLogo({ provider, size = 18, className }: { provider: Provider; size?: number; className?: string }) {
+  if (!provider.logo) {
+    return (
+      <span
+        className={cn("flex shrink-0 items-center justify-center rounded-[5px] text-white", className)}
+        style={{ width: size, height: size, background: provider.color }}
+      >
+        <WebIcon className="size-[70%]" />
+      </span>
+    );
+  }
+  // eslint-disable-next-line @next/next/no-img-element -- static brand SVGs
+  return <img src={provider.logo} alt="" width={size} height={size} className={cn("shrink-0 object-contain", className)} />;
+}
+
+export function ChannelBar({
+  workspaceId,
+  connections,
+  suggest = [],
+}: {
+  workspaceId: string;
+  connections: PublicConnection[];
+  suggest?: ProviderId[];
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {connections.map((c) => (
+        <ConnectionButton key={c.id} conn={c} />
+      ))}
+      <ConnectDialog workspaceId={workspaceId} connections={connections} suggest={suggest} />
+    </div>
+  );
+}
+
+function ConnectionButton({ conn }: { conn: PublicConnection }) {
+  const p = PROVIDERS[conn.provider];
+  const [open, setOpen] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  const broken = conn.status !== "connected";
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="crm-btn crm-btn-secondary h-9 gap-2 pl-2.5 pr-3"
+        title={`${p.name}: ${conn.label}`}
+      >
+        <ProviderLogo provider={p} size={18} />
+        <span className="max-w-[10rem] truncate">{p.name}</span>
+        <span
+          className={cn(
+            "inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[0.6875rem] font-semibold",
+            broken ? "bg-[#fdecec] text-[#b42318]" : "bg-[#e9f8ef] text-[#15803d]",
+          )}
+        >
+          {broken ? <AlertIcon className="size-3" /> : <VerifiedIcon className="size-3" />}
+          {broken ? "Check" : "Connected"}
+        </span>
+      </button>
+
+      <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setMsg(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2.5 text-[1.0625rem] font-semibold">
+              <ProviderLogo provider={p} size={22} /> {p.name}
+            </DialogTitle>
+            <DialogDescription className="text-[0.8125rem] text-muted-foreground">{p.blurb}</DialogDescription>
+          </DialogHeader>
+          <dl className="divide-y divide-[var(--crm-line)] rounded-[10px] border border-border text-[0.875rem]">
+            <Row label="Account">{conn.label}</Row>
+            <Row label="Status">
+              <span className={broken ? "font-medium text-[#b42318]" : "font-medium text-[#15803d]"}>{broken ? "Needs attention" : "Connected"}</span>
+            </Row>
+            {p.group === "social" ? (
+              <Row label="Posting">{p.publish === "api" ? "Goes out by itself at the scheduled time" : "Reminder; you post it yourself"}</Row>
+            ) : null}
+            {typeof conn.config.subscribers === "number" ? <Row label="Subscribers">{conn.config.subscribers.toLocaleString("en-US")}</Row> : null}
+            {typeof conn.config.followers === "number" ? <Row label="Followers">{conn.config.followers.toLocaleString("en-US")}</Row> : null}
+          </dl>
+          {conn.lastError ? <p className="rounded-[7px] bg-[#fdecec] px-3 py-2 text-[0.8125rem] text-[#b42318]">{conn.lastError}</p> : null}
+          {msg ? <p role="status" className={cn("text-[0.8125rem]", msg.ok ? "text-[#15803d]" : "text-[#b42318]")}>{msg.text}</p> : null}
+          <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--crm-line)] pt-4">
+            <button
+              type="button"
+              disabled={pending}
+              className="crm-btn crm-btn-danger mr-auto"
+              onClick={() =>
+                start(async () => {
+                  const r = await disconnectAction(conn.id);
+                  if (r.ok) {
+                    setOpen(false);
+                    router.refresh();
+                  } else setMsg({ ok: false, text: r.message });
+                })
+              }
+            >
+              <UnlinkIcon /> Disconnect
+            </button>
+            {p.group === "social" ? (
+              <button
+                type="button"
+                disabled={pending}
+                className="crm-btn crm-btn-secondary"
+                onClick={() =>
+                  start(async () => {
+                    const r = await testConnectionAction(conn.id);
+                    setMsg({ ok: r.ok, text: r.message });
+                    router.refresh();
+                  })
+                }
+              >
+                <ReloadIcon /> {pending ? "Checking…" : "Test connection"}
+              </button>
+            ) : null}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 px-3.5 py-2.5">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="text-right text-foreground">{children}</dd>
+    </div>
+  );
+}
+
+type Step = { kind: "pick" } | { kind: "form"; provider: ProviderId };
+
+export function ConnectDialog({
+  workspaceId,
+  connections,
+  suggest = [],
+  label = "Connect",
+}: {
+  workspaceId: string;
+  connections: PublicConnection[];
+  suggest?: ProviderId[];
+  label?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState<Step>({ kind: "pick" });
+  const all = Object.values(PROVIDERS);
+  const ordered = [...all].sort((a, b) => Number(suggest.includes(b.id)) - Number(suggest.includes(a.id)));
+  const connectedCount = (id: ProviderId) => connections.filter((c) => c.provider === id).length;
+
+  return (
+    <>
+      <button type="button" onClick={() => { setStep({ kind: "pick" }); setOpen(true); }} className="crm-btn crm-btn-ghost h-9 border border-dashed border-[#cfcfc8] text-muted-foreground hover:text-foreground">
+        <PlusIcon /> {label}
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
+          {step.kind === "pick" ? (
+            <>
+              <DialogHeader>
+                <DialogTitle className="text-[1.0625rem] font-semibold">Connect an account</DialogTitle>
+                <DialogDescription className="text-[0.8125rem] text-muted-foreground">
+                  Social accounts become places to post from the calendar. Websites and Shopify apps bring their numbers into this workspace.
+                </DialogDescription>
+              </DialogHeader>
+              {(["social", "data"] as const).map((group) => (
+                <section key={group}>
+                  <h3 className="mb-2 text-[0.75rem] font-semibold uppercase tracking-[0.06em] text-[var(--crm-faint)]">
+                    {group === "social" ? "Post to" : "Analytics"}
+                  </h3>
+                  <ul className="grid gap-2 sm:grid-cols-2">
+                    {ordered
+                      .filter((p) => p.group === group)
+                      .map((p) => {
+                        const n = connectedCount(p.id);
+                        return (
+                          <li key={p.id}>
+                            <button
+                              type="button"
+                              onClick={() => setStep({ kind: "form", provider: p.id })}
+                              className="crm-card flex w-full items-center gap-3 px-3 py-2.5 text-left transition-[transform,box-shadow] hover:-translate-y-px hover:shadow-[var(--crm-shadow-lift)]"
+                            >
+                              <ProviderLogo provider={p} size={26} />
+                              <span className="min-w-0 flex-1">
+                                <span className="flex items-center gap-1.5 text-[0.875rem] font-semibold">
+                                  {p.name}
+                                  {suggest.includes(p.id) && !n ? <span className="rounded-[5px] bg-[#fff1e9] px-1.5 text-[0.625rem] font-semibold text-[#b93f08]">Suggested</span> : null}
+                                </span>
+                                <span className="block truncate text-[0.75rem] text-muted-foreground">{n ? `${n} connected` : p.blurb}</span>
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                  </ul>
+                </section>
+              ))}
+            </>
+          ) : (
+            <ConnectForm
+              workspaceId={workspaceId}
+              provider={PROVIDERS[step.provider]}
+              onBack={() => setStep({ kind: "pick" })}
+              onDone={() => setOpen(false)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function ConnectForm({
+  workspaceId,
+  provider: p,
+  onBack,
+  onDone,
+}: {
+  workspaceId: string;
+  provider: Provider;
+  onBack: () => void;
+  onDone: () => void;
+}) {
+  const router = useRouter();
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [options, setOptions] = useState<{ id: string; label: string; hint?: string }[] | null>(null);
+  const [selected, setSelected] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  const picks = p.connect === "meta" || p.id === "pinterest" || p.connect === "internal";
+  const needLoad = picks && !options;
+
+  const loadOptions = () =>
+    start(async () => {
+      setMsg(null);
+      const r = await listAccountsAction(workspaceId, p.id, fields);
+      if (!r.ok) return setMsg({ ok: false, text: r.message });
+      const list = r.data ?? [];
+      setOptions(list);
+      setSelected(list[0]?.id ?? "");
+    });
+
+  const save = () =>
+    start(async () => {
+      setMsg(null);
+      const r = await connectAction(workspaceId, p.id, fields, picks ? selected : null);
+      if (!r.ok) return setMsg({ ok: false, text: r.message });
+      setMsg({ ok: true, text: r.message });
+      router.refresh();
+      setTimeout(onDone, 700);
+    });
+
+  // Internal sources need no token: load the list straight away, once.
+  const autoLoaded = useRef(false);
+  useEffect(() => {
+    if (p.connect === "internal" && !autoLoaded.current) {
+      autoLoaded.current = true;
+      loadOptions();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on open
+  }, []);
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (needLoad) loadOptions();
+        else save();
+      }}
+      className="space-y-4"
+    >
+      <DialogHeader>
+        <DialogTitle className="flex items-center gap-2.5 text-[1.0625rem] font-semibold">
+          <ProviderLogo provider={p} size={24} /> Connect {p.name}
+        </DialogTitle>
+        <DialogDescription className="text-[0.8125rem] text-muted-foreground">
+          {p.blurb}.{" "}
+          {p.group === "social"
+            ? p.publish === "api"
+              ? "Scheduled posts go out by themselves."
+              : "Posts stay as reminders; you post them yourself and tick them off."
+            : "Its numbers show up under this workspace's Analytics tab."}
+        </DialogDescription>
+      </DialogHeader>
+
+      {p.connectFields.map((f) => (
+        <label key={f.name} className="block">
+          <span className="mb-1.5 block text-[0.8125rem] font-medium text-[var(--crm-ink-2)]">
+            {f.label}
+            {f.required ? <span className="text-[#dc3d43]"> *</span> : null}
+          </span>
+          <input
+            name={f.name}
+            type={f.type === "password" ? "password" : f.type === "url" ? "url" : "text"}
+            autoComplete="off"
+            required={f.required}
+            placeholder={f.placeholder}
+            value={fields[f.name] ?? ""}
+            onChange={(e) => {
+              setFields((s) => ({ ...s, [f.name]: e.target.value }));
+              setOptions(null);
+            }}
+            className="crm-field"
+          />
+          {f.hint ? <span className="mt-1 block text-[0.75rem] text-muted-foreground">{f.hint}</span> : null}
+        </label>
+      ))}
+
+      {p.help ? (
+        <a href={p.help.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[0.8125rem] font-medium text-[var(--crm-accent-ink)] hover:underline">
+          {p.help.text} <ExternalLinkIcon className="size-3.5" />
+        </a>
+      ) : null}
+
+      {options ? (
+        <label className="block">
+          <span className="mb-1.5 block text-[0.8125rem] font-medium text-[var(--crm-ink-2)]">
+            {p.id === "facebook" ? "Page" : p.id === "instagram" ? "Instagram account" : p.id === "pinterest" ? "Board" : p.id === "website" ? "Website" : "App"}
+          </span>
+          <select value={selected} onChange={(e) => setSelected(e.target.value)} className="crm-field">
+            {options.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+                {o.hint ? ` · ${o.hint}` : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+
+      {p.connect === "internal" ? (
+        <p className="text-[0.75rem] text-muted-foreground">
+          Not in the list?{" "}
+          <a className="font-medium text-[var(--crm-accent-ink)] hover:underline" href={p.id === "website" ? "/dashboard/projects" : "/dashboard/shopify"}>
+            {p.id === "website" ? "Add a website to the tracker" : "Add a Shopify app"}
+          </a>
+          , then come back.
+        </p>
+      ) : null}
+
+      {msg ? (
+        <p role="status" className={cn("rounded-[7px] px-3 py-2 text-[0.8125rem]", msg.ok ? "bg-[#e9f8ef] text-[#15803d]" : "bg-[#fdecec] text-[#b42318]")}>
+          {msg.text}
+        </p>
+      ) : null}
+
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--crm-line)] pt-4">
+        <button type="button" onClick={onBack} className="crm-btn crm-btn-ghost mr-auto">
+          Back
+        </button>
+        <button type="submit" disabled={pending || (!!options && !selected)} className="crm-btn crm-btn-primary">
+          {pending ? "Checking…" : needLoad ? (p.connect === "meta" ? "Find my pages" : p.id === "pinterest" ? "Find my boards" : "Load") : picks ? "Connect" : "Test & connect"}
+        </button>
+      </div>
+    </form>
+  );
+}

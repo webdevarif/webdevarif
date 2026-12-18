@@ -92,7 +92,7 @@ function SettingsSection({
 
       {open ? (
         <div className="border-t border-border px-5 pb-5 pt-4">
-          <p className="text-comment mb-4">{`// ${hint}`}</p>
+          <p className="text-comment mb-4">{`${hint}`}</p>
           {children}
         </div>
       ) : null}
@@ -212,8 +212,8 @@ function EmailProviderForm({
           />
           <p className="text-comment mt-1">
             {provider === "resend"
-              ? "// resend.com → API Keys → Create"
-              : "// app.brevo.com → SMTP & API → API Keys"}
+              ? "Resend.com → API Keys → Create"
+              : "App.brevo.com → SMTP & API → API Keys"}
           </p>
         </div>
 
@@ -228,7 +228,7 @@ function EmailProviderForm({
             className="mt-1.5"
           />
           <p className="text-comment mt-1">
-            {"// must be verified in your provider's dashboard"}
+            {"Must be verified in your provider's dashboard"}
           </p>
         </div>
 

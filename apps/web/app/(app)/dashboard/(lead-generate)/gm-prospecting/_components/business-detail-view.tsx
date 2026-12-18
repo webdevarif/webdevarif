@@ -136,8 +136,7 @@ function Header({ business }: { business: RankedBusiness }) {
   const { details } = business;
   return (
     <header>
-      <p className="text-label">— business detail</p>
-      <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+      <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">
         {details.name}
       </h1>
       {details.formattedAddress ? (

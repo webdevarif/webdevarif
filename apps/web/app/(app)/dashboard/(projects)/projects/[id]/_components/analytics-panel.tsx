@@ -29,7 +29,7 @@ export function OverviewPanel({
   return (
     <div className="space-y-8">
       <section>
-        <SectionLabel>— today</SectionLabel>
+        <SectionLabel>Today</SectionLabel>
         <div className="mt-3 grid gap-3 sm:grid-cols-5">
           <Stat label="Visitors" value={today.visitors} />
           <Stat label="Sessions" value={today.sessions} />
@@ -87,10 +87,10 @@ function TopList({ title, data }: { title: string; data: RollupTop }) {
   return (
     <div className="rounded-xl border border-border bg-card p-5">
       <p className="font-mono text-[0.65rem] uppercase tracking-wider text-muted-foreground">
-        — {title}
+        {title}
       </p>
       {data.length === 0 ? (
-        <p className="text-comment mt-3">{`// no data yet`}</p>
+        <p className="text-comment mt-3">{`No data yet`}</p>
       ) : (
         <ul className="mt-3 space-y-2">
           {data.slice(0, 10).map((d) => (

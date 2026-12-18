@@ -37,6 +37,10 @@ services:
       JWT_SECRET: local-dev-jwt-secret-0123456789abcdef0123456789abcdef0123456789abcdef
       SESSION_MAX_AGE: "604800"
       CRON_SECRET: local-dev-cron-secret
+      # Staging-only key for tokens stored in workspace_connections. Live has
+      # its own SHOPIFY_ENCRYPTION_KEY; tokens copied from live will not
+      # decrypt here, which is expected.
+      SHOPIFY_ENCRYPTION_KEY: "Im2VP/CiQH6wTYLICFfplWXTM2IzhM2jv9gjuplqmRA="
       NEXT_PUBLIC_APP_URL: http://localhost:3000
       WATCHPACK_POLLING: "true"
       CHOKIDAR_USEPOLLING: "true"

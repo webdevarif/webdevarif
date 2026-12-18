@@ -46,7 +46,7 @@ export default async function VideoDetailPage({
       : null;
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-10">
+    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <Link href="/dashboard/videos" className="text-comment hover:text-foreground">
         ← back to videos
       </Link>
@@ -54,10 +54,10 @@ export default async function VideoDetailPage({
       <header className="mt-6 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-label">
-            — videos ·{" "}
+            Videos ·{" "}
             <span className="text-foreground">{source?.label ?? video.sourceType}</span>
           </p>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+          <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">
             {video.title}
           </h1>
           {video.description ? (
@@ -191,7 +191,7 @@ function StatCard({
       <p className={cn("mt-1.5 font-mono text-base font-semibold", color)}>
         {value}
       </p>
-      <p className="text-comment mt-1">{`// ${hint}`}</p>
+      <p className="text-comment mt-1">{`${hint}`}</p>
     </div>
   );
 }

@@ -122,7 +122,7 @@ export function ReviewsBlock({
       {!loaded && googleMapsUri ? (
         <p className="text-comment mt-3">
           {
-            "// Google Places API caps at 5 — click 'Load all reviews' to pull every review (with owner replies). Cached 7 days."
+            "Google Places API caps at 5 — click 'Load all reviews' to pull every review (with owner replies). Cached 7 days."
           }
         </p>
       ) : null}
@@ -138,8 +138,8 @@ function CacheBadge({ meta }: { meta: LoadedReviews }) {
   return (
     <p className="text-comment mt-1">
       {meta.cached
-        ? `// served from cache · scraped ${label}`
-        : `// freshly scraped just now · cached for 7 days`}
+        ? `Served from cache · scraped ${label}`
+        : `Freshly scraped just now · cached for 7 days`}
     </p>
   );
 }
@@ -153,7 +153,7 @@ function InitialReviewsList({
 }) {
   if (reviews.length === 0) {
     return (
-      <p className="text-comment mt-3">{"// no reviews available"}</p>
+      <p className="text-comment mt-3">{"No reviews available"}</p>
     );
   }
   return (

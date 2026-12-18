@@ -79,10 +79,10 @@ export default async function InvoiceDetailPage({
               href={`/dashboard/clients/${client.id}`}
               className="hover:text-foreground"
             >
-              {`// ${client.company ? `${client.name} · ${client.company}` : client.name}`}
+              {`${client.company ? `${client.name} · ${client.company}` : client.name}`}
             </Link>
           ) : (
-            "// client removed"
+            "Client removed"
           )
         }
         action={

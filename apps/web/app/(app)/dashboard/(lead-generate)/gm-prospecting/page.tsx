@@ -6,14 +6,13 @@ export const metadata = {
 
 export default function GMProspectingPage() {
   return (
-    <div className="mx-auto max-w-6xl px-8 py-10">
+    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <header>
-        <p className="text-label">— gm prospecting · find local leads</p>
         <h1 className="mt-3 text-4xl font-semibold tracking-tight sm:text-5xl">
           Find local leads, run audits.
         </h1>
         <p className="text-comment mt-2">
-          // pull real businesses from Google Maps · score gaps · save prospects
+          Pull real businesses from Google Maps · score gaps · save prospects
         </p>
       </header>
 

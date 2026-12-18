@@ -10,6 +10,7 @@ import {
 } from "@kit/database";
 import { env } from "@kit/shared/env";
 
+import { publishDuePosts } from "@/lib/crm/connections";
 import { extractBearerToken } from "@/lib/tracker/api-key";
 
 export const runtime = "nodejs";
@@ -79,9 +80,19 @@ export async function POST(req: Request) {
     }
   }
 
+  // Scheduled social posts ride on this 5-minute tick, so publishing needs
+  // no extra scheduler on the server. /api/cron/publish does the same alone.
+  let posts: Awaited<ReturnType<typeof publishDuePosts>> | { error: string };
+  try {
+    posts = await publishDuePosts();
+  } catch (err) {
+    posts = { error: err instanceof Error ? err.message : "publish failed" };
+  }
+
   return NextResponse.json({
     ok: true,
     elapsed_ms: Date.now() - start,
+    posts,
     pinged: results.length,
     succeeded: results.filter((r) => r.statusCode !== null && r.statusCode < 400).length,
     failed: results.filter((r) => r.statusCode === null || r.statusCode >= 400).length,

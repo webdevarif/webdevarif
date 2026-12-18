@@ -52,7 +52,7 @@ export default async function GenerateReportPage({
 
 function EmptyReport() {
   return (
-    <div className="mx-auto max-w-5xl px-8 py-10">
+    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <Link
         href="/dashboard/gm-prospecting"
         className="text-comment hover:text-foreground"
@@ -60,12 +60,11 @@ function EmptyReport() {
         ← back to prospecting
       </Link>
       <header className="mt-6">
-        <p className="text-label">— marketing audit report</p>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+        <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">
           No businesses selected.
         </h1>
         <p className="text-comment mt-2">
-          {"// go back · click + Add on some rows · then Report"}
+          {"Go back · click + Add on some rows · then Report"}
         </p>
       </header>
     </div>

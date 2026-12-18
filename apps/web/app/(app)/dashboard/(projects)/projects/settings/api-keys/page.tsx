@@ -13,14 +13,13 @@ export default async function ProjectsApiKeysPage() {
   const keys = await listApiKeys(user.id);
 
   return (
-    <div className="mx-auto max-w-4xl px-6 py-10 sm:px-8">
+    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <header className="mb-8">
-        <p className="text-label">— projects · settings</p>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+        <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">
           API Keys
         </h1>
         <p className="text-comment mt-2">
-          {`// manage api keys for programmatic access to the tracker ingest + project endpoints`}
+          {`Manage api keys for programmatic access to the tracker ingest + project endpoints`}
         </p>
       </header>
 

@@ -1,0 +1,80 @@
+import { notFound } from "next/navigation";
+
+import { findWorkspace, listConnections, listWorkItems, listWorkspaces } from "@kit/database";
+
+import { DayPanel } from "@/components/crm/calendar/day-panel";
+import { MonthGrid, itemDay, monthOf, monthRange } from "@/components/crm/calendar/month-grid";
+import { PageShell } from "@/components/crm/ui";
+import { requireUser } from "@/lib/auth/session";
+import { PROVIDERS } from "@/lib/crm/channels";
+import { today as todayFn } from "@/lib/crm/dates";
+import { colorOf } from "@/lib/crm/palette";
+import { toPublic } from "@/lib/crm/public";
+
+export const dynamic = "force-dynamic";
+
+/** This workspace's plan: its posts per network per day and its tasks. */
+export default async function WorkspaceCalendar({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ m?: string; d?: string }>;
+}) {
+  const [{ slug }, sp] = await Promise.all([params, searchParams]);
+  const user = await requireUser();
+  const ws = await findWorkspace(user.id, slug);
+  if (!ws || ws.slug !== slug) notFound();
+
+  const t = todayFn();
+  const ym = /^\d{4}-\d{2}$/.test(sp.m ?? "") ? sp.m! : monthOf(t);
+  const { start, end } = monthRange(ym);
+  const selected = /^\d{4}-\d{2}-\d{2}$/.test(sp.d ?? "") ? sp.d! : monthOf(t) === ym ? t : `${ym}-01`;
+  const [items, connections, all] = await Promise.all([
+    listWorkItems(user.id, { workspaceId: ws.id, from: start, to: end, statuses: ["todo", "doing", "done"], limit: 2000 }),
+    listConnections(user.id, { workspaceId: ws.id }),
+    listWorkspaces(user.id),
+  ]);
+  const conns = connections.map(toPublic);
+  const social = conns.filter((c) => PROVIDERS[c.provider]?.group === "social");
+  const color = colorOf(ws.color).solid;
+  const base = `/dashboard/workspaces/${ws.slug}/calendar`;
+  const href = (o: { m?: string; d?: string }) => {
+    const p = new URLSearchParams();
+    const m = o.m ?? ym;
+    if (m !== monthOf(t)) p.set("m", m);
+    if (o.d) p.set("d", o.d);
+    const q = p.toString();
+    return `${base}${q ? `?${q}` : ""}`;
+  };
+
+  return (
+    <PageShell>
+      {social.length === 0 ? (
+        <p className="mb-3 rounded-[var(--crm-r-card)] border border-[#ffd9c4] bg-[#fff6f0] px-4 py-2.5 text-[0.8125rem] text-[#8a3207]">
+          Connect Facebook, LinkedIn or another account with the Connect button above, then click any day from today on to schedule a post.
+        </p>
+      ) : null}
+      <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <MonthGrid
+          ym={ym}
+          today={t}
+          selected={selected}
+          items={items}
+          connections={conns.map((c) => ({ ...c, workspaceName: undefined }))}
+          workspaceColor={() => color}
+          hrefFor={href}
+          taskWorkspace={ws.slug}
+          connectHref={`/dashboard/workspaces/${ws.slug}/settings#connections`}
+        />
+        <DayPanel
+          day={selected}
+          today={t}
+          items={items.filter((i) => itemDay(i) === selected)}
+          workspaces={new Map(all.map((w) => [w.id, w]))}
+          connectionLabel={new Map(conns.map((c) => [c.id, c.label]))}
+        />
+      </div>
+    </PageShell>
+  );
+}

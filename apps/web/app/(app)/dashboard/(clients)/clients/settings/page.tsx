@@ -26,7 +26,7 @@ export default async function ClientSettingsPage() {
           </Link>
         }
         title="Invoice Settings"
-        description="// who the invoice comes from, how it is numbered, and how it gets sent"
+        description="Who the invoice comes from, how it is numbered, and how it gets sent"
       />
 
       <SettingsForm

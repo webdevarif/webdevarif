@@ -44,7 +44,7 @@ export default async function ClientsPage() {
       <PageHeader
         eyebrow="— clients"
         title="Client Tracker"
-        description="// log what you build, price it, and turn it into an invoice"
+        description="Log what you build, price it, and turn it into an invoice"
         action={
           <div className="flex gap-2">
             <Link

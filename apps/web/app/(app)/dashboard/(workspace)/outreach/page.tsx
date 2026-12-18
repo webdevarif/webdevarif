@@ -1,39 +1,48 @@
-import { PageContainer } from "@kit/ui/page-container";
-import { PageHeader } from "@kit/ui/page-header";
+import Link from "next/link";
 
+import { countOutreachByWorkspace, listWorkspaces } from "@kit/database";
+import { cn } from "@kit/ui/lib/utils";
+
+import { OutreachView } from "@/components/crm/outreach/outreach-view";
+import { PageShell, PageTitle } from "@/components/crm/ui";
 import { requireUser } from "@/lib/auth/session";
-import {
-  getFollowUpsDue,
-  getOutreachStats,
-  listOutreach,
-} from "@kit/database";
+import { colorOf } from "@/lib/crm/palette";
 
-import { OutreachBoard } from "./_components/outreach-board";
-import { OutreachStats } from "./_components/outreach-stats";
+export const metadata = { title: "Outreach · webdevarif CRM" };
+export const dynamic = "force-dynamic";
 
-export const metadata = {
-  title: "Outreach · webdevarif",
-};
-
-export default async function OutreachPage() {
+/**
+ * Everyone you are reaching out to. "All" shows every workspace, "Personal"
+ * the prospects that belong to no workspace (your own freelance outreach),
+ * and each workspace has the same board under its Outreach tab.
+ */
+export default async function OutreachPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const user = await requireUser();
-  const [stats, items, followUpsDue] = await Promise.all([
-    getOutreachStats(user.id),
-    listOutreach(user.id),
-    getFollowUpsDue(user.id),
-  ]);
+  const { view } = await searchParams;
+  const [workspaces, counts] = await Promise.all([listWorkspaces(user.id), countOutreachByWorkspace(user.id)]);
+  const personal = view === "personal";
+  const scope = personal ? null : undefined;
+  const countOf = (id: string | null) => counts.find((c) => c.workspaceId === id)?.count ?? 0;
+  const total = counts.reduce((n, c) => n + c.count, 0);
 
   return (
-    <PageContainer width="wide">
-      <PageHeader
-        className="mb-8"
-        eyebrow="— outreach · client hunting"
-        title="Outreach Tracker"
-        description="// track every prospect · follow up on time · close deals"
-      />
-
-      <OutreachStats stats={stats} followUpsDue={followUpsDue.length} />
-      <OutreachBoard initialItems={items} followUpsDue={followUpsDue} />
-    </PageContainer>
+    <PageShell>
+      <PageTitle title="Outreach" subtitle="Prospects from first contact to won, with follow-ups that do not slip." />
+      <nav aria-label="Whose outreach" className="mb-4 flex flex-wrap gap-1.5">
+        <Link href="/dashboard/outreach" className={cn("crm-btn crm-btn-sm", !personal ? "crm-btn-secondary" : "crm-btn-ghost")}>
+          All <span className="num text-muted-foreground">{total}</span>
+        </Link>
+        <Link href="/dashboard/outreach?view=personal" className={cn("crm-btn crm-btn-sm", personal ? "crm-btn-secondary" : "crm-btn-ghost")}>
+          Personal <span className="num text-muted-foreground">{countOf(null)}</span>
+        </Link>
+        {workspaces.map((w) => (
+          <Link key={w.id} href={`/dashboard/workspaces/${w.slug}/outreach`} className="crm-btn crm-btn-ghost crm-btn-sm">
+            <span className="size-2 rounded-[2px]" style={{ background: colorOf(w.color).solid }} />
+            {w.name} <span className="num text-muted-foreground">{countOf(w.id)}</span>
+          </Link>
+        ))}
+      </nav>
+      <OutreachView userId={user.id} scope={scope} workspaces={workspaces} />
+    </PageShell>
   );
 }

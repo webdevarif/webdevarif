@@ -128,7 +128,7 @@ export function PostCard({ post }: PostCardProps) {
           >
             {post.platform}
           </span>
-          <span className="text-comment">{`// ${post.variantLabel}`}</span>
+          <span className="text-comment">{`${post.variantLabel}`}</span>
           {post.imageProvider && PROVIDER_LABEL[post.imageProvider] ? (
             <span className="rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[0.625rem] uppercase tracking-wider text-muted-foreground">
               {PROVIDER_LABEL[post.imageProvider]}
@@ -163,7 +163,7 @@ export function PostCard({ post }: PostCardProps) {
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
             <span className="size-10 animate-spin rounded-full border-[3px] border-white/15 border-t-primary" />
             <p className="font-mono text-[0.6875rem] text-white/60">
-              {"// generating image…"}
+              {"Generating image…"}
             </p>
           </div>
         )}

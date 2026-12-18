@@ -71,7 +71,7 @@ export function SettingsForm({
       <section className="rounded-xl border border-border bg-card p-5">
         <h2 className="text-lg font-semibold">Your business</h2>
         <p className="text-comment mt-0.5 text-sm">
-          {`// this is the "From" block at the top of every invoice`}
+          {`This is the "From" block at the top of every invoice`}
         </p>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -141,7 +141,7 @@ export function SettingsForm({
       <section className="rounded-xl border border-border bg-card p-5">
         <h2 className="text-lg font-semibold">Invoice defaults</h2>
         <p className="text-comment mt-0.5 text-sm">
-          {`// next invoice will be numbered ${nextNumber}`}
+          {`Next invoice will be numbered ${nextNumber}`}
         </p>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
@@ -212,7 +212,7 @@ export function SettingsForm({
       <section className="rounded-xl border border-border bg-card p-5">
         <h2 className="text-lg font-semibold">Email delivery</h2>
         <p className="text-comment mt-0.5 text-sm">
-          {`// optional — without this you can still download the PDF and share the link`}
+          {`Optional — without this you can still download the PDF and share the link`}
         </p>
 
         {!encryptionReady ? (
@@ -232,7 +232,7 @@ export function SettingsForm({
               disabled={isPending}
               className="h-8 w-full rounded-md border border-border bg-background px-2.5 text-sm"
             >
-              <option value="">— none —</option>
+              <option value="">None —</option>
               <option value="resend">Resend</option>
               <option value="brevo">Brevo</option>
             </select>

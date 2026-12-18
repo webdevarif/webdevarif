@@ -155,7 +155,7 @@ export function ListingOptimizerResults({ data }: Props) {
               ))}
             </div>
             <p className="text-comment mt-2">
-              {"// ✓ = in listing · + = missing · bold = high importance"}
+              {"✓ = in listing · + = missing · bold = high importance"}
             </p>
           </div>
 
@@ -180,7 +180,7 @@ export function ListingOptimizerResults({ data }: Props) {
       ) : null}
 
       <p className="text-comment">
-        {`// ${pulse.totalChecks} programmatic checks + ${modelUsed ? `AI via ${modelUsed}` : "no AI"} · ${(durationMs / 1000).toFixed(1)}s`}
+        {`${pulse.totalChecks} programmatic checks + ${modelUsed ? `AI via ${modelUsed}` : "no AI"} · ${(durationMs / 1000).toFixed(1)}s`}
       </p>
     </div>
   );

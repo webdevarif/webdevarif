@@ -30,7 +30,7 @@ export function FunnelSection({
       <section className="mt-8 rounded-lg border border-dashed border-border bg-card p-5">
         <p className="text-label">Activation funnel</p>
         <p className="text-comment mt-1">
-          {"// connect this app's funnel endpoint to see install → … → upgrade, upstream of churn"}
+          {"Connect this app's funnel endpoint to see install → … → upgrade, upstream of churn"}
         </p>
         <FunnelConfigForm appGid={appGid} configured={false} />
       </section>
@@ -77,7 +77,7 @@ export function FunnelSection({
         <FunnelSyncButton appGid={appGid} />
       </div>
       <p className="text-comment mt-1">
-        {"// the cliff is where users never reach value — upstream of every churn number below"}
+        {"The cliff is where users never reach value — upstream of every churn number below"}
       </p>
 
       <div className="mt-4 flex divide-x divide-border">
@@ -93,7 +93,7 @@ export function FunnelSection({
       </div>
 
       <p className="text-comment mt-3">
-        {`// last synced ${funnel.capturedAt
+        {`Last synced ${funnel.capturedAt
           .toISOString()
           .slice(0, 16)
           .replace("T", " ")} UTC${
@@ -107,7 +107,7 @@ export function FunnelSection({
             Not yet at &ldquo;{finalLabel}&rdquo; · {notConverted.length}
           </p>
           <p className="text-comment mt-1">
-            {"// where each one is stuck — the activation gap to close"}
+            {"Where each one is stuck — the activation gap to close"}
           </p>
           <ul className="mt-3 divide-y divide-border">
             {notConverted.slice(0, 15).map((e) => (
@@ -133,7 +133,7 @@ export function FunnelSection({
               </li>
             ))}
             {notConverted.length > 15 ? (
-              <li className="py-2 text-comment">{`// + ${notConverted.length - 15} more`}</li>
+              <li className="py-2 text-comment">{`+ ${notConverted.length - 15} more`}</li>
             ) : null}
           </ul>
         </div>

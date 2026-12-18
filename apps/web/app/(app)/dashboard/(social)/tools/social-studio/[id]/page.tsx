@@ -45,7 +45,7 @@ export default async function SocialSessionPage({
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-8 py-10">
+    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <Link
         href="/dashboard/tools/social-studio"
         className="text-comment hover:text-foreground"
@@ -55,12 +55,11 @@ export default async function SocialSessionPage({
 
       <header className="mt-6 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-label">— social session</p>
-          <h1 className="mt-3 text-2xl font-semibold tracking-tight sm:text-3xl">
+          <h1 className="text-[1.5rem] font-semibold leading-tight tracking-[-0.01em]">
             {session.topic}
           </h1>
           <p className="text-comment mt-2">
-            {`// ${session.tone} · ${session.imageStyle} · ${new Date(session.createdAt).toLocaleString()}${session.modelUsed ? ` · model: ${session.modelUsed}` : ""}`}
+            {`${session.tone} · ${session.imageStyle} · ${new Date(session.createdAt).toLocaleString()}${session.modelUsed ? ` · model: ${session.modelUsed}` : ""}`}
           </p>
         </div>
         <DeleteButton id={session.id} />

@@ -45,10 +45,11 @@ const WINDOW_DAYS = 30;
 export default async function ShopifyAppDetailPage({
   params,
 }: {
-  params: Promise<{ appId: string }>;
+  /** `slug` is set when shown inside a workspace's Analytics tab. */
+  params: Promise<{ appId: string; slug?: string }>;
 }) {
   const user = await requireUser();
-  const { appId: encoded } = await params;
+  const { appId: encoded, slug } = await params;
   const appGid = decodeURIComponent(encoded);
 
   const app = await findShopifyPartnerApp(user.id, appGid);
@@ -120,15 +121,15 @@ export default async function ShopifyAppDetailPage({
   const currency = totalRevenue.currency ?? mrr.currency ?? "USD";
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-10">
+    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <Link
-        href="/dashboard/shopify"
-        className="text-comment hover:text-foreground"
+        href={slug ? `/dashboard/workspaces/${slug}/analytics` : "/dashboard/shopify"}
+        className="inline-flex items-center gap-1 text-[0.8125rem] text-muted-foreground hover:text-foreground"
       >
-        ← back to Shopify apps
+        ← {slug ? "Back to analytics" : "Back to Shopify apps"}
       </Link>
 
-      <header className="mt-6 flex flex-wrap items-start justify-between gap-4">
+      <header className="mt-4 flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-4 min-w-0">
           {iconUrl ? (
             <img
@@ -138,21 +139,17 @@ export default async function ShopifyAppDetailPage({
             />
           ) : null}
           <div className="min-w-0">
-            <p className="text-label">
-              — shopify · {app.appName} ·{" "}
-              <Link
-                href={`/dashboard/shopify/apps/${encodeURIComponent(appGid)}/churn`}
-                className="text-primary hover:underline"
-              >
-                churn analysis →
-              </Link>
-            </p>
-            <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+            <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">
               {app.appName}
             </h1>
-            <p className="mt-2 font-mono text-[0.6875rem] text-muted-foreground">
-              {appGid}
-              {app.apiKey ? ` · api key ${app.apiKey}` : ""}
+            <p className="mt-1 text-[0.875rem] text-muted-foreground">
+              Shopify app ·{" "}
+              <Link
+                href={`/dashboard/shopify/apps/${encodeURIComponent(appGid)}/churn`}
+                className="font-medium text-[#b93f08] hover:underline"
+              >
+                Churn analysis →
+              </Link>
             </p>
           </div>
         </div>
@@ -364,7 +361,7 @@ function StatCard({
       <p className={cn("mt-1.5 font-mono text-base font-semibold", color)}>
         {value}
       </p>
-      <p className="text-comment mt-1">{`// ${hint}`}</p>
+      <p className="text-comment mt-1">{`${hint}`}</p>
     </div>
   );
 }

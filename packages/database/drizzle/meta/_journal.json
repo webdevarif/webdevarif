@@ -288,6 +288,13 @@
       "when": 1797616341862,
       "tag": "0040_crm_core",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797618801670,
+      "tag": "0041_crm_channels",
+      "breakpoints": true
     }
   ]
 }

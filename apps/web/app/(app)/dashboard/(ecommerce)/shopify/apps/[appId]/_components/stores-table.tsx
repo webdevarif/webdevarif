@@ -371,7 +371,7 @@ function EmailAction({ store, appName }: { store: StoreRow; appName: string }) {
           </div>
 
           <div className="flex items-center justify-between gap-3 pt-1">
-            <p className="text-comment">{"// opens your email client"}</p>
+            <p className="text-comment">{"Opens your email client"}</p>
             <div className="flex gap-2">
               <Button variant="outline" size="sm" onClick={() => setOpen(false)}>
                 Cancel

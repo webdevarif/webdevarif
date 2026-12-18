@@ -88,7 +88,7 @@ export function GeneratorForm() {
     >
       <p className="text-label">+ new post session</p>
       <p className="text-comment mt-0.5">
-        {"// AI writes captions per platform + a FLUX image prompt · Pollinations renders the image (free, no key)"}
+        {"AI writes captions per platform + a FLUX image prompt · Pollinations renders the image (free, no key)"}
       </p>
 
       <div className="mt-4 space-y-1.5">
@@ -196,7 +196,7 @@ export function GeneratorForm() {
           {isPending ? "Generating…" : "Generate posts"}
         </Button>
         <p className="text-comment">
-          {"// captions ~10s · images load lazily from Pollinations"}
+          {"Captions ~10s · images load lazily from Pollinations"}
         </p>
       </div>
     </form>

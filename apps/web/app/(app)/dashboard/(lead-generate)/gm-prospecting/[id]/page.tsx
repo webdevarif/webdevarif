@@ -28,7 +28,7 @@ export default async function ProspectAuditPage({
   if (!prospect) notFound();
 
   return (
-    <div className="mx-auto max-w-5xl px-8 py-10">
+    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <Link
         href="/dashboard/gm-prospecting"
         className="text-comment hover:text-foreground"
@@ -37,8 +37,7 @@ export default async function ProspectAuditPage({
       </Link>
 
       <header className="mt-6">
-        <p className="text-label">— audit report</p>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+        <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">
           {prospect.name}
         </h1>
         {prospect.formattedAddress ? (
@@ -70,10 +69,10 @@ export default async function ProspectAuditPage({
 
       <section className="mt-6">
         <div className="flex items-baseline justify-between">
-          <p className="text-label">— owner contact · from WHOIS / RDAP</p>
+          <p className="text-label">Owner contact · from WHOIS / RDAP</p>
           {!prospect.registrantEmail && !prospect.registrantPhone ? (
             <span className="text-comment">
-              {"// often redacted by GDPR / WHOIS privacy"}
+              {"Often redacted by GDPR / WHOIS privacy"}
             </span>
           ) : null}
         </div>

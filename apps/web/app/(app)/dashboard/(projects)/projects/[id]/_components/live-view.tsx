@@ -45,7 +45,7 @@ const Globe = dynamic(() => import("react-globe.gl"), {
   ssr: false,
   loading: () => (
     <div className="flex aspect-square w-full items-center justify-center text-comment">
-      {`// loading globe…`}
+      {`Loading globe…`}
     </div>
   ),
 });
@@ -103,7 +103,7 @@ function Sidebar({
         <span className="size-2 animate-pulse rounded-full bg-emerald-500" />
         <h2 className="text-xl font-semibold">Live View</h2>
         <span className="text-comment ml-auto text-xs">
-          {lastUpdate ? `${formatJustNow(lastUpdate)}` : `// connecting…`}
+          {lastUpdate ? `${formatJustNow(lastUpdate)}` : `Connecting…`}
         </span>
       </div>
 
@@ -116,7 +116,7 @@ function Sidebar({
 
       <div className="rounded-xl border border-border bg-card p-4">
         <p className="font-mono text-[0.65rem] uppercase tracking-wider text-muted-foreground">
-          — sessions by location · last 24h
+          Sessions by location · last 24h
         </p>
         {data && data.locations.length > 0 ? (
           <ul className="mt-3 space-y-2">
@@ -144,7 +144,7 @@ function Sidebar({
           </ul>
         ) : (
           <p className="text-comment mt-3">
-            {`// no plotted sessions yet — ip lookup runs after the first event of each session`}
+            {`No plotted sessions yet — ip lookup runs after the first event of each session`}
           </p>
         )}
       </div>
@@ -296,7 +296,7 @@ function GlobePanel({ locations }: { locations: Location[] }) {
     <div className="overflow-hidden rounded-xl border border-border bg-card">
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2">
         <span className="font-mono text-[0.65rem] uppercase tracking-wider text-muted-foreground">
-          — globe · drag to rotate · {locations.length} location
+          Globe · drag to rotate · {locations.length} location
           {locations.length === 1 ? "" : "s"}
         </span>
         <button
@@ -441,11 +441,11 @@ function PinHoverCard({ location: d }: { location: Location }) {
 
         <div className="mt-3 space-y-0.5 border-t border-border/60 pt-2">
           <p className="font-mono text-[0.6rem] uppercase tracking-wider text-muted-foreground/80">
-            {`// last seen ${formatJustNow(new Date(d.lastSeenAt)).replace("// ", "")}`}
+            {`Last seen ${formatJustNow(new Date(d.lastSeenAt)).replace("", "")}`}
           </p>
           {d.topEventType ? (
             <p className="font-mono text-[0.6rem] uppercase tracking-wider text-muted-foreground/80">
-              {`// top event: ${d.topEventType}`}
+              {`Top event: ${d.topEventType}`}
             </p>
           ) : null}
         </div>
@@ -606,8 +606,8 @@ function locationLabel(l: Location): string {
 
 function formatJustNow(d: Date): string {
   const age = Math.floor((Date.now() - d.getTime()) / 1000);
-  if (age < 5) return "// just now";
-  if (age < 60) return `// ${age}s ago`;
-  if (age < 3600) return `// ${Math.floor(age / 60)}m ago`;
-  return `// ${Math.floor(age / 3600)}h ago`;
+  if (age < 5) return "Just now";
+  if (age < 60) return `${age}s ago`;
+  if (age < 3600) return `${Math.floor(age / 60)}m ago`;
+  return `${Math.floor(age / 3600)}h ago`;
 }

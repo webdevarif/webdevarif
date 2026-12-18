@@ -231,7 +231,7 @@ function ScreenshotAnalysis({
           >
             {isGenerating ? "Generating…" : "Generate"}
           </Button>
-          <span className="text-comment">{"// ~$0.04–0.08 per image"}</span>
+          <span className="text-comment">{"~$0.04–0.08 per image"}</span>
         </div>
       </div>
 

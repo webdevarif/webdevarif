@@ -98,6 +98,25 @@ import {
   CheckmarkCircle02Icon,
   Timer02Icon,
   PlayIcon,
+  UserGroupIcon,
+  Mail01Icon,
+  RefreshIcon,
+  PlugSocketIcon,
+  KanbanIcon,
+  ChartLineData01Icon,
+  ChartIncreaseIcon,
+  Analytics01Icon,
+  CheckmarkBadge01Icon,
+  Unlink01Icon,
+  Task01Icon,
+  UserAdd01Icon,
+  Settings02Icon,
+  DashboardSquare01Icon,
+  Alert02Icon,
+  Edit02Icon,
+  UserIcon,
+  Globe02Icon,
+  MailSend01Icon,
 } from "@hugeicons/core-free-icons"
 import {
   HugeiconsIcon,
@@ -230,3 +249,34 @@ export const CheckCircleIcon = createIcon(CheckmarkCircle02Icon)
 export const CancelIcon = createIcon(Cancel01Icon)
 export const TimerIcon = createIcon(Timer02Icon)
 export const PlayGlyphIcon = createIcon(PlayIcon)
+
+// ── CRM (workspaces, calendar, channels, outreach) ───────────────────
+export const UsersIcon = createIcon(UserGroupIcon)
+export const UserPlusIcon = createIcon(UserAdd01Icon)
+export const PersonIcon = createIcon(UserIcon)
+export const MailIcon = createIcon(Mail01Icon)
+export const MailSendIcon = createIcon(MailSend01Icon)
+export const CallIcon = createIcon(Call02Icon)
+export const ReloadIcon = createIcon(RefreshIcon)
+export const PlugIcon = createIcon(PlugSocketIcon)
+export const UnlinkIcon = createIcon(Unlink01Icon)
+export const BoardIcon = createIcon(KanbanIcon)
+export const ChartLineIcon = createIcon(ChartLineData01Icon)
+export const TrendUpIcon = createIcon(ChartIncreaseIcon)
+export const AnalyticsIcon = createIcon(Analytics01Icon)
+export const VerifiedIcon = createIcon(CheckmarkBadge01Icon)
+export const CalendarGridIcon = createIcon(Calendar03Icon)
+export const TaskIcon = createIcon(Task01Icon)
+export const PublishIcon = createIcon(Sent02Icon)
+export const ArrowRightIcon = createIcon(ArrowRight01Icon)
+export const ArrowUpRightIcon = createIcon(ArrowUpRight01Icon)
+export const PictureIcon = createIcon(Image01Icon)
+export const GearIcon = createIcon(Settings02Icon)
+export const OverviewIcon = createIcon(DashboardSquare01Icon)
+export const BriefcaseIcon = createIcon(Briefcase01Icon)
+export const AlertIcon = createIcon(Alert02Icon)
+export const DoneIcon = createIcon(CheckmarkCircle02Icon)
+export const PencilIcon = createIcon(Edit02Icon)
+export const RemoveIcon = createIcon(Delete02Icon)
+export const WebIcon = createIcon(Globe02Icon)
+export const TimeIcon = createIcon(Clock01Icon)

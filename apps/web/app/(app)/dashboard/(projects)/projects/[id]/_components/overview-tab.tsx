@@ -164,7 +164,7 @@ function QuickStat({
         {enabled ? value : "—"}
       </p>
       {!enabled ? (
-        <p className="text-comment mt-1 text-[0.6rem]">{`// ${disabledHint}`}</p>
+        <p className="text-comment mt-1 text-[0.6rem]">{`${disabledHint}`}</p>
       ) : null}
     </div>
   );
@@ -217,7 +217,7 @@ function ModuleStatusCard({
         {detail}
       </p>
       {!enabled ? (
-        <p className="text-comment mt-2 text-[0.6rem]">{`// click to enable in Setup`}</p>
+        <p className="text-comment mt-2 text-[0.6rem]">{`Click to enable in Setup`}</p>
       ) : null}
     </Link>
   );

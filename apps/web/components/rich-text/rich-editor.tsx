@@ -220,7 +220,7 @@ export function RichEditor({
           <div className="flex flex-wrap items-center gap-2 border-t border-border/70 px-3.5 py-2">
             {uploading > 0 ? (
               <span className="text-comment text-xs">
-                {`// uploading ${uploading} image${uploading === 1 ? "" : "s"}…`}
+                {`Uploading ${uploading} image${uploading === 1 ? "" : "s"}…`}
               </span>
             ) : null}
             {uploadError ? (

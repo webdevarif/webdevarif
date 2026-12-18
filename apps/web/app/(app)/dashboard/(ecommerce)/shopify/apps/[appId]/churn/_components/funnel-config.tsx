@@ -102,7 +102,7 @@ export function FunnelConfigForm({
         <Button type="submit" size="sm" disabled={isPending || !url.trim()}>
           {isPending ? "Connecting…" : configured ? "Update funnel" : "Connect funnel"}
         </Button>
-        <p className="text-comment">{"// token encrypted at rest · same contract for any app"}</p>
+        <p className="text-comment">{"Token encrypted at rest · same contract for any app"}</p>
       </div>
     </form>
   );

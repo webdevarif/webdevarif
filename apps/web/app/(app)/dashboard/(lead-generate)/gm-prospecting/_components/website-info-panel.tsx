@@ -130,7 +130,7 @@ export function WebsiteInfoPanel({
       <div className="rounded-lg border border-border bg-card p-5">
         <p className="text-label">Website information</p>
         <p className="text-comment mt-3">
-          {"// no website on file for this business"}
+          {"No website on file for this business"}
         </p>
       </div>
     );
@@ -167,7 +167,7 @@ export function WebsiteInfoPanel({
 
       {!requested ? (
         <p className="text-comment mt-3">
-          {"// Click Request to pull screenshot, tech stack, speed scores, and domain info. Cached 30 days."}
+          {"Click Request to pull screenshot, tech stack, speed scores, and domain info. Cached 30 days."}
         </p>
       ) : (
         <div className="mt-3 divide-y divide-border">
@@ -271,7 +271,7 @@ function ScreenshotCard({
         <Skeleton className="mt-2 aspect-video w-full" />
         {slot.status === "loading" ? (
           <p className="text-comment mt-1.5">
-            {"// capturing with headless Chromium…"}
+            {"Capturing with headless Chromium…"}
           </p>
         ) : null}
       </div>
@@ -357,7 +357,7 @@ function CmsCard({
       summary={summary}
       expandedContent={
         techs.length === 0 ? (
-          <p className="text-comment">{"// no technologies recognised"}</p>
+          <p className="text-comment">{"No technologies recognised"}</p>
         ) : (
           <ul className="space-y-1.5">
             {techs.slice(0, 20).map((t) => (
@@ -381,7 +381,7 @@ function CmsCard({
             ))}
             {techs.length > 20 ? (
               <li className="text-comment">
-                {`// + ${techs.length - 20} more`}
+                {`+ ${techs.length - 20} more`}
               </li>
             ) : null}
           </ul>
@@ -714,7 +714,7 @@ function SkeletonCard({
         {title}
       </p>
       <Skeleton className={cn("mt-2 w-full", tall ? "h-10" : "h-6")} />
-      <p className="text-comment mt-1.5">{"// loading…"}</p>
+      <p className="text-comment mt-1.5">{"Loading…"}</p>
     </div>
   );
 }

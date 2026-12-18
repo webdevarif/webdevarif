@@ -24,6 +24,9 @@ import { users } from "./users";
  *                 current value that Hermes / integrations keep updated.
  *   work_items    anything with a date: tasks, scheduled social posts,
  *                 videos, outreach steps. The calendar is just these items.
+ *   workspace_connections  the accounts a workspace publishes to or reads
+ *                 from: a Facebook Page, a LinkedIn profile, a YouTube
+ *                 channel, a tracked website, a Shopify app …
  *   activity_log  an append-only diary of what actually happened. Drift is
  *                 computed from this (a workspace with no entries for N days
  *                 is being neglected), so every write path logs here.
@@ -44,6 +47,12 @@ export const workspaces = pgTable(
     name: text("name").notNull(),
     /** One line: what this workspace is for. */
     description: text("description"),
+    /**
+     * What kind of thing this is: "general" | "shopify_app" | "website" |
+     * "social" | "outreach" | "youtube". Decides the default tabs and which
+     * connections are suggested (lib/crm/workspace-types.ts).
+     */
+    type: varchar("type", { length: 24 }).notNull().default("general"),
     /** Palette key from lib/crm/palette.ts (orange, amber, sky …). */
     color: varchar("color", { length: 16 }).notNull().default("orange"),
     /** "active" | "paused" | "archived" */
@@ -95,6 +104,46 @@ export const goals = pgTable(
   ],
 );
 
+/**
+ * An account connected to a workspace. Social accounts are publish targets
+ * for scheduled posts; "website" and "shopify_app" link a workspace to the
+ * tracker / Shopify data so its analytics show up inside the workspace.
+ *
+ * `secret` holds the access token, AES-256-GCM encrypted (lib/shopify/crypto
+ * envelope). It never leaves the server.
+ */
+export const workspaceConnections = pgTable(
+  "workspace_connections",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    /** facebook | instagram | linkedin | youtube | pinterest | x | tiktok | website | shopify_app */
+    provider: varchar("provider", { length: 24 }).notNull(),
+    /** What the user sees: page name, channel title, @handle, site name. */
+    label: text("label").notNull(),
+    /** Provider-side id: page id, channel id, board id, project id, app gid. */
+    externalId: text("external_id"),
+    /** Non-secret settings: author urn, board name, profile url … */
+    config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
+    secret: text("secret"),
+    /** "connected" | "error" */
+    status: varchar("status", { length: 16 }).notNull().default("connected"),
+    lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("workspace_connections_ws_idx").on(t.workspaceId),
+    uniqueIndex("workspace_connections_unique_idx").on(t.workspaceId, t.provider, t.externalId),
+  ],
+);
+
 export const workItems = pgTable(
   "work_items",
   {
@@ -122,6 +171,21 @@ export const workItems = pgTable(
     channel: text("channel"),
     /** Where the result lives (published post, video, doc). */
     externalUrl: text("external_url"),
+    /** The account a post goes out through (null = a reminder only). */
+    connectionId: uuid("connection_id").references(() => workspaceConnections.id, {
+      onDelete: "set null",
+    }),
+    /** Channel-specific content: message, link, image, hashtags, title … */
+    payload: jsonb("payload").$type<Record<string, unknown>>(),
+    /**
+     * Posts only. "scheduled" (waiting for its time) | "publishing" |
+     * "published" | "failed" | "manual" (no API: you post it yourself).
+     */
+    publishStatus: varchar("publish_status", { length: 16 }),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    publishError: text("publish_error"),
+    /** Provider-side id of the published post. */
+    externalId: text("external_id"),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     /** "manual" | "hermes" | "mcp" | "api" */
     source: text("source").notNull().default("manual"),
@@ -133,6 +197,7 @@ export const workItems = pgTable(
     index("work_items_workspace_idx").on(t.workspaceId),
     index("work_items_user_due_idx").on(t.userId, t.dueDate),
     index("work_items_user_scheduled_idx").on(t.userId, t.scheduledAt),
+    index("work_items_publish_due_idx").on(t.publishStatus, t.scheduledAt),
   ],
 );
 
@@ -168,4 +233,6 @@ export type NewGoalRow = typeof goals.$inferInsert;
 export type WorkItemRow = typeof workItems.$inferSelect;
 export type NewWorkItemRow = typeof workItems.$inferInsert;
 export type ActivityRow = typeof activityLog.$inferSelect;
+export type ConnectionRow = typeof workspaceConnections.$inferSelect;
+export type NewConnectionRow = typeof workspaceConnections.$inferInsert;
 export type NewActivityRow = typeof activityLog.$inferInsert;

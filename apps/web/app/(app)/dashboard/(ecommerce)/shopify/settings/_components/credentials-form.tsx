@@ -78,7 +78,7 @@ export function CredentialsForm({ hasExisting, existingOrgId }: Props) {
           inputMode="numeric"
         />
         <p className="text-comment">
-          {"// numeric ID from the Partner Dashboard URL: partners.shopify.com/<ORG_ID>/…"}
+          {"Numeric ID from the Partner Dashboard URL: partners.shopify.com/<ORG_ID>/…"}
         </p>
       </div>
 
@@ -101,7 +101,7 @@ export function CredentialsForm({ hasExisting, existingOrgId }: Props) {
           autoComplete="off"
         />
         <p className="text-comment">
-          {"// Partner Dashboard → Settings → Partner API clients → create client with Manage apps permission. Stored AES-256-GCM encrypted."}
+          {"Partner Dashboard → Settings → Partner API clients → create client with Manage apps permission. Stored AES-256-GCM encrypted."}
         </p>
       </div>
 

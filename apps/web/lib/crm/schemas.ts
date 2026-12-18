@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { WORKSPACE_COLOR_KEYS } from "./palette";
+import { WORKSPACE_TYPE_KEYS } from "./workspace-types";
 
 /**
  * Input rules shared by the dashboard forms and the MCP tools, so a value
@@ -42,12 +43,14 @@ const workspaceFields = {
   ).describe("URL key. Made from the name when omitted."),
   description: z.preprocess(emptyToUndef, z.string().trim().max(300).optional()).describe("One line: what this workspace is for."),
   color: z.enum(WORKSPACE_COLOR_KEYS as [string, ...string[]]).describe("Colour key."),
+  type: z.enum(WORKSPACE_TYPE_KEYS as [string, ...string[]]).describe("general, shopify_app, website, social, youtube or outreach."),
   focusTarget: z.coerce.number().int().min(0).max(100).describe("Share of your week it should get, 0-100 %."),
 };
 
 export const workspaceInput = z.object({
   ...workspaceFields,
   color: workspaceFields.color.default("orange"),
+  type: workspaceFields.type.default("general"),
   focusTarget: workspaceFields.focusTarget.default(0),
 });
 
@@ -57,6 +60,7 @@ export const workspacePatch = z.object({
   slug: workspaceFields.slug,
   description: workspaceFields.description,
   color: workspaceFields.color.optional(),
+  type: workspaceFields.type.optional(),
   focusTarget: workspaceFields.focusTarget.optional(),
   status: z.enum(WORKSPACE_STATUSES).optional().describe("active, paused or archived."),
 });

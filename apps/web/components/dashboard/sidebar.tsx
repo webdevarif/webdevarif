@@ -4,25 +4,24 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import {
+  BriefcaseIcon,
   BuildingIcon,
   CalendarIcon,
   CodeIcon,
-  DashboardIcon,
   FileTextIcon,
-  GlobeIcon,
   InvoiceIcon,
   LinkIcon,
   MagicWandIcon,
   NetworkIcon,
+  OverviewIcon,
   PlusIcon,
   RocketIcon,
   SettingsIcon,
-  StoreIcon,
-  TargetIcon,
   VideoIcon,
 } from "@kit/ui/icons";
 import { cn } from "@kit/ui/lib/utils";
 
+import { BrandMark } from "@/components/crm/ui";
 import { colorOf } from "@/lib/crm/palette";
 
 export type SidebarWorkspace = { slug: string; name: string; color: string; alert?: boolean };
@@ -30,9 +29,10 @@ export type SidebarWorkspace = { slug: string; name: string; color: string; aler
 type Leaf = { href: string; label: string; icon: React.ComponentType<{ className?: string }> };
 
 const OVERVIEW: Leaf[] = [
-  { href: "/dashboard", label: "Home", icon: DashboardIcon },
+  { href: "/dashboard", label: "Home", icon: OverviewIcon },
   { href: "/dashboard/calendar", label: "Calendar", icon: CalendarIcon },
-  { href: "/dashboard/workspaces", label: "Workspaces", icon: TargetIcon },
+  { href: "/dashboard/workspaces", label: "Workspaces", icon: BriefcaseIcon },
+  { href: "/dashboard/outreach", label: "Outreach", icon: RocketIcon },
 ];
 
 const BUSINESS: Leaf[] = [
@@ -41,12 +41,12 @@ const BUSINESS: Leaf[] = [
   { href: "/dashboard/clients/settings", label: "Invoice settings", icon: SettingsIcon },
 ];
 
-const GROWTH: Leaf[] = [
-  { href: "/dashboard/projects", label: "Site analytics", icon: GlobeIcon },
-  { href: "/dashboard/shopify", label: "Shopify apps", icon: StoreIcon },
-  { href: "/dashboard/outreach", label: "Outreach log", icon: RocketIcon },
-  { href: "/dashboard/tools/social-studio", label: "Social studio", icon: MagicWandIcon },
+// Site analytics and Shopify apps live inside workspaces now (connect a
+// website or an app to a workspace); their old pages stay reachable from
+// there and from the connect dialog.
+const CONTENT: Leaf[] = [
   { href: "/dashboard/videos", label: "Videos", icon: VideoIcon },
+  { href: "/dashboard/tools/social-studio", label: "Social studio", icon: MagicWandIcon },
   { href: "/dashboard/link-shortener", label: "Short links", icon: LinkIcon },
 ];
 
@@ -85,20 +85,18 @@ export function SidebarContent({
 }) {
   const pathname = usePathname();
   const wsLinks = workspaces.map((w) => `/dashboard/workspaces/${w.slug}`);
-  const all = [...OVERVIEW, ...BUSINESS, ...GROWTH, ...SYSTEM].map((l) => l.href).concat(wsLinks);
+  const all = [...OVERVIEW, ...BUSINESS, ...CONTENT, ...SYSTEM].map((l) => l.href).concat(wsLinks);
   const active = activeHref(pathname, all);
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-16 shrink-0 items-center gap-2.5 px-5">
-        <span className="flex size-8 items-center justify-center rounded-[9px] bg-gradient-to-b from-[#ff7a3d] to-[#ff5b14] text-[0.9375rem] font-bold text-white shadow-[0_4px_10px_-4px_rgb(255_91_20/0.7)]">
-          w
-        </span>
+      <Link href="/dashboard" onClick={onNavigate} className="flex h-16 shrink-0 items-center gap-2.5 px-5">
+        <BrandMark size={32} />
         <div className="leading-tight">
           <div className="text-[0.9375rem] font-semibold text-foreground">webdevarif</div>
           <div className="text-[0.75rem] text-muted-foreground">Personal CRM</div>
         </div>
-      </div>
+      </Link>
 
       <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label="Dashboard">
         <Section title="Overview">
@@ -114,7 +112,7 @@ export function SidebarContent({
               href="/dashboard/workspaces#new"
               onClick={onNavigate}
               aria-label="New workspace"
-              className="flex size-6 items-center justify-center rounded-[6px] text-[var(--crm-faint)] transition-colors hover:bg-white hover:text-foreground"
+              className="flex size-6 items-center justify-center rounded-[var(--crm-r-chip)] text-[var(--crm-faint)] transition-colors hover:bg-white hover:text-foreground"
             >
               <PlusIcon className="size-3.5" />
             </Link>
@@ -153,8 +151,8 @@ export function SidebarContent({
           ))}
         </Section>
 
-        <Section title="Growth">
-          {GROWTH.map((l) => (
+        <Section title="Content">
+          {CONTENT.map((l) => (
             <NavLink key={l.href} leaf={l} active={active === l.href} onNavigate={onNavigate} />
           ))}
         </Section>
@@ -183,9 +181,9 @@ function Section({ title, action, children }: { title: string; action?: React.Re
 
 function itemClass(active: boolean) {
   return cn(
-    "flex h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-[0.875rem] transition-[background-color,color,box-shadow] duration-150",
+    "flex h-9 items-center gap-2.5 rounded-[var(--crm-r-control)] px-2.5 text-[0.875rem] transition-[background-color,color,box-shadow] duration-150",
     active
-      ? "bg-white font-medium text-foreground shadow-[0_1px_2px_rgb(16_24_40/0.06),0_0_0_1px_rgb(16_24_40/0.05)]"
+      ? "bg-gradient-to-b from-white to-[#fafaf8] font-medium text-foreground shadow-[inset_0_1px_0_#fff,0_1px_2px_rgb(16_24_40/0.08),0_0_0_1px_rgb(16_24_40/0.06)]"
       : "text-[var(--crm-ink-2)] hover:bg-white/70 hover:text-foreground",
   );
 }
@@ -195,7 +193,7 @@ function NavLink({ leaf, active, onNavigate }: { leaf: Leaf; active: boolean; on
   return (
     <li>
       <Link href={leaf.href} onClick={onNavigate} aria-current={active ? "page" : undefined} className={itemClass(active)}>
-        <Icon className={cn("size-4 shrink-0", active ? "text-[#ff5b14]" : "text-[var(--crm-faint)]")} />
+        <Icon className={cn("size-4 shrink-0", active ? "text-[#f25812]" : "text-[var(--crm-faint)]")} />
         <span className="truncate">{leaf.label}</span>
       </Link>
     </li>

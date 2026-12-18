@@ -1,17 +1,19 @@
 /* ============================================================
-   CRM theme — the dashboard's own look, separate from the dark
-   portfolio site. Light canvas, white cards, one orange accent,
-   Anek Bangla for Bangla + Latin.
+   CRM theme: the dashboard's own look, separate from the dark
+   portfolio site. Warm light canvas, raised white cards, one orange
+   accent, physical (pressable) buttons, Anek Bangla for Bangla + Latin.
 
    Scoped with html:has(.crm) so the tokens also reach things React
    portals into <body> (dialogs, sheets, toasts), and so the public
    site keeps its dark palette untouched.
+
+   Radius scale: chips 5 · controls 7 · cards 10 · wells 12.
    ============================================================ */
 
 html:has(.crm) {
   color-scheme: light;
 
-  --background: #f6f6f3;
+  --background: #f4f4f1;
   --foreground: #17181a;
   --card: #ffffff;
   --card-foreground: #17181a;
@@ -20,56 +22,69 @@ html:has(.crm) {
   --popover: #ffffff;
   --popover-foreground: #17181a;
 
-  --secondary: #f2f2ef;
+  --secondary: #f1f1ee;
   --secondary-foreground: #17181a;
-  --muted: #f2f2ef;
-  --muted-foreground: #6b6d72;
-  --accent: #f2f2ef;
+  --muted: #f1f1ee;
+  --muted-foreground: #66686d;
+  --accent: #f1f1ee;
   --accent-foreground: #17181a;
 
-  --primary: #ff5b14;
+  --primary: #f25812;
   --primary-foreground: #ffffff;
-  --destructive: #e5484d;
-  --success: #16a34a;
+  --destructive: #dc3d43;
+  --success: #15803d;
   --success-foreground: #ffffff;
-  --warning: #d97706;
+  --warning: #c2650a;
   --warning-foreground: #ffffff;
-  --info: #0284c7;
+  --info: #0369a1;
   --info-foreground: #ffffff;
 
-  --border: #e8e8e4;
-  --input: #e2e2de;
-  --ring: #ff5b14;
+  --border: #e4e4df;
+  --input: #d9d9d3;
+  --ring: #f25812;
 
-  --chart-1: #ff5b14;
+  --chart-1: #f25812;
   --chart-2: #fdba8c;
   --chart-3: #f5a524;
   --chart-4: #0ea5e9;
   --chart-5: #10b981;
 
-  --radius: 0.75rem;
+  --radius: 0.625rem;
 
-  --sidebar: #f6f6f3;
+  --sidebar: #efefeb;
   --sidebar-foreground: #17181a;
-  --sidebar-primary: #ff5b14;
+  --sidebar-primary: #f25812;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #ffffff;
   --sidebar-accent-foreground: #17181a;
-  --sidebar-border: #e8e8e4;
-  --sidebar-ring: #ff5b14;
+  --sidebar-border: #e2e2dd;
+  --sidebar-ring: #f25812;
 
-  /* Faces */
   --font-sans: var(--font-anek), ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-anek), ui-sans-serif, system-ui, sans-serif;
 
   /* CRM-only tokens */
-  --crm-ink-2: #3f4146;
-  --crm-faint: #9a9ca1;
-  --crm-line: #efefec;
-  --crm-accent-soft: #fff1ea;
-  --crm-accent-ink: #c2410c;
-  --crm-shadow: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 1px rgb(16 24 40 / 0.02);
-  --crm-shadow-lift: 0 6px 16px -6px rgb(16 24 40 / 0.12), 0 2px 4px rgb(16 24 40 / 0.04);
+  --crm-ink-2: #3c3e43;
+  --crm-faint: #8f9196;
+  --crm-line: #ececE8;
+  --crm-accent-soft: #fff1e9;
+  --crm-accent-ink: #b93f08;
+  --crm-r-chip: 5px;
+  --crm-r-control: 7px;
+  --crm-r-card: 10px;
+  --crm-r-well: 12px;
+  /* Raised card: a lit top edge, a tight contact shadow and a soft drop. */
+  --crm-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    0 1px 1px rgb(16 24 40 / 0.05),
+    0 2px 4px -2px rgb(16 24 40 / 0.06),
+    0 10px 20px -14px rgb(16 24 40 / 0.16);
+  --crm-shadow-lift:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    0 2px 3px rgb(16 24 40 / 0.06),
+    0 8px 14px -6px rgb(16 24 40 / 0.12),
+    0 22px 32px -18px rgb(16 24 40 / 0.22);
+  --crm-shadow-pop: 0 4px 8px -2px rgb(16 24 40 / 0.1), 0 18px 40px -12px rgb(16 24 40 / 0.28);
 }
 
 html:has(.crm) body {
@@ -79,31 +94,31 @@ html:has(.crm) body {
   font-feature-settings: "kern" 1;
 }
 
-/* Scrollbar on light ground */
+html:has(.crm) ::selection {
+  background: #ffd9c6;
+  color: #17181a;
+}
 html:has(.crm) ::-webkit-scrollbar-thumb {
-  background-color: #d6d6d1;
+  background-color: #d3d3cd;
 }
 html:has(.crm) ::-webkit-scrollbar-thumb:hover {
-  background-color: #bdbdb7;
+  background-color: #b9b9b2;
 }
 html:has(.crm) * {
-  scrollbar-color: #d6d6d1 transparent;
+  scrollbar-color: #d3d3cd transparent;
 }
 
 /* crm-* classes are unscoped on purpose: sheets and dialogs portal into
-   <body>, outside .crm, and must still get them. */
-/* Component classes live in the components layer so Tailwind utilities
-   (in the later utilities layer) can still override them — e.g. md:hidden
-   on a .crm-btn, or h-[…] on a .crm-field. Unlayered rules would beat every
-   utility regardless of specificity. */
+   <body>, outside .crm, and must still get them. They live in the
+   components layer so Tailwind utilities can still override them. */
 @layer components {
-  /* The portfolio's mono-uppercase helpers become the CRM's quiet labels, so
-     older pages (clients, invoices, projects) read in the new voice too. */
+  /* The portfolio's mono-uppercase helpers become quiet sans labels, so
+     older pages read in the new voice too. */
   .crm .text-label {
     font-family: var(--font-sans);
     font-size: 0.75rem;
     font-weight: 500;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.01em;
     text-transform: none;
     color: var(--muted-foreground);
   }
@@ -118,7 +133,6 @@ html:has(.crm) * {
     font-variant-numeric: tabular-nums;
   }
 
-  /* Section label in the sidebar: small caps-like grey line */
   .crm-section {
     font-size: 0.6875rem;
     font-weight: 600;
@@ -127,165 +141,321 @@ html:has(.crm) * {
     color: var(--crm-faint);
   }
 
-  /* Cards */
+  /* ── Surfaces ─────────────────────────────────────────────── */
   .crm-card {
-    background: var(--card);
+    background: linear-gradient(180deg, #ffffff 0%, #fdfdfc 100%);
     border: 1px solid var(--border);
-    border-radius: 14px;
+    border-radius: var(--crm-r-card);
     box-shadow: var(--crm-shadow);
   }
   .crm-well {
-    background: var(--card-muted);
-    border: 1px solid var(--border);
-    border-radius: 16px;
+    background: #ececE8;
+    border: 1px solid #e2e2dd;
+    border-radius: var(--crm-r-well);
+    box-shadow: inset 0 1px 2px rgb(16 24 40 / 0.05);
   }
   a.crm-card,
   .crm-card[data-link] {
     transition:
-      transform 160ms ease,
-      box-shadow 160ms ease,
-      border-color 160ms ease;
+      transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 180ms ease,
+      border-color 180ms ease;
   }
   a.crm-card:hover,
   .crm-card[data-link]:hover {
     transform: translateY(-2px);
     box-shadow: var(--crm-shadow-lift);
-    border-color: #dcdcd7;
+    border-color: #d8d8d2;
   }
 
-  /* Primary button: orange with a soft glow, steps on hover, presses on click */
+  /* ── Buttons: physical keys. Lit top edge, darker bottom edge, a
+        contact shadow; they rise on hover and press in on click. ── */
   .crm-btn {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.375rem;
+    gap: 0.4rem;
     height: 2.25rem;
-    padding: 0 0.875rem;
-    border-radius: 10px;
+    padding: 0 1.125rem;
+    border-radius: var(--crm-r-control);
+    border: 1px solid transparent;
     font-size: 0.875rem;
     font-weight: 600;
     line-height: 1;
     white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
     transition:
       transform 120ms ease,
       box-shadow 160ms ease,
-      background-color 160ms ease,
-      border-color 160ms ease;
-    cursor: pointer;
+      background 160ms ease,
+      border-color 160ms ease,
+      filter 160ms ease;
   }
-  .crm-btn:active {
-    transform: translateY(1px) scale(0.99);
+  .crm-btn svg {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
   }
   .crm-btn:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+  .crm-btn:disabled,
+  .crm-btn[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+  }
   .crm-btn-primary {
     color: #fff;
-    background: linear-gradient(180deg, #ff7a3d 0%, #ff5b14 100%);
+    text-shadow: 0 1px 0 rgb(120 30 0 / 0.25);
+    background: linear-gradient(180deg, #ff7c3d 0%, #f25812 100%);
+    border-color: #d94a0b;
+    border-bottom-color: #b83c06;
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.25),
-      0 1px 2px rgb(255 91 20 / 0.35),
-      0 6px 14px -6px rgb(255 91 20 / 0.55);
+      inset 0 1px 0 rgb(255 255 255 / 0.32),
+      inset 0 -1px 0 rgb(0 0 0 / 0.06),
+      0 1px 1px rgb(120 40 0 / 0.18),
+      0 3px 6px -2px rgb(242 88 18 / 0.45);
   }
-  .crm-btn-primary:hover {
+  .crm-btn-primary:hover:not(:disabled) {
     transform: translateY(-1px);
+    filter: brightness(1.04) saturate(1.04);
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.25),
-      0 2px 4px rgb(255 91 20 / 0.35),
-      0 10px 20px -8px rgb(255 91 20 / 0.6);
+      inset 0 1px 0 rgb(255 255 255 / 0.32),
+      inset 0 -1px 0 rgb(0 0 0 / 0.06),
+      0 2px 2px rgb(120 40 0 / 0.18),
+      0 8px 14px -6px rgb(242 88 18 / 0.55);
+  }
+  .crm-btn-primary:active:not(:disabled) {
+    transform: translateY(1px);
+    filter: brightness(0.97);
+    box-shadow: inset 0 2px 3px rgb(120 30 0 / 0.3);
   }
   .crm-btn-secondary {
     color: var(--foreground);
-    background: #fff;
-    border: 1px solid var(--border);
-    box-shadow: var(--crm-shadow);
+    background: linear-gradient(180deg, #ffffff 0%, #f6f6f3 100%);
+    border-color: #dadad4;
+    border-bottom-color: #c6c6bf;
+    box-shadow:
+      inset 0 1px 0 #ffffff,
+      0 1px 1px rgb(16 24 40 / 0.06),
+      0 2px 4px -2px rgb(16 24 40 / 0.08);
   }
-  .crm-btn-secondary:hover {
+  .crm-btn-secondary:hover:not(:disabled) {
     transform: translateY(-1px);
-    border-color: #d6d6d1;
+    border-color: #cfcfc8;
+    border-bottom-color: #bcbcb4;
+    box-shadow:
+      inset 0 1px 0 #ffffff,
+      0 2px 2px rgb(16 24 40 / 0.06),
+      0 6px 10px -6px rgb(16 24 40 / 0.18);
+  }
+  .crm-btn-secondary:active:not(:disabled) {
+    transform: translateY(1px);
+    background: #f1f1ee;
+    box-shadow: inset 0 2px 3px rgb(16 24 40 / 0.1);
   }
   .crm-btn-ghost {
     color: var(--crm-ink-2);
     background: transparent;
-    height: 2rem;
-    padding: 0 0.625rem;
+    padding: 0 0.75rem;
   }
-  .crm-btn-ghost:hover {
-    background: var(--muted);
+  .crm-btn-ghost:hover:not(:disabled) {
+    background: rgb(16 24 40 / 0.05);
+  }
+  .crm-btn-ghost:active:not(:disabled) {
+    background: rgb(16 24 40 / 0.08);
+  }
+  .crm-btn-danger {
+    color: #b42318;
+    background: linear-gradient(180deg, #ffffff 0%, #fdf4f3 100%);
+    border-color: #f1c9c5;
+    border-bottom-color: #e6aea8;
+    box-shadow:
+      inset 0 1px 0 #fff,
+      0 1px 1px rgb(16 24 40 / 0.05);
+  }
+  .crm-btn-danger:hover:not(:disabled) {
+    transform: translateY(-1px);
   }
   .crm-btn-sm {
     height: 1.875rem;
-    padding: 0 0.625rem;
+    padding: 0 0.875rem;
     font-size: 0.8125rem;
-    border-radius: 8px;
+  }
+  .crm-btn-icon {
+    width: 2.25rem;
+    padding: 0;
+  }
+  .crm-btn-sm.crm-btn-icon {
+    width: 1.875rem;
   }
 
-  /* Fields */
+  /* ── Fields ─────────────────────────────────────────────── */
   .crm-field {
     width: 100%;
     height: 2.375rem;
     padding: 0 0.75rem;
-    border-radius: 10px;
+    border-radius: var(--crm-r-control);
     border: 1px solid var(--input);
     background: #fff;
     font-size: 0.875rem;
     color: var(--foreground);
+    box-shadow: inset 0 1px 2px rgb(16 24 40 / 0.05);
     transition:
       border-color 140ms ease,
       box-shadow 140ms ease;
   }
-  .crm textarea.crm-field {
+  textarea.crm-field {
     height: auto;
     min-height: 5rem;
     padding: 0.5rem 0.75rem;
     line-height: 1.5;
+    resize: vertical;
+  }
+  .crm-field:hover {
+    border-color: #c9c9c2;
   }
   .crm-field:focus {
     outline: none;
-    border-color: #ff8a57;
-    box-shadow: 0 0 0 3px rgb(255 91 20 / 0.14);
+    border-color: #f68a55;
+    box-shadow:
+      inset 0 1px 2px rgb(16 24 40 / 0.04),
+      0 0 0 3px rgb(242 88 18 / 0.14);
   }
   .crm-field::placeholder {
     color: var(--crm-faint);
   }
+  .crm-field:disabled {
+    background: #f6f6f3;
+    color: var(--muted-foreground);
+  }
 
   /* Hatched bars, as in the reference charts */
   .crm-hatch {
-    background-color: #ffe3d4;
-    background-image: repeating-linear-gradient(
-      -45deg,
-      rgb(255 91 20 / 0.55) 0 2px,
-      transparent 2px 6px
-    );
+    background-color: #ffe1d1;
+    background-image: repeating-linear-gradient(-45deg, rgb(242 88 18 / 0.6) 0 2px, transparent 2px 6px);
   }
   .crm-hatch-soft {
-    background-color: #fff5e6;
-    background-image: repeating-linear-gradient(
-      -45deg,
-      rgb(245 165 36 / 0.5) 0 2px,
-      transparent 2px 6px
-    );
+    background-color: #fff4e2;
+    background-image: repeating-linear-gradient(-45deg, rgb(245 165 36 / 0.55) 0 2px, transparent 2px 6px);
   }
 
-  /* Native <details> used as a disclosure (quick-add panels) */
-  details.crm-disclosure > summary {
-    list-style: none;
+  /* Tabs under a page title */
+  .crm-tabs {
+    display: flex;
+    gap: 0.25rem;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+    scrollbar-width: none;
   }
-  details.crm-disclosure > summary::-webkit-details-marker {
-    display: none;
+  .crm-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    height: 2.5rem;
+    padding: 0 0.875rem;
+    margin-bottom: -1px;
+    border-bottom: 2px solid transparent;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--muted-foreground);
+    white-space: nowrap;
+    transition:
+      color 140ms ease,
+      border-color 140ms ease;
   }
+  .crm-tab svg {
+    width: 1rem;
+    height: 1rem;
+  }
+  .crm-tab:hover {
+    color: var(--foreground);
+  }
+  .crm-tab[aria-current="page"] {
+    color: var(--foreground);
+    border-bottom-color: var(--primary);
+  }
+}
 
-  @media (prefers-reduced-motion: reduce) {
-    .crm-btn,
-    a.crm-card,
-    .crm-card[data-link] {
-      transition: none;
-    }
-    a.crm-card:hover,
-    .crm-btn-primary:hover,
-    .crm-btn-secondary:hover {
-      transform: none;
-    }
+/* ── Older dashboard components (@kit/ui) in the CRM look ───────────
+   Unlayered on purpose: these must beat the Tailwind utilities baked into
+   the shared components (rounded-lg, px-2.5 …) without editing them, so
+   the public site keeps its own styling. */
+.crm :is([data-slot="button"], [class*="group/button"]) {
+  border-radius: var(--crm-r-control);
+  padding-inline: 1rem;
+  font-weight: 600;
+}
+.crm :is([data-slot="button"], [class*="group/button"]):is([class*=" size-"], [class^="size-"]) {
+  padding-inline: 0;
+}
+.crm :is([data-slot="button"], [class*="group/button"])[class*="bg-primary"] {
+  background: linear-gradient(180deg, #ff7c3d 0%, #f25812 100%);
+  border-color: #d94a0b;
+  border-bottom-color: #b83c06;
+  color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.32),
+    0 1px 1px rgb(120 40 0 / 0.18),
+    0 3px 6px -2px rgb(242 88 18 / 0.45);
+}
+.crm :is([data-slot="button"], [class*="group/button"]):is([class*="border-border"], [class*="bg-secondary"]) {
+  background: linear-gradient(180deg, #ffffff 0%, #f6f6f3 100%);
+  border-color: #dadad4;
+  border-bottom-color: #c6c6bf;
+  color: var(--foreground);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 1px 1px rgb(16 24 40 / 0.06),
+    0 2px 4px -2px rgb(16 24 40 / 0.08);
+}
+.crm :is([data-slot="button"], [class*="group/button"]):hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.crm :is([data-slot="button"], [class*="group/button"]):active:not(:disabled) {
+  transform: translateY(1px);
+}
+/* Old stat cards carried a mono "01/02/03" index; the CRM look drops it. */
+.crm .stat-badge {
+  display: none;
+}
+.crm [data-slot="input"],
+.crm [data-slot="textarea"],
+.crm [data-slot="select-trigger"],
+.crm input.rounded-md,
+.crm textarea.rounded-md,
+.crm select.rounded-md {
+  border-radius: var(--crm-r-control);
+  background-color: #fff;
+  border-color: var(--input);
+  box-shadow: inset 0 1px 2px rgb(16 24 40 / 0.05);
+}
+.crm [data-slot="card"],
+.crm [data-slot="stat-card"],
+.crm :is(.rounded-lg, .rounded-xl, .rounded-2xl).border.bg-card {
+  border-radius: var(--crm-r-card);
+  background-image: linear-gradient(180deg, #ffffff 0%, #fdfdfc 100%);
+  box-shadow: var(--crm-shadow);
+}
+html:has(.crm) [data-slot="dialog-content"] {
+  border-radius: 12px;
+  box-shadow: var(--crm-shadow-pop);
+}
+html:has(.crm) [data-slot="dialog-overlay"] {
+  background: rgb(23 24 26 / 0.32);
+  backdrop-filter: blur(2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crm-btn,
+  a.crm-card,
+  .crm-card[data-link],
+  .crm :is([data-slot="button"], [class*="group/button"]) {
+    transition: none;
+    transform: none !important;
   }
 }

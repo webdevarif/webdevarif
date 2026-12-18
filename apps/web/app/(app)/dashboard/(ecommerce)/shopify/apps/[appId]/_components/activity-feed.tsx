@@ -338,8 +338,8 @@ function ChurnEmailAction({
               <div className="flex items-center justify-between gap-3 pt-1">
                 <p className="text-comment">
                   {emailConfigured
-                    ? "// sends via configured provider"
-                    : "// opens your email client (configure in Settings for direct send)"}
+                    ? "Sends via configured provider"
+                    : "Opens your email client (configure in Settings for direct send)"}
                 </p>
                 <div className="flex gap-2">
                   <Button

@@ -148,7 +148,7 @@ export function MetricsTab({
             </p>
             {project.apiEndpoint ? (
               <p className="text-comment mt-2">
-                {"// endpoint: " + project.apiEndpoint}
+                {"Endpoint: " + project.apiEndpoint}
               </p>
             ) : null}
           </div>

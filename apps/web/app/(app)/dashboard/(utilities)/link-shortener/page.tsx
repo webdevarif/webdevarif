@@ -19,14 +19,13 @@ export default async function LinkShortenerPage() {
   ]);
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-10 sm:px-8">
+    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <header className="mb-8">
-        <p className="text-label">— utilities</p>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+        <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">
           Link Shortener
         </h1>
         <p className="text-comment mt-2">
-          {`// shorten URLs, customize slugs, and track every click`}
+          {`Shorten URLs, customize slugs, and track every click`}
         </p>
       </header>
 
@@ -38,7 +37,7 @@ export default async function LinkShortenerPage() {
         <div className="mb-4">
           <h2 className="text-xl font-semibold">Your Links</h2>
           <p className="text-comment mt-1">
-            {`// ${links.length} link${links.length === 1 ? "" : "s"} total`}
+            {`${links.length} link${links.length === 1 ? "" : "s"} total`}
           </p>
         </div>
         <LinksTable links={links} baseUrl={baseUrl} />

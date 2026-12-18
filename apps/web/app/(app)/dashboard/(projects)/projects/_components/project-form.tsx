@@ -170,7 +170,7 @@ export function ProjectForm({
             disabled={isPending}
           />
           <p className="text-comment text-[0.6rem]">
-            {`// bare hostname — no https://, no paths`}
+            {`Bare hostname — no https://, no paths`}
           </p>
         </div>
       </div>
@@ -251,13 +251,13 @@ export function ProjectForm({
                   disabled={isPending}
                 />
                 <p className="text-comment text-[0.6rem]">
-                  {`// roughly ${replaySample}% of sessions are recorded with masked inputs`}
+                  {`Roughly ${replaySample}% of sessions are recorded with masked inputs`}
                 </p>
               </div>
             ) : null}
             {isEdit && initial?.analyticsEnabled && !analytics ? (
               <p className="text-comment text-[0.6rem] text-yellow-400">
-                {`// turning this off stops new events — historical analytics + replays stay intact`}
+                {`Turning this off stops new events — historical analytics + replays stay intact`}
               </p>
             ) : null}
           </div>
@@ -286,7 +286,7 @@ export function ProjectForm({
                 required={apiMetrics}
               />
               <p className="text-comment text-[0.6rem]">
-                {`// must return JSON · synced on cron + on demand`}
+                {`Must return JSON · synced on cron + on demand`}
               </p>
             </div>
             <div className="space-y-2">
@@ -307,7 +307,7 @@ export function ProjectForm({
                 disabled={isPending}
               />
               <p className="text-comment text-[0.6rem]">
-                {`// sent as Authorization: Bearer · encrypted at rest`}
+                {`Sent as Authorization: Bearer · encrypted at rest`}
               </p>
             </div>
           </div>
@@ -382,7 +382,7 @@ function ModuleCard({
       <label className="flex cursor-pointer items-start justify-between gap-4">
         <div>
           <p className="text-sm font-semibold">{title}</p>
-          <p className="text-comment mt-0.5 text-[0.65rem]">{`// ${description}`}</p>
+          <p className="text-comment mt-0.5 text-[0.65rem]">{`${description}`}</p>
         </div>
         <input
           type="checkbox"

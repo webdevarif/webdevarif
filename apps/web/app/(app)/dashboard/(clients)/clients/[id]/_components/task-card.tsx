@@ -163,7 +163,7 @@ export function TaskCard({
                 </div>
               ) : (
                 <p className="text-comment">
-                  {`// nothing written down yet — Edit to add the details`}
+                  {`Nothing written down yet — Edit to add the details`}
                 </p>
               )}
 
@@ -260,7 +260,7 @@ function TaskActions({
   if (locked) {
     return (
       <p className="text-comment mt-4 border-t border-border/70 pt-3">
-        {`// on an invoice — void it to edit or re-bill this task`}
+        {`On an invoice — void it to edit or re-bill this task`}
       </p>
     );
   }
@@ -322,7 +322,7 @@ function TaskActions({
 
         {confirming ? (
           <>
-            <span className="text-comment">{`// delete for good?`}</span>
+            <span className="text-comment">{`Delete for good?`}</span>
             <Button
               size="sm"
               variant="destructive"

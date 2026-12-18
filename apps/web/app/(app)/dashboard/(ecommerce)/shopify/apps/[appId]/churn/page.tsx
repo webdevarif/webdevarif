@@ -95,7 +95,7 @@ export default async function ChurnAnalysisPage({
       : "—";
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-10">
+    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <Link
         href={`/dashboard/shopify/apps/${encodeURIComponent(appGid)}`}
         className="text-comment hover:text-foreground"
@@ -105,9 +105,9 @@ export default async function ChurnAnalysisPage({
 
       <header className="mt-6">
         <p className="text-label">
-          — shopify · {app.appName} · churn analysis
+          {app.appName} · Churn analysis
         </p>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+        <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">
           Churn Analysis
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -135,7 +135,7 @@ export default async function ChurnAnalysisPage({
       <section className="mt-8 rounded-lg border border-border bg-card p-5">
         <p className="text-label">Time-to-churn breakdown</p>
         <p className="text-comment mt-1">
-          {"// when do merchants leave? identify onboarding vs value vs pricing problems"}
+          {"When do merchants leave? identify onboarding vs value vs pricing problems"}
         </p>
         <div className="mt-4 flex divide-x divide-border">
           <ChurnBucket
@@ -176,7 +176,7 @@ export default async function ChurnAnalysisPage({
             Churn by plan · {byPlan.size} tiers
           </p>
           {byPlan.size === 0 ? (
-            <p className="text-comment mt-3">{"// no plan data — sync charges first"}</p>
+            <p className="text-comment mt-3">{"No plan data — sync charges first"}</p>
           ) : (
             <ul className="mt-3 divide-y divide-border">
               {[...byPlan.entries()]
@@ -201,7 +201,7 @@ export default async function ChurnAnalysisPage({
             Churn by country · {byCountry.size}
           </p>
           {byCountry.size === 0 ? (
-            <p className="text-comment mt-3">{"// add country data to stores CRM"}</p>
+            <p className="text-comment mt-3">{"Add country data to stores CRM"}</p>
           ) : (
             <ul className="mt-3 divide-y divide-border">
               {[...byCountry.entries()]
@@ -228,11 +228,11 @@ export default async function ChurnAnalysisPage({
           ▲ At-risk stores · {atRiskStores.length}
         </p>
         <p className="text-comment mt-1">
-          {"// active > 3 days, never paid — likely to churn soon. Reach out now."}
+          {"Active > 3 days, never paid — likely to churn soon. Reach out now."}
         </p>
         {atRiskStores.length === 0 ? (
           <p className="text-comment mt-3">
-            {"// no at-risk stores right now — all active stores are paying or very new"}
+            {"No at-risk stores right now — all active stores are paying or very new"}
           </p>
         ) : (
           <ul className="mt-3 divide-y divide-border">
@@ -261,7 +261,7 @@ export default async function ChurnAnalysisPage({
             ))}
             {atRiskStores.length > 20 ? (
               <li className="py-2 text-comment">
-                {`// + ${atRiskStores.length - 20} more`}
+                {`+ ${atRiskStores.length - 20} more`}
               </li>
             ) : null}
           </ul>
@@ -274,7 +274,7 @@ export default async function ChurnAnalysisPage({
           Recent churn events · last 15
         </p>
         {realChurn.length === 0 ? (
-          <p className="text-comment mt-3">{"// no churn events (real merchants)"}</p>
+          <p className="text-comment mt-3">{"No churn events (real merchants)"}</p>
         ) : (
           <ul className="mt-3 divide-y divide-border">
             {[...realChurn]
@@ -330,7 +330,7 @@ function Stat({
       <p className="mt-1.5 font-mono text-base font-semibold text-foreground">
         {value}
       </p>
-      <p className="text-comment mt-1">{`// ${hint}`}</p>
+      <p className="text-comment mt-1">{`${hint}`}</p>
     </div>
   );
 }

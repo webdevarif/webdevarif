@@ -22,7 +22,10 @@ const NAMES: Record<string, string> = {
   settings: "Settings",
   projects: "Site analytics",
   shopify: "Shopify apps",
-  outreach: "Outreach log",
+  outreach: "Outreach",
+  analytics: "Analytics",
+  site: "Website",
+  app: "Shopify app",
   videos: "Videos",
   "link-shortener": "Short links",
   api: "Tools & MCP",
@@ -115,7 +118,10 @@ function breadcrumbs(pathname: string, workspaces: SidebarWorkspace[]) {
   for (const p of parts) {
     href += `/${p}`;
     const ws = workspaces.find((w) => w.slug === p);
-    const label = ws?.name ?? NAMES[p] ?? (p.length > 24 ? "Details" : decodeURIComponent(p));
+    const raw = decodeURIComponent(p);
+    const label = ws?.name ?? NAMES[p] ?? (p.length > 24 || raw.startsWith("gid:") ? "Details" : raw.charAt(0).toUpperCase() + raw.slice(1));
+    // Section folders like /site and /app have no page of their own.
+    if (p === "site" || p === "app") continue;
     out.push({ href, label });
   }
   return out.length ? out : [{ href: "/dashboard", label: "Home" }];

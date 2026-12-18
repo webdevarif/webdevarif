@@ -16,11 +16,10 @@ export default async function ReportsListPage() {
   const rows = await listReports(user.id);
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-10">
+    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-label">— gm prospecting · reports</p>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+          <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">
             Reports
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -53,7 +52,7 @@ function EmptyState() {
         generate your first audit.
       </p>
       <p className="text-comment mt-3">
-        {"// reports save automatically once you generate one"}
+        {"Reports save automatically once you generate one"}
       </p>
       <Link
         href="/dashboard/gm-prospecting"

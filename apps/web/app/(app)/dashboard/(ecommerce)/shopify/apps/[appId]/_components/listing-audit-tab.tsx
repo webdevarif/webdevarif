@@ -41,7 +41,7 @@ export function ListingAuditTab({ appGid, appStoreUrl, listingCache }: Props) {
           App Store URL could not be auto-detected.
         </p>
         <p className="text-comment mt-2">
-          {"// enter your app slug from the listing page"}
+          {"Enter your app slug from the listing page"}
         </p>
         <div className="mx-auto mt-4 flex max-w-md gap-2">
           <div className="flex flex-1 items-stretch overflow-hidden rounded-md border border-input bg-background">
@@ -119,7 +119,7 @@ export function ListingAuditTab({ appGid, appStoreUrl, listingCache }: Props) {
           Listing audit not synced yet.
         </p>
         <p className="text-comment mt-2">
-          {"// click 'Sync now' above — it syncs events + listing together"}
+          {"Click 'Sync now' above — it syncs events + listing together"}
         </p>
       </div>
     );

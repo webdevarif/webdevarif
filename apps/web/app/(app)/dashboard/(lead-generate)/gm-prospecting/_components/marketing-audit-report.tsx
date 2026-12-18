@@ -49,7 +49,7 @@ export function MarketingAuditReport({
     <div className="mx-auto max-w-7xl px-8 py-10" data-report-root>
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-label">— marketing audit report</p>
+          <p className="text-label">Marketing audit report</p>
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
               Marketing Audit Report
@@ -68,7 +68,7 @@ export function MarketingAuditReport({
 
         <div className="flex flex-col items-end gap-3" data-print-hide>
           <p className="text-comment">
-            {`// generated for ${businesses.length} ${
+            {`Generated for ${businesses.length} ${
               businesses.length === 1 ? "business" : "businesses"
             }${failures > 0 ? ` · ${failures} failed` : ""}`}
           </p>
@@ -91,7 +91,7 @@ export function MarketingAuditReport({
 
       <p className="text-comment mt-8" data-print-hide>
         {
-          "// Techno Stack · Listings · SEO Analysis sections are wired but unscored (Phase 2C — PageSpeed Insights + NAP scanners + HTML probes)"
+          "Techno Stack · Listings · SEO Analysis sections are wired but unscored (Phase 2C — PageSpeed Insights + NAP scanners + HTML probes)"
         }
       </p>
     </div>

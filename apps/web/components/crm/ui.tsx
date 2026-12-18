@@ -10,25 +10,27 @@ import { colorOf } from "@/lib/crm/palette";
  * coloured chips, thin progress bars. Server components, no client JS.
  */
 
+/** The one page width for every dashboard screen (same as @kit/ui PageContainer). */
+export const PAGE_CONTAINER = "mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8";
+
 export function PageShell({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn("mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8", className)}>{children}</div>;
+  return <div className={cn(PAGE_CONTAINER, className)}>{children}</div>;
 }
 
 export function PageTitle({
   title,
   subtitle,
   actions,
-  eyebrow,
 }: {
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   actions?: React.ReactNode;
+  /** Accepted for old call sites; not rendered (no kicker above titles). */
   eyebrow?: React.ReactNode;
 }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        {eyebrow ? <div className="mb-1.5 text-sm text-muted-foreground">{eyebrow}</div> : null}
         <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em] text-foreground">{title}</h1>
         {subtitle ? <p className="mt-1 text-[0.9375rem] text-muted-foreground">{subtitle}</p> : null}
       </div>
@@ -86,7 +88,7 @@ export function StatTile({
   trend?: { text: string; good: boolean | null } | null;
 }) {
   return (
-    <div className="rounded-[12px] border border-border bg-card px-3.5 py-3 shadow-[var(--crm-shadow)]">
+    <div className="rounded-[var(--crm-r-card)] border border-border bg-gradient-to-b from-white to-[#fdfdfc] px-3.5 py-3 shadow-[var(--crm-shadow)]">
       <div className="text-[0.8125rem] text-muted-foreground">{label}</div>
       <div className="num mt-1.5 text-[1.5rem] font-semibold leading-none tracking-[-0.01em] text-foreground">{value}</div>
       {trend || hint ? (
@@ -124,7 +126,7 @@ export function Chip({ tone = "neutral", children, className }: { tone?: ChipTon
   return (
     <span
       className={cn(
-        "inline-flex h-[1.375rem] shrink-0 items-center gap-1 whitespace-nowrap rounded-[6px] px-1.5 text-[0.75rem] font-medium ring-1 ring-inset",
+        "inline-flex h-[1.375rem] shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--crm-r-chip)] px-1.5 text-[0.75rem] font-medium ring-1 ring-inset",
         CHIP_TONES[tone],
         className,
       )}
@@ -172,7 +174,7 @@ export function SegmentScore({ value, className }: { value: number; className?: 
 
 export function EmptyState({ title, body, action }: { title: string; body?: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-[12px] border border-dashed border-border bg-card-muted px-6 py-10 text-center">
+    <div className="flex flex-col items-center justify-center rounded-[var(--crm-r-card)] border border-dashed border-[#d6d6d0] bg-[#f8f8f6] px-6 py-10 text-center">
       <p className="text-[0.9375rem] font-medium text-foreground">{title}</p>
       {body ? <p className="mt-1 max-w-sm text-sm text-muted-foreground">{body}</p> : null}
       {action ? <div className="mt-4">{action}</div> : null}
@@ -201,5 +203,37 @@ export function Field({ label, children, hint }: { label: string; children: Reac
       {children}
       {hint ? <span className="mt-1 block text-[0.75rem] text-muted-foreground">{hint}</span> : null}
     </label>
+  );
+}
+
+/** The real logo: the orange key with a rising "w". Same file as the favicon. */
+export function BrandMark({ size = 32, className }: { size?: number; className?: string }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- a 1 KB static SVG; next/image adds nothing here
+    <img src="/logo.svg" alt="" width={size} height={size} className={cn("shrink-0 drop-shadow-[0_2px_3px_rgb(242_88_18/0.25)]", className)} />
+  );
+}
+
+/** Logo image for a connected network (Facebook, LinkedIn …). */
+export function ChannelLogo({ src, name, size = 18, className }: { src: string | null; name: string; size?: number; className?: string }) {
+  if (!src) return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- static brand SVGs from /public/brand
+    <img src={src} alt={name} width={size} height={size} className={cn("shrink-0 object-contain", className)} />
+  );
+}
+
+/** Underlined tabs under a page title; the current one gets the orange rule. */
+export function Tabs({ items, current }: { items: { href: string; label: string; icon?: React.ReactNode; count?: number }[]; current: string }) {
+  return (
+    <nav className="crm-tabs" aria-label="Sections">
+      {items.map((t) => (
+        <Link key={t.href} href={t.href} aria-current={t.href === current ? "page" : undefined} className="crm-tab">
+          {t.icon}
+          {t.label}
+          {t.count != null ? <span className="num rounded-[var(--crm-r-chip)] bg-[#ececE8] px-1.5 text-[0.6875rem] font-semibold text-muted-foreground">{t.count}</span> : null}
+        </Link>
+      ))}
+    </nav>
   );
 }

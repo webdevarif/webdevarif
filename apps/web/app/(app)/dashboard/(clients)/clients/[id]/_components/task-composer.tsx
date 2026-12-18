@@ -67,7 +67,7 @@ export function TaskComposer({
           <div>
             <h2 className="text-sm font-semibold tracking-tight">Add a task</h2>
             <p className="text-comment mt-0.5">
-              {`// what they asked for, and what it costs`}
+              {`What they asked for, and what it costs`}
             </p>
           </div>
         </div>

@@ -59,7 +59,7 @@ export function ProjectTabsNav({
         return (
           <Link
             key={t.id}
-            href={`/dashboard/projects/${projectId}?tab=${t.id}`}
+            href={`?tab=${t.id}`}
             className={cn(
               "relative -mb-px border-b-2 px-3 py-2 text-sm transition-colors",
               isActive
@@ -71,7 +71,7 @@ export function ProjectTabsNav({
           >
             {t.label}
             {isOff ? (
-              <span className="text-comment ml-1 text-[0.6rem]">{`// off`}</span>
+              <span className="text-comment ml-1 text-[0.6rem]">{`Off`}</span>
             ) : null}
           </Link>
         );

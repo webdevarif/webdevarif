@@ -12,7 +12,7 @@ export function RetentionBands({ data }: { data: RetentionData }) {
     <div className="rounded-lg border border-border bg-card p-6">
       <p className="text-label">Retention bands</p>
       <p className="text-comment mt-1">
-        {"// % of stores still active after N days since first install"}
+        {"% of stores still active after N days since first install"}
       </p>
 
       <div className="mt-3 flex divide-x divide-border">

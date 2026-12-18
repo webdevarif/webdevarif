@@ -30,7 +30,7 @@ export default async function LinkDetailPage({
   const shortUrl = `${baseUrl}/go/${link.slug}`;
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-10 sm:px-8">
+    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <Link
         href="/dashboard/link-shortener"
         className="text-sm text-muted-foreground hover:text-foreground"

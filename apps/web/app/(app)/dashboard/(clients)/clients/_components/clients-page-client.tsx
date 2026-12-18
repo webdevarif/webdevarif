@@ -49,7 +49,7 @@ export function ClientsPageClient({ clients }: { clients: ClientSummary[] }) {
         <div className="min-w-0">
           <h2 className="text-xl font-semibold">Your clients</h2>
           <p className="text-comment mt-1">
-            {`// ${clients.length} total${query ? ` · ${filtered.length} shown` : ""}`}
+            {`${clients.length} total${query ? ` · ${filtered.length} shown` : ""}`}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -78,8 +78,8 @@ export function ClientsPageClient({ clients }: { clients: ClientSummary[] }) {
             </p>
             <p className="text-comment mt-1">
               {clients.length === 0
-                ? "// add your first client, then log work against them"
-                : "// try a different name"}
+                ? "Add your first client, then log work against them"
+                : "Try a different name"}
             </p>
           </div>
         ) : (
@@ -108,7 +108,7 @@ function ClientRow({ client: c }: { client: ClientSummary }) {
         </div>
         <p className="text-comment mt-0.5 truncate text-sm">
           {[c.company, c.email, c.country].filter(Boolean).join(" · ") ||
-            `// ${c.currency}`}
+            `${c.currency}`}
         </p>
       </div>
 
@@ -175,7 +175,7 @@ function AddClientForm({ onDone }: { onDone: () => void }) {
     <section className="mt-4 rounded-xl border border-border bg-card p-5">
       <h3 className="text-lg font-semibold">New client</h3>
       <p className="text-comment mt-0.5 text-sm">
-        {`// only the name is required — the rest can wait`}
+        {`Only the name is required — the rest can wait`}
       </p>
 
       <form ref={formRef} action={handleSubmit} className="mt-4 space-y-4">

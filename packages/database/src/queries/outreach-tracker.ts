@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 
 import { db } from "../client";
 import {
@@ -8,6 +8,17 @@ import {
   type OutreachTrackerRow,
   outreachTracker,
 } from "../schema/outreach-tracker";
+
+/**
+ * Which outreach a view covers: every row (undefined), personal outreach
+ * only (null: no workspace), or one workspace (its id).
+ */
+export type OutreachScope = string | null | undefined;
+
+function scopeCond(scope: OutreachScope) {
+  if (scope === undefined) return undefined;
+  return scope === null ? isNull(outreachTracker.workspaceId) : eq(outreachTracker.workspaceId, scope);
+}
 
 // ── CRUD ──────────────────────────────────────────────────────────────
 
@@ -37,9 +48,12 @@ export async function listOutreach(
     status?: string;
     priority?: string;
     channel?: string;
+    scope?: OutreachScope;
   }
 ): Promise<OutreachTrackerRow[]> {
   const conditions = [eq(outreachTracker.userId, userId)];
+  const sc = scopeCond(filters?.scope);
+  if (sc) conditions.push(sc);
 
   if (filters?.status) {
     conditions.push(eq(outreachTracker.status, filters.status));
@@ -142,14 +156,15 @@ export async function markLost(id: string, userId: string): Promise<void> {
 
 // ── Dashboard stats ───────────────────────────────────────────────────
 
-export async function getOutreachStats(userId: string) {
+export async function getOutreachStats(userId: string, scope?: OutreachScope) {
+  const sc = scopeCond(scope);
   const rows = await db
     .select({
       status: outreachTracker.status,
       count: sql<number>`count(*)::int`,
     })
     .from(outreachTracker)
-    .where(eq(outreachTracker.userId, userId))
+    .where(sc ? and(eq(outreachTracker.userId, userId), sc) : eq(outreachTracker.userId, userId))
     .groupBy(outreachTracker.status);
 
   const stats: Record<string, number> = {
@@ -174,12 +189,15 @@ export async function getOutreachStats(userId: string) {
   return stats;
 }
 
-// ── Follow-ups due today ──────────────────────────────────────────────
+// ── Follow-ups due (today and overdue) ────────────────────────────────
 
-export async function getFollowUpsDue(userId: string): Promise<OutreachTrackerRow[]> {
-  const now = new Date();
-  const todayEnd = new Date(now);
+export async function getFollowUpsDue(
+  userId: string,
+  scope?: OutreachScope,
+): Promise<OutreachTrackerRow[]> {
+  const todayEnd = new Date();
   todayEnd.setHours(23, 59, 59, 999);
+  const sc = scopeCond(scope);
 
   return db
     .select()
@@ -187,10 +205,21 @@ export async function getFollowUpsDue(userId: string): Promise<OutreachTrackerRo
     .where(
       and(
         eq(outreachTracker.userId, userId),
-        inArray(outreachTracker.status, ["sent", "opened"]),
+        inArray(outreachTracker.status, ["sent", "opened", "replied", "interested"]),
         lte(outreachTracker.nextFollowUpAt, todayEnd),
-        gte(outreachTracker.nextFollowUpAt, now)
+        ...(sc ? [sc] : []),
       )
     )
     .orderBy(outreachTracker.nextFollowUpAt);
+}
+
+/** Outreach rows per workspace (null = personal), for the scope tabs. */
+export async function countOutreachByWorkspace(
+  userId: string,
+): Promise<{ workspaceId: string | null; count: number }[]> {
+  return db
+    .select({ workspaceId: outreachTracker.workspaceId, count: sql<number>`count(*)::int` })
+    .from(outreachTracker)
+    .where(eq(outreachTracker.userId, userId))
+    .groupBy(outreachTracker.workspaceId);
 }

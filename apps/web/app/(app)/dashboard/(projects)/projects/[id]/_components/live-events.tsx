@@ -127,7 +127,7 @@ export function LiveEvents({ siteId, initial }: Props) {
           );
           return summary ? (
             <span className="text-comment block max-w-[260px] truncate text-xs">
-              {`// ${summary}`}
+              {`${summary}`}
             </span>
           ) : (
             <span className="text-muted-foreground/40">—</span>
@@ -142,7 +142,7 @@ export function LiveEvents({ siteId, initial }: Props) {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <p className="text-comment">
-          {`// most-recent first · auto-refreshes every 5s when running`}
+          {`Most-recent first · auto-refreshes every 5s when running`}
         </p>
         <label className="inline-flex items-center gap-2 text-sm">
           <input

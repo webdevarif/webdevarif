@@ -8,11 +8,15 @@ import { cn } from "../lib/utils"
 // pick the measure with a prop.
 //   default → data/standard pages   wide → wide tables/dashboards
 //   narrow  → reading-width          form → single-form / settings
+// Every width maps to the same container on purpose: the dashboard keeps one
+// page width everywhere (same as the CRM PageShell). Narrow content sets its
+// own max-width inside, left-aligned.
+const CONTAINER = "mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
 const WIDTHS = {
-  default: "max-w-6xl",
-  wide: "max-w-7xl",
-  narrow: "max-w-5xl",
-  form: "max-w-3xl",
+  default: CONTAINER,
+  wide: CONTAINER,
+  narrow: CONTAINER,
+  form: CONTAINER,
 } as const
 
 function PageContainer({
@@ -23,14 +27,10 @@ function PageContainer({
   return (
     <div
       data-slot="page-container"
-      className={cn(
-        "mx-auto w-full px-6 py-10 sm:px-8",
-        WIDTHS[width],
-        className,
-      )}
+      className={cn(WIDTHS[width], className)}
       {...props}
     />
   )
 }
 
-export { PageContainer }
+export { PageContainer, CONTAINER as PAGE_CONTAINER }

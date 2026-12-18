@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import type { WorkItemRow, WorkspaceRow } from "@kit/database";
+import { CheckIcon } from "@kit/ui/icons";
 import { cn } from "@kit/ui/lib/utils";
 
 import { setItemStatusAction } from "@/app/(app)/dashboard/_crm/actions";
@@ -57,7 +58,7 @@ function whenText(it: WorkItemRow): { text: string; late: boolean } {
 export function ItemCard({ item, slug }: { item: WorkItemRow; slug: string }) {
   const w = whenText(item);
   return (
-    <article className="rounded-[12px] border border-border bg-card p-3.5 shadow-[var(--crm-shadow)] transition-shadow hover:shadow-[var(--crm-shadow-lift)]">
+    <article className="rounded-[var(--crm-r-card)] border border-border bg-gradient-to-b from-white to-[#fdfdfc] p-3.5 shadow-[var(--crm-shadow)] transition-[box-shadow,transform] hover:-translate-y-px hover:shadow-[var(--crm-shadow-lift)]">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[0.75rem] text-muted-foreground">
           {KIND_LABEL[item.kind] ?? item.kind}
@@ -141,7 +142,7 @@ export function ItemRow({ item, workspace }: { item: WorkItemRow; workspace?: Wo
   const c = workspace ? colorOf(workspace.color) : null;
   const done = item.status === "done";
   return (
-    <li className="group flex items-center gap-3 rounded-[10px] px-2.5 py-2 transition-colors hover:bg-[#f7f7f5]">
+    <li className="group flex items-center gap-3 rounded-[var(--crm-r-control)] px-2.5 py-2 transition-colors hover:bg-[#f6f6f3]">
       <form action={setItemStatusAction}>
         <input type="hidden" name="id" value={item.id} />
         <input type="hidden" name="status" value={done ? "todo" : "done"} />
@@ -150,15 +151,11 @@ export function ItemRow({ item, workspace }: { item: WorkItemRow; workspace?: Wo
           type="submit"
           aria-label={done ? `Reopen ${item.title}` : `Mark ${item.title} done`}
           className={cn(
-            "flex size-[18px] items-center justify-center rounded-[5px] border transition-colors",
-            done ? "border-[#ff5b14] bg-[#ff5b14] text-white" : "border-[#cfcfca] bg-white hover:border-[#ff5b14]",
+            "flex size-[18px] items-center justify-center rounded-[5px] border shadow-[inset_0_1px_1px_rgb(16_24_40/0.06)] transition-colors",
+            done ? "border-[#d94a0b] bg-gradient-to-b from-[#ff7c3d] to-[#f25812] text-white" : "border-[#cfcfca] bg-white hover:border-[#f25812]",
           )}
         >
-          {done ? (
-            <svg viewBox="0 0 12 12" className="size-3" aria-hidden>
-              <path d="M2.5 6.2 5 8.5l4.5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          ) : null}
+          {done ? <CheckIcon className="size-3" strokeWidth={2.5} /> : null}
         </button>
       </form>
       <div className="min-w-0 flex-1">

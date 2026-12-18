@@ -68,6 +68,7 @@ export async function addWorkspace(userId: string, input: WorkspaceInput, source
     name: input.name,
     description: input.description ?? null,
     color: input.color,
+    type: input.type,
     focusTarget: input.focusTarget,
   });
   await logActivity({
@@ -91,6 +92,7 @@ export async function editWorkspace(
   if (patch.name !== undefined) next.name = patch.name;
   if (patch.description !== undefined) next.description = patch.description;
   if (patch.color !== undefined) next.color = patch.color;
+  if (patch.type !== undefined) next.type = patch.type;
   if (patch.focusTarget !== undefined) next.focusTarget = patch.focusTarget;
   if (patch.status !== undefined) next.status = patch.status;
   if (patch.slug !== undefined && patch.slug !== ws.slug) next.slug = await uniqueSlug(userId, patch.slug);

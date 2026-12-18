@@ -248,7 +248,7 @@ export function DataTable<TData, TValue>({
           className="flex items-center justify-between gap-4"
         >
           <p className="text-comment">
-            {`// showing ${startRow}–${endRow} of ${totalRows}`}
+            {`Showing ${startRow}–${endRow} of ${totalRows}`}
           </p>
 
           <div className="flex items-center gap-3">

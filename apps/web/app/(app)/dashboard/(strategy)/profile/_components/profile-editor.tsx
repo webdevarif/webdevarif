@@ -81,7 +81,7 @@ export function ProfileEditor({ initial }: { initial: ProfileData }) {
         </div>
         <div className="flex items-center gap-3">
           {saveStatus ? (
-            <span className="text-comment">{`// ${saveStatus}`}</span>
+            <span className="text-comment">{`${saveStatus}`}</span>
           ) : null}
           {error ? (
             <span className="text-xs text-destructive">{error}</span>
@@ -128,7 +128,7 @@ function Section({
   return (
     <section className="rounded-lg border border-border bg-card p-6">
       <p className="text-label">{title}</p>
-      {hint ? <p className="text-comment mt-0.5">{`// ${hint}`}</p> : null}
+      {hint ? <p className="text-comment mt-0.5">{`${hint}`}</p> : null}
       <div className="mt-4 space-y-3">{children}</div>
     </section>
   );
@@ -419,7 +419,7 @@ function ExperienceSection({
                 {x.role || "(no role)"}{" "}
                 <span className="font-normal text-primary">@ {x.company || "—"}</span>
               </p>
-              <p className="text-comment mt-0.5">{`// ${x.period} · ${x.tags.length} tags · ${x.bullets.length} bullets`}</p>
+              <p className="text-comment mt-0.5">{`${x.period} · ${x.tags.length} tags · ${x.bullets.length} bullets`}</p>
             </div>
             <CardActions
               onDelete={() => update(data.experiences.filter((_, j) => j !== i))}

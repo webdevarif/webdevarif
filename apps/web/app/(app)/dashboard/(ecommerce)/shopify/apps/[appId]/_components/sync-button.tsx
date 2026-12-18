@@ -68,8 +68,8 @@ function SyncStatus({
       <p
         className={
           feedback.kind === "err"
-            ? "max-w-md text-right font-mono text-[0.625rem] text-destructive"
-            : "max-w-md text-right font-mono text-[0.625rem] text-[oklch(0.80_0.14_160)]"
+            ? "max-w-sm text-right text-[0.75rem] leading-snug text-destructive"
+            : "max-w-sm text-right text-[0.75rem] leading-snug text-[#15803d]"
         }
       >
         {feedback.text}
@@ -78,21 +78,21 @@ function SyncStatus({
   }
   if (lastSyncError && !lastSyncedAt) {
     return (
-      <p className="max-w-md text-right font-mono text-[0.625rem] text-destructive">
+      <p className="max-w-sm rounded-[7px] bg-[#fdecec] px-2.5 py-1.5 text-right text-[0.75rem] leading-snug text-[#b42318]">
         {lastSyncError}
       </p>
     );
   }
   if (!lastSyncedAt) {
     return (
-      <p className="font-mono text-[0.625rem] uppercase tracking-wider text-muted-foreground">
-        never synced
+      <p className="text-[0.75rem] text-muted-foreground">
+        Never synced
       </p>
     );
   }
   return (
-    <p className="font-mono text-[0.625rem] uppercase tracking-wider text-muted-foreground">
-      last synced {formatRelative(lastSyncedAt)}
+    <p className="text-[0.75rem] text-muted-foreground">
+      Last synced {formatRelative(lastSyncedAt)}
     </p>
   );
 }

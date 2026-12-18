@@ -74,7 +74,7 @@ export default async function ClientDetailPage({
             ) : null}
           </span>
         }
-        description={`// ${subtitle}`}
+        description={`${subtitle}`}
         action={
           <Link
             href="/dashboard/clients/settings"

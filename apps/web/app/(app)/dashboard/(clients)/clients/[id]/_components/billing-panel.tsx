@@ -129,7 +129,7 @@ export function BillingPanel({
               Ready to bill
             </h2>
             <p className="text-comment mt-0.5">
-              {`// ${tasks.length} finished task${tasks.length === 1 ? "" : "s"}, none invoiced yet`}
+              {`${tasks.length} finished task${tasks.length === 1 ? "" : "s"}, none invoiced yet`}
             </p>
           </div>
         </div>

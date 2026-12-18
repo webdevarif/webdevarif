@@ -15,10 +15,9 @@ export default async function SocialStudioPage() {
   const rows = await listSocialSessions(user.id, 100);
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-10">
+    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <header>
-        <p className="text-label">— marketing · social posts</p>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+        <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">
           Social Studio
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -37,7 +36,7 @@ export default async function SocialStudioPage() {
 
         {rows.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border bg-card/40 p-10 text-center">
-            <p className="text-comment">{"// no sessions yet"}</p>
+            <p className="text-comment">{"No sessions yet"}</p>
             <p className="mt-2 text-sm text-muted-foreground">
               Drop a topic above — Aria&apos;s caption sibling will write the
               copy in seconds.
@@ -57,7 +56,7 @@ export default async function SocialStudioPage() {
                     {r.topic}
                   </h2>
                   <p className="text-comment mt-1">
-                    {`// ${r.tone} · ${r.imageStyle} · ${new Date(r.createdAt).toLocaleString()}`}
+                    {`${r.tone} · ${r.imageStyle} · ${new Date(r.createdAt).toLocaleString()}`}
                   </p>
                   <div className="mt-2 flex flex-wrap gap-1">
                     {r.platforms.map((p) => (

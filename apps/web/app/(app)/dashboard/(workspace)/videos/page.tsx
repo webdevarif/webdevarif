@@ -32,10 +32,9 @@ export default async function VideosPage() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-10">
+    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <header>
-        <p className="text-label">— share · client video library</p>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+        <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">
           Videos
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -56,7 +55,7 @@ export default async function VideosPage() {
 
         {withStats.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border bg-card/40 p-10 text-center">
-            <p className="text-comment">{"// no videos yet"}</p>
+            <p className="text-comment">{"No videos yet"}</p>
             <p className="mt-2 text-sm text-muted-foreground">
               Add your first video above — the share link works the moment it&apos;s saved.
             </p>
@@ -89,7 +88,7 @@ export default async function VideosPage() {
                       {video.sourceType}
                     </span>
                   </div>
-                  <p className="text-comment mt-1">{`// /v/${video.slug}`}</p>
+                  <p className="text-comment mt-1">{`/v/${video.slug}`}</p>
                 </div>
 
                 <div className="flex shrink-0 gap-5 text-right">

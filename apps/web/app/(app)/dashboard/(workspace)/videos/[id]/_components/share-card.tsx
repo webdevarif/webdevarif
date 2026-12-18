@@ -54,8 +54,8 @@ export function ShareCard({
       </div>
       <p className="text-comment mt-2">
         {hasPassword
-          ? "// viewer must enter the password before watching"
-          : "// anyone with this link can watch"}
+          ? "Viewer must enter the password before watching"
+          : "Anyone with this link can watch"}
       </p>
     </div>
   );

@@ -39,7 +39,7 @@ export function CreateLinkForm({ baseUrl }: { baseUrl: string }) {
       <div>
         <h2 className="text-lg font-semibold">Create Short Link</h2>
         <p className="text-comment mt-0.5 text-sm">
-          {`// paste a URL and optionally set a custom slug`}
+          {`Paste a URL and optionally set a custom slug`}
         </p>
       </div>
 

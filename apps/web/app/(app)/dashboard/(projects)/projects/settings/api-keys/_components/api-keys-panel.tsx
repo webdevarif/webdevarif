@@ -32,7 +32,7 @@ export function ApiKeysPanel({ keys }: Props) {
         <div>
           <h2 className="text-xl font-semibold">API Keys</h2>
           <p className="text-comment mt-1">
-            {`// programmatic access for agents · keys are shown once at creation`}
+            {`Programmatic access for agents · keys are shown once at creation`}
           </p>
         </div>
         <Button
@@ -90,7 +90,7 @@ function RevealedKeyBanner({
             ✓ Key created: {reveal.name}
           </p>
           <p className="text-comment mt-1">
-            {`// copy this now — it will not be shown again`}
+            {`Copy this now — it will not be shown again`}
           </p>
         </div>
         <button
@@ -208,7 +208,7 @@ function KeysList({ keys }: { keys: ApiKeyPublic[] }) {
   if (keys.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-border bg-card/40 p-8 text-center">
-        <p className="text-comment">{`// no keys yet — create one above to start polling /api/track/summary`}</p>
+        <p className="text-comment">{`No keys yet — create one above to start polling /api/track/summary`}</p>
       </div>
     );
   }
@@ -265,7 +265,7 @@ function KeyRow({ k }: { k: ApiKeyPublic }) {
             ))}
           </div>
           <p className="text-comment mt-2 text-xs">
-            {`// created ${formatDate(k.createdAt)} · last used ${
+            {`Created ${formatDate(k.createdAt)} · last used ${
               k.lastUsedAt ? formatDate(k.lastUsedAt) : "never"
             }`}
           </p>

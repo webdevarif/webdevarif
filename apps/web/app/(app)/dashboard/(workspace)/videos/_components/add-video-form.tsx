@@ -44,7 +44,7 @@ export function AddVideoForm() {
     >
       <p className="text-label">+ add a video</p>
       <p className="text-comment mt-0.5">
-        {"// paste any URL — direct file, YouTube, Vimeo, Loom, or iframe embed"}
+        {"Paste any URL — direct file, YouTube, Vimeo, Loom, or iframe embed"}
       </p>
 
       <div className="mt-4 space-y-3">
@@ -117,7 +117,7 @@ export function AddVideoForm() {
         <Button type="submit" disabled={isPending || !title || !sourceUrl}>
           {isPending ? "Creating…" : "Create share link"}
         </Button>
-        <p className="text-comment">{"// you'll get a /v/abc12345 short URL"}</p>
+        <p className="text-comment">{"You'll get a /v/abc12345 short URL"}</p>
       </div>
     </form>
   );

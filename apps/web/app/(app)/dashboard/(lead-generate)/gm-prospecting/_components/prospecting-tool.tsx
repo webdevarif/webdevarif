@@ -252,7 +252,7 @@ function EmptyHint() {
       <p className="mt-2 text-sm text-muted-foreground">
         Pull real businesses from Google Maps — no scrapers, no spreadsheets.
       </p>
-      <p className="text-comment mt-3">{"// type a keyword + location to start"}</p>
+      <p className="text-comment mt-3">{"Type a keyword + location to start"}</p>
     </section>
   );
 }
@@ -275,7 +275,7 @@ function Results({
       <section className="rounded-lg border border-border bg-card p-10 text-center">
         <p className="text-sm text-muted-foreground">No results found.</p>
         <p className="text-comment mt-2">
-          {"// try a wider radius or different keyword"}
+          {"Try a wider radius or different keyword"}
         </p>
       </section>
     );
@@ -665,7 +665,7 @@ function DetailsSections({
       <div className="rounded-md border border-dashed border-border bg-background p-4">
         <p className="text-label">Loading reviews · about · hours</p>
         <p className="text-comment mt-2">
-          {"// fetching from Place Details API (cached 30 days)"}
+          {"Fetching from Place Details API (cached 30 days)"}
         </p>
       </div>
     );
@@ -768,7 +768,7 @@ function DetailsSections({
       details.reviews.length === 0 ? (
         <div className="rounded-md border border-dashed border-border bg-background p-4">
           <p className="text-comment">
-            {"// no extra detail returned from Place Details for this listing"}
+            {"No extra detail returned from Place Details for this listing"}
           </p>
         </div>
       ) : null}

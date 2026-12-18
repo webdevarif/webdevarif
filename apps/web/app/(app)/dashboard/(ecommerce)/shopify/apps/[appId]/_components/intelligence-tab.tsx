@@ -62,10 +62,10 @@ export function IntelligenceTab({ appGid, appName, latestReport, reportCount }: 
           <p className="text-label">AI Intelligence · {appName}</p>
           {reportAge ? (
             <p className="text-comment mt-0.5">
-              {`// last report: ${reportAge} · ${reportCount} total reports in memory`}
+              {`Last report: ${reportAge} · ${reportCount} total reports in memory`}
             </p>
           ) : (
-            <p className="text-comment mt-0.5">{"// no reports yet — generate your first"}</p>
+            <p className="text-comment mt-0.5">{"No reports yet — generate your first"}</p>
           )}
         </div>
         <Button
@@ -107,7 +107,7 @@ export function IntelligenceTab({ appGid, appName, latestReport, reportCount }: 
 
           {report.data.durationMs > 0 ? (
             <p className="text-comment">
-              {`// generated in ${(report.data.durationMs / 1000).toFixed(1)}s · model: ${report.data.modelUsed}`}
+              {`Generated in ${(report.data.durationMs / 1000).toFixed(1)}s · model: ${report.data.modelUsed}`}
             </p>
           ) : null}
         </>
@@ -331,7 +331,7 @@ function FunnelSection({
   return (
     <div className="rounded-lg border border-border bg-card p-5">
       <p className="text-label">Marketing funnel · real data</p>
-      <p className="text-comment mt-1">{"// auto-filled from your actual metrics"}</p>
+      <p className="text-comment mt-1">{"Auto-filled from your actual metrics"}</p>
 
       <div className="mt-4 space-y-1">
         {funnel.stages.map((stage, i) => {
@@ -491,7 +491,7 @@ function DigestSection({ digest }: { digest: string }) {
   return (
     <div className="rounded-lg border border-border bg-card p-5">
       <p className="text-label">Weekly digest</p>
-      <p className="text-comment mt-1">{"// what you'd receive every Monday"}</p>
+      <p className="text-comment mt-1">{"What you'd receive every Monday"}</p>
       <div className="mt-3 whitespace-pre-line text-xs leading-relaxed text-muted-foreground">
         {digest}
       </div>
@@ -519,7 +519,7 @@ function ReportSkeleton() {
         value={pct}
         label={
           <span className="font-mono text-xs text-muted-foreground">
-            {`// generating intelligence report · ${statusFor(sec)} · ${sec.toFixed(1)}s`}
+            {`Generating intelligence report · ${statusFor(sec)} · ${sec.toFixed(1)}s`}
           </span>
         }
       />

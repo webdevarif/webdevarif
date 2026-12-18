@@ -129,7 +129,7 @@ export function SectionHeading({
         ) : null}
         <div>
           <h2 className="text-base font-semibold tracking-tight">{title}</h2>
-          {note ? <p className="text-comment mt-0.5">{`// ${note}`}</p> : null}
+          {note ? <p className="text-comment mt-0.5">{`${note}`}</p> : null}
         </div>
       </div>
       {action}
@@ -162,7 +162,7 @@ export function EmptyState({
       </span>
       <div className="min-w-0">
         <p className="text-sm font-medium">{title}</p>
-        <p className="text-comment mt-0.5">{`// ${note}`}</p>
+        <p className="text-comment mt-0.5">{`${note}`}</p>
       </div>
       {action ? <div className="ml-auto">{action}</div> : null}
     </div>
@@ -287,7 +287,7 @@ export function Toggle({
         </svg>
       </span>
       <span className="font-medium">{label}</span>
-      {note ? <span className="text-comment">{`// ${note}`}</span> : null}
+      {note ? <span className="text-comment">{`${note}`}</span> : null}
     </label>
   );
 }
