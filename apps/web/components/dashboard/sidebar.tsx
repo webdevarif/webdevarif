@@ -18,7 +18,6 @@ import {
   MagicWandIcon as MagicWand,
   GaugeIcon as Gauge,
   GlobeIcon as Globe,
-  LibraryIcon as Library,
   MapPinIcon as MapPin,
   MousePointerIcon as MousePointer2,
   NetworkIcon as Network,
@@ -63,9 +62,7 @@ type NavCategory = {
 const pinnedNav: NavLeaf[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/dashboard/outreach", label: "Outreach", icon: Rocket },
-  { href: "/dashboard/feed", label: "Smart Feed", icon: Sparkles },
   { href: "/dashboard/videos", label: "Videos", icon: Video },
-  { href: "/dashboard/english/drills", label: "English Drill", icon: Library },
   { href: "/dashboard/link-shortener", label: "Link Shortener", icon: LinkIcon },
   { href: "/dashboard/api", label: "API Docs", icon: Code2 },
 ];
@@ -332,11 +329,6 @@ const categories: NavCategory[] = [
         icon: FileText,
         items: [
           { href: "/dashboard/profile", label: "My Profile", icon: Network },
-          {
-            href: "/dashboard/tools/resume-generator",
-            label: "Resume Generator",
-            icon: FileText,
-          },
         ],
       },
     ],

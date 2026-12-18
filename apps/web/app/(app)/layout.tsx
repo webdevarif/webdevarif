@@ -1,6 +1,5 @@
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { Topbar } from "@/components/dashboard/topbar";
-import { EnglishTutorWidget } from "@/components/dashboard/english-tutor/widget";
 import { requireUser } from "@/lib/auth/session";
 
 export default async function AppLayout({
@@ -17,7 +16,6 @@ export default async function AppLayout({
         <Topbar user={{ username: user.username, email: user.email }} />
         <main className="flex-1">{children}</main>
       </div>
-      <EnglishTutorWidget />
     </div>
   );
 }

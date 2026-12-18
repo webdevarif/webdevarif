@@ -1,0 +1,53 @@
+# STAGING: local Next.js dev server (hot reload) + a staging Postgres that is
+# a restored copy of the live DB (same major version as live: 18).
+#   docker compose -f docker-compose.staging.yml up -d
+# App: http://localhost:3000   Staging DB on host port 55434.
+#
+# Flow: build + test schema changes here (drizzle migrations), then at release:
+#   1) pg_dump live  2) drizzle migrate live  3) deploy the app.
+# Refresh staging from live:  scripts/staging-refresh.sh
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: webdevarif
+      POSTGRES_PASSWORD: webdevarif-staging
+      POSTGRES_DB: webdevarif_staging
+    ports:
+      - "55434:5432"
+    volumes:
+      - staging_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U webdevarif -d webdevarif_staging"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://webdevarif:webdevarif-staging@db:5432/webdevarif_staging
+      JWT_SECRET: local-dev-jwt-secret-0123456789abcdef0123456789abcdef0123456789abcdef
+      SESSION_MAX_AGE: "604800"
+      CRON_SECRET: local-dev-cron-secret
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      WATCHPACK_POLLING: "true"
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      - ./:/app
+      - /app/node_modules
+      - /app/apps/web/node_modules
+      - /app/packages/database/node_modules
+      - /app/packages/shared/node_modules
+      - /app/packages/ui/node_modules
+      - /app/apps/web/.next
+
+volumes:
+  staging_pgdata:

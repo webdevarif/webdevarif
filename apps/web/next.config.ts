@@ -18,7 +18,6 @@ const PROTECTED_TOOL_SLUGS = [
   "geo",
   "marketing-funnel",
   "mobile-responsiveness",
-  "resume-generator",
   "semantic-seo",
   "shopify-store-hunter",
   "social-profile-optimizer",
@@ -45,9 +44,15 @@ const nextConfig: NextConfig = {
   // protocol.yml, .so/.dylib helpers) that are loaded via dynamic
   // require() at runtime and missed by static tracing — without these,
   // the prod server crashes with `Cannot find module ...browsers.json`
-  // as soon as the resume-PDF route fires. Force-copy the whole package.
+  // as soon as a PDF route fires. Force-copy the whole package.
+  // (Invoice PDFs still render through Chromium until the light renderer
+  // replaces it — see docs/PLAN-crm-restructure.md, Stage 4.)
   outputFileTracingIncludes: {
-    "/api/resumes/[id]/pdf": [
+    "/api/invoices/[id]/pdf": [
+      "../../node_modules/.pnpm/playwright-core@*/node_modules/playwright-core/**/*",
+      "../../node_modules/.pnpm/playwright@*/node_modules/playwright/**/*",
+    ],
+    "/i/[token]/pdf": [
       "../../node_modules/.pnpm/playwright-core@*/node_modules/playwright-core/**/*",
       "../../node_modules/.pnpm/playwright@*/node_modules/playwright/**/*",
     ],
@@ -105,11 +110,8 @@ const nextConfig: NextConfig = {
       { source: "/profile", destination: "/dashboard/profile", permanent: true },
       { source: "/outreach/:rest*", destination: "/dashboard/outreach/:rest*", permanent: true },
       { source: "/outreach", destination: "/dashboard/outreach", permanent: true },
-      { source: "/feed/:rest*", destination: "/dashboard/feed/:rest*", permanent: true },
-      { source: "/feed", destination: "/dashboard/feed", permanent: true },
       { source: "/videos/:rest*", destination: "/dashboard/videos/:rest*", permanent: true },
       { source: "/videos", destination: "/dashboard/videos", permanent: true },
-      { source: "/english/:rest*", destination: "/dashboard/english/:rest*", permanent: true },
       { source: "/library/:rest*", destination: "/dashboard/library/:rest*", permanent: true },
       { source: "/library", destination: "/dashboard/library", permanent: true },
     ];

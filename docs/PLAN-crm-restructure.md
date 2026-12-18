@@ -1,0 +1,159 @@
+# webdevarif → Personal CRM: restructure plan
+
+Status: Stage 0 done, Stage 1 started on branch `crm-v2` (tag `pre-crm` = untouched baseline).
+Written 2026-12-18 from a read of the repo (`~/Projects/webdevarif`) and a read-only look at the live database.
+
+## 0. What exists today (facts)
+
+- Next.js 16 + Drizzle + Postgres. One app (`apps/web`), 3 packages (`database`, `shared`, `ui`), one desktop-app plan (`focus-app/`).
+- ~60 dashboard pages, 49 API route files, 58 DB tables, 40 migrations.
+- Live DB is small: 18 MB, 1 user. Tables with real data:
+
+| Table | Rows | What it is |
+|---|---|---|
+| track_events / track_sessions / track_replays | 3094 / 373 / 339 | own analytics tracker + session replays |
+| link_clicks / short_links | 451 / 7 | link shortener |
+| shopify_app_events / shopify_shops / shopify_app_intelligence_reports / shopify_partner_apps | 358 / 78 / 48 / 2 | Shopify app funnel + reports |
+| feed_items / feed_sources | 64 / 4 | Smart Feed |
+| english_tutor_messages / sessions | 23 / 5 | English tutor |
+| places_cache | 11 | Google Maps cache |
+| social_posts, videos, clients, resumes, focus_sessions, tracked_projects, project_intelligence_reports, api_keys | 1–3 each | barely used |
+| 30 other tables | 0 | never used (pillars, topics, prospects, invoices, tasks, outreach_tracker, website_audits, ...) |
+
+- The invoicing / client-tracker module is already built and is the best-finished part: clients, tasks (fixed price), invoices, payments, PDF route, public tokenized invoice link, and a 13-tool MCP endpoint (`/api/mcp`, API-key + scopes). It is empty in live, so it was never used in production.
+- 18 REST endpoints under `/api/v1/*` already carry request fields + response examples in `lib/api/catalog.ts`. That metadata is what the new docs accordion can be generated from.
+- Fonts now: Syne (all UI text) + DM Mono. Syne is a display face, not a reading face.
+- Heavy things: `playwright` (Chromium) used for screenshots, resume PDF, website info; `rrweb` replays; `three`/`react-globe.gl`; one 622-line cron route.
+
+## 1. Target shape
+
+```
+Public website  (stays as is for now; redesign later)
+Dashboard = personal CRM
+  Home          goals, today, drift alerts, focus meter
+  Workspaces    Surfacly, GoFitment, TablePilot, Outreach, YouTube, ...
+  Calendar      posts/videos/tasks scheduled, publish status
+  Finance       expenses (from Gmail), income, monthly cost breakdown
+  Invoices      client projects + PDF invoices (main feature, NOT per workspace)
+  Integrations  Google (GA4, Search Console, Gmail, Sheets, YouTube), Facebook, LinkedIn, Pinterest
+  Docs          one accordion per tool: what it does, input, output
+MCP server      the only way to use the scrapers/validators/audits (no forms in the UI)
+```
+
+Principle: **one registry, three outputs**. Each tool is defined once (name, zod input, output type, example, scope). From that one definition we generate: the MCP tool, the REST endpoint, and the docs accordion. No hand-written duplicates.
+
+## 2. Stages
+
+### Stage 0 — Safety (before any code)
+- `pg_dump` the live DB to a local file; keep the last 3.
+- Stop developing against live data: restore the dump into the local Postgres and point dev at that. Live stays read-only reference. (Right now local dev writes straight to live.)
+- Git: work on a branch, nothing pushed to `main` without review.
+- Decision needed: dev on a **copy** (recommended) or on **live**.
+
+### Stage 1 — Backend triage (no UI change)
+1. Freeze: tag the current commit `pre-crm`.
+2. Sort every feature into 3 buckets (proposal in section 3).
+3. Move the "toolbox" code from `apps/web/lib/{audit,maps,ai,...}` and `api/v1/*` into a new package `packages/toolbox` with no React/Next imports. It only exports typed functions. This keeps the hard-won code safe and lets the app, MCP and scripts share it.
+4. Delete nothing yet: unused pages leave the sidebar, code stays in git history/tag. Tables with 0 rows get dropped only in a later, reviewed migration.
+5. Fix migration `0016` (FK to non-unique column) so a fresh DB migrates cleanly.
+
+### Stage 2 — MCP server v2 + Docs
+1. Extend the existing `/api/mcp` (stateless Streamable HTTP, API-key auth, per-tool scopes). Today it only exposes the 13 client/invoice tools.
+2. Add tool groups: `leads` (maps search, place details, email finder/validator, store hunter), `web` (cms, speed, mobile, domain), `seo` (ai, geo, semantic, entity), `strategy` (competitor, persona, funnel), `social` (profile analyzer, post generator), later `crm` (workspaces, goals, tasks, activity, calendar, expenses).
+3. Docs page in the sidebar: one collapsible accordion per tool with description, how it works, input table, output example, rate/cost notes, required keys. Generated from the registry, so docs cannot drift from code.
+4. Remove the tool forms from the UI (only the docs remain).
+5. Long jobs (maps scrape, audits) return a job id and are polled, so the web server never holds a request open.
+
+### Stage 3 — CRM core (data model)
+New tables (small, boring, indexed):
+- `workspaces` (name, color, status, weekly_focus_target %)
+- `goals` (workspace, title, target value, deadline) and `key_results` (metric, current, source)
+- `tasks` reuse + `planned_for` date; `activity_log` (who/what/when/source: manual, hermes, focus-app, cron)
+- `calendar_items` (workspace, type: post|video|task, channel, scheduled_at, status, asset links, publish result)
+- `metric_snapshots` (workspace, source, metric, value, date) — daily GA/GSC/YouTube numbers.
+Home screen answers: where am I vs goal, which workspace was ignored for N days, what is due tomorrow. Drift rule: daily job flags a workspace with no activity for N days or below its weekly focus share.
+
+### Stage 4 — Invoices as a main feature
+- Move Clients + Invoices out of any workspace into top-level sidebar.
+- A "client project" = client + fixed-price tasks; invoice built from ticked tasks (already works).
+- PDF: generate invoice PDF (exists via `/api/invoices/[id]/pdf`). Add: upload an existing PDF invoice (received or issued elsewhere), store in R2, attach to client/project, mark paid/unpaid.
+- Replace the Chromium-based PDF with a light renderer so one invoice does not start a browser (RAM).
+
+### Stage 5 — Integrations (read first, write later)
+Order, cheapest and safest first:
+1. **Hermes → CRM via MCP**: Hermes pushes activity, tasks, expenses, outreach rows. No new OAuth, no new server load.
+2. **One Google OAuth connection** (read-only scopes): GA4, Search Console, Sheets, later Gmail. Daily snapshot into `metric_snapshots`; nothing live-queried on page load.
+3. **Expenses from Gmail**: easiest is Hermes (already has Gmail) parsing receipts and pushing `expense` rows over MCP. Built-in Gmail sync only if you want it to run with Hermes off.
+4. **Social scheduling** via official APIs only (Facebook Page, LinkedIn, Pinterest, Instagram business). Never browser automation, so your main accounts stay safe.
+5. **YouTube**: official API upload + scheduled publish, or manual upload with metadata pushed into the workspace.
+
+### Stage 6 — Scheduler (lightweight and verifiable)
+- One tick endpoint, called every minute by a Dokploy schedule. It picks due `calendar_items` with `SELECT ... FOR UPDATE SKIP LOCKED`, publishes, writes result, retries with backoff.
+- Idempotency key per item so a double tick never double-posts.
+- Heartbeat row + a "last tick" indicator on Home; alert if no tick for 5 min. This is how you know the schedule actually works.
+- No always-on worker, no queue server, no GPU. Everything is small HTTP calls.
+
+### Stage 7 — Frontend (later, as you said)
+- New CRM layout inspired by your references (left nav, pipeline cards, side detail panel, bulk bar).
+- Font change (below). Public site redesign after.
+
+## 3. Backend inventory: keep / move to MCP / retire
+
+**Keep in the CRM (core)**: clients, invoices, tasks, projects/tracked_projects + tracker (your own analytics), link shortener, videos, social posts/studio, outreach tracker, focus sessions + focus-app, API keys, auth.
+
+**Move to the toolbox + MCP (documented, no UI form)**:
+| Tool | Source | Needs |
+|---|---|---|
+| Google Maps place search / place details / reviews | `lib/maps`, `/api/v1/gm/*` | Google Maps key |
+| Email finder, email validator | `lib/audit/email-*` | none (DNS/SMTP checks) |
+| Shopify store hunter | `lib/ai/shopify-store-hunter` | OpenRouter |
+| CMS/tech detector, website speed, mobile check, domain/RDAP, website analyze | `lib/audit/*` | PageSpeed key optional |
+| AI SEO, GEO, semantic SEO, entity SEO | `lib/ai`, `lib/audit` | OpenRouter |
+| Competitor finder / analysis, buyer persona, marketing funnel | `lib/ai` | OpenRouter |
+| Social profile analyzer, post generator, image generator | `lib/ai`, `lib/social` | OpenRouter / image model |
+| Shopify listing optimizer, app intelligence | `lib/ai`, `lib/shopify` | OpenRouter / Partner API |
+| Screenshot, website-info | `lib/screenshot`, `lib/maps` | Chromium (heavy) |
+
+**Review with you (low use or unclear)**: English tutor/drills (23 messages, personal), Smart Feed (64 items), resume generator (1), A/B testing page, session replays (339 rows, heaviest storage), `docs/docs.md` (an old auth roadmap from a previous project).
+
+**Likely retire** (0 rows, no UI use): pillars, sub_pillars, topics, prospects/prospect_reports, saved_personas, shared_reports, website_audits, audit_reports, project_personas — only after you confirm.
+
+## 4. Lightweight rules
+- No Chromium in the request path: replace invoice/resume PDF with a pure-JS renderer; keep Chromium only for the rare screenshot tool, run on demand (or use an external screenshot API, already half-wired via Microlink).
+- All third-party metrics are fetched by a daily job and stored; pages read from our DB.
+- Session replays: keep only 14–30 days, sampled.
+- Cron: split the 622-line cron into small named jobs with their own status rows.
+- Next.js `standalone` already in use; keep one container + Postgres.
+
+## 5. Font
+Current: Syne everywhere. Proposal:
+- UI text: **Inter** (clear at small sizes in tables/forms, tabular numbers for money).
+- Numbers / IDs / code: **Geist Mono** (or JetBrains Mono).
+- Bangla: add **Hind Siliguri** as fallback so Bangla text is not rendered in a system font.
+- Syne only for big marketing headings, if you like it there.
+Changing this is a ~10-line edit in `app/layout.tsx` + CSS variables; reversible.
+
+## 6. Risks to know
+- YouTube API: uploads from an unaudited API project are forced to private until Google audits the app; daily quota allows only a handful of uploads. Scheduled publish works, but verify with one test first.
+- Facebook/Instagram: use only the GoFitment Page and business accounts through Graph API; no scripted logins on personal accounts.
+- LinkedIn and Pinterest posting APIs need app approval; can take days. Start the application early.
+- Gmail OAuth in "Testing" mode drops the refresh token after 7 days; personal-use apps must be set to "In production" (unverified warning is fine for one user), or let Hermes do the Gmail reading.
+- Live DB port 5432 is open to the internet with a password; move to SSH tunnel when convenient.
+
+## 7. Decisions (Arif, 2026-12-18)
+1. Work against a **staging DB** = restored copy of live (Postgres 18, same as live). Schema changes are drizzle migrations proven on staging, then at release: dump live -> migrate live -> deploy. `scripts/staging-refresh.sh` re-copies live into staging (read-only on live, keeps last 5 dumps in `~/Backups/webdevarif-db/`).
+2. Invoices are **personal and simple**: e.g. a small job for someone in Bangladesh -> one PDF invoice. BDT (৳) first-class, Bangla+English text, no tax engine. Main sidebar, not inside a workspace. (No uploading of received invoices needed.)
+3. **Removed**: English tutor + drills, Smart Feed, Resume generator (done on `crm-v2`; their tables are dropped later in one reviewed migration). Everything else that works as a tool lives on as MCP/API only, with the docs accordion; their UI forms go away.
+4. **Font**: Anek Bangla (Bangla + Latin in one family, variable weights) as the main UI face, with a mono for numbers/IDs. Applied when the CRM UI is built, not before.
+5. **Design**: inspired by the 5 Dribbble references (Flowen CRM: left nav, pipeline/bar + donut cards, orange accent on calm neutral; property pipeline board with rich cards; Conceptzilla lead table with score bars, side profile panel and bulk-action bar).
+6. **Model**: design + code are done by Opus 5.5 only. If only a lower model is available, the work stops instead of continuing on the lower model.
+
+## 8. Stage log
+- Stage 0 ✅ live backup, staging DB (local Docker, port 55434), app runs on staging at http://localhost:3000, row counts live == staging (58 tables), `db:migrate` up to date.
+- Stage 1 (in progress) ✅ removed English tutor/drills, Smart Feed (+ its cron section), Resume generator, `/api/tts`, `/api/transcribe`; playwright file-tracing re-pointed from the deleted resume-PDF route to the invoice PDF routes so prod invoice PDFs keep working. Typecheck clean; dashboard pages 200, removed pages 404.
+
+## 9. Old open decisions (answered above)
+1. Dev against a copy of live (recommended) or live itself?
+2. "Invoice checker + PDF": confirm both (a) invoices you issue to clients as PDF, and (b) uploading received/other PDF invoices to track.
+3. Approve the keep / MCP / retire lists in section 3.
+4. Approve the font proposal, and whether to apply it now or with the redesign.

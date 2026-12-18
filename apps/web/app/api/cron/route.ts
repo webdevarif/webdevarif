@@ -22,7 +22,6 @@ import {
   listAllActiveSites,
   listAllShopifyPartnerApps,
   listAppsWithFunnel,
-  listEnabledFeedSources,
   listProjectReports,
   listProjectsDueForReport,
   listProjectSnapshots,
@@ -49,7 +48,6 @@ import {
   computeProjectTrends,
   formatTrendsForAI,
 } from "@/lib/projects/compute-trends";
-import { syncFeedSource } from "@/lib/feed/sync";
 import { syncProject } from "@/lib/projects/sync";
 import { syncAppFunnel } from "@/lib/app-funnel/sync";
 
@@ -59,7 +57,6 @@ const CRON_SECRET = process.env.CRON_SECRET;
 // case in runSection() + an entry here.
 const SECTION_IDS = [
   "projects-reports",
-  "feed",
   "shopify",
   "app-funnel",
   "tracker-rollups",
@@ -123,8 +120,6 @@ async function runSection(id: SectionId): Promise<unknown> {
     switch (id) {
       case "projects-reports":
         return { ok: true, took_ms: Date.now() - started, ...(await runProjectsReports()) };
-      case "feed":
-        return { ok: true, took_ms: Date.now() - started, ...(await runFeed()) };
       case "shopify":
         return { ok: true, took_ms: Date.now() - started, ...(await runShopify()) };
       case "app-funnel":
@@ -226,42 +221,6 @@ async function runProjectsReports() {
       results.push({
         projectId: project.id,
         name: project.name,
-        ok: false,
-        error: err instanceof Error ? err.message : "Unknown error",
-      });
-    }
-  }
-
-  return {
-    processed: results.length,
-    success: results.filter((r) => r.ok).length,
-    failed: results.filter((r) => !r.ok).length,
-    results,
-  };
-}
-
-async function runFeed() {
-  const feedSources = await listEnabledFeedSources();
-  const results: Array<{
-    sourceId: string;
-    name: string;
-    ok: boolean;
-    error?: string;
-  }> = [];
-
-  for (const source of feedSources) {
-    try {
-      const res = await syncFeedSource(source.userId, source.id);
-      results.push({
-        sourceId: source.id,
-        name: source.name,
-        ok: res.ok,
-        error: res.ok ? undefined : res.error.message,
-      });
-    } catch (err) {
-      results.push({
-        sourceId: source.id,
-        name: source.name,
         ok: false,
         error: err instanceof Error ? err.message : "Unknown error",
       });
