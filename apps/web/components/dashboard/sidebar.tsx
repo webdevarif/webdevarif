@@ -122,7 +122,7 @@ export function SidebarContent({
   const pathname = usePathname();
   const ws = currentWorkspace(pathname, workspaces);
   const top = ws ? workspaceNav(ws) : OVERVIEW;
-  const active = activeHref(pathname, [...top, ...BUSINESS, ...CONTENT, ...SYSTEM]);
+  const active = activeHref(pathname, ws ? top : [...top, ...BUSINESS, ...CONTENT, ...SYSTEM]);
 
   return (
     <div className="flex h-full flex-col">
@@ -145,23 +145,29 @@ export function SidebarContent({
           ))}
         </Section>
 
-        <Section title="Business">
-          {BUSINESS.map((l) => (
-            <NavLink key={l.href} leaf={l} active={active === l.href} onNavigate={onNavigate} />
-          ))}
-        </Section>
+        {/* Business, Content and System belong to the main (all-workspaces)
+            view only; inside a workspace the sidebar is that workspace alone. */}
+        {ws ? null : (
+          <>
+            <Section title="Business">
+              {BUSINESS.map((l) => (
+                <NavLink key={l.href} leaf={l} active={active === l.href} onNavigate={onNavigate} />
+              ))}
+            </Section>
 
-        <Section title="Content">
-          {CONTENT.map((l) => (
-            <NavLink key={l.href} leaf={l} active={active === l.href} onNavigate={onNavigate} />
-          ))}
-        </Section>
+            <Section title="Content">
+              {CONTENT.map((l) => (
+                <NavLink key={l.href} leaf={l} active={active === l.href} onNavigate={onNavigate} />
+              ))}
+            </Section>
 
-        <Section title="System">
-          {SYSTEM.map((l) => (
-            <NavLink key={l.href} leaf={l} active={active === l.href} onNavigate={onNavigate} />
-          ))}
-        </Section>
+            <Section title="System">
+              {SYSTEM.map((l) => (
+                <NavLink key={l.href} leaf={l} active={active === l.href} onNavigate={onNavigate} />
+              ))}
+            </Section>
+          </>
+        )}
       </nav>
     </div>
   );
