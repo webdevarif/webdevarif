@@ -29,6 +29,10 @@ const nextConfig: NextConfig = {
   // The dev-only "N" badge covered the sidebar's account card (bottom-left)
   // or the top bar (top-right). Hidden; dev errors still show as overlays.
   devIndicators: false,
+  // Local verification builds set NEXT_DIST_DIR=.next-build so they never
+  // overwrite the dev server's .next (that made every dev route 404).
+  // Unset in production, where the default .next is used.
+  ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
   output: "standalone",
   transpilePackages: ["@kit/database", "@kit/shared", "@kit/ui"],
   // Native Rust binaries inside `impit` (browser-fingerprinted HTTP client
