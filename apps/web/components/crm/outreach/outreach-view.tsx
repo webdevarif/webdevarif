@@ -180,7 +180,7 @@ export async function OutreachView({
                     <input type="hidden" name="step" value="followup" />
                     <input type="hidden" name="who" value={who(r)} />
                     <input type="hidden" name="workspaceId" value={r.workspaceId ?? ""} />
-                    <button type="submit" className="crm-btn crm-btn-secondary crm-btn-sm h-6 px-2 text-[0.75rem]">Done</button>
+                    <button type="submit" className="crm-btn crm-btn-secondary crm-btn-sm px-2 text-[0.75rem]">Done</button>
                   </form>
                 </li>
               );
@@ -286,14 +286,14 @@ function ProspectCard({ r, ws, showWorkspace, today: t }: { r: OutreachTrackerRo
             <input type="hidden" name="who" value={who(r)} />
             <input type="hidden" name="workspaceId" value={r.workspaceId ?? ""} />
             {s.step === "won" ? <input type="hidden" name="value" value={r.estimatedValue ?? 0} /> : null}
-            <button type="submit" className={cn("crm-btn crm-btn-sm h-7 px-2.5 text-[0.75rem]", s.primary ? "crm-btn-secondary" : "crm-btn-ghost")}>
+            <button type="submit" className={cn("crm-btn crm-btn-sm px-2.5 text-[0.75rem]", s.primary ? "crm-btn-secondary" : "crm-btn-ghost")}>
               {s.label}
             </button>
           </form>
         ))}
         <form action={deleteProspectAction} className="ml-auto opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
           <input type="hidden" name="id" value={r.id} />
-          <button type="submit" aria-label={`Delete ${who(r)}`} className="crm-btn crm-btn-ghost crm-btn-sm crm-btn-icon h-7 w-7 text-muted-foreground">
+          <button type="submit" aria-label={`Delete ${who(r)}`} className="crm-btn crm-btn-ghost crm-btn-sm crm-btn-icon text-muted-foreground">
             <RemoveIcon className="size-3.5" />
           </button>
         </form>

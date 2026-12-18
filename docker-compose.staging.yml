@@ -32,6 +32,11 @@ services:
         condition: service_healthy
     ports:
       - "3000:3000"
+    # R2 credentials copied from the live app (gitignored, 600). Staging
+    # writes under R2_KEY_PREFIX so its test files never mix with live ones.
+    env_file:
+      - path: .env.staging.local
+        required: false
     environment:
       DATABASE_URL: postgresql://webdevarif:webdevarif-staging@db:5432/webdevarif_staging
       JWT_SECRET: local-dev-jwt-secret-0123456789abcdef0123456789abcdef0123456789abcdef
@@ -42,6 +47,7 @@ services:
       # decrypt here, which is expected.
       SHOPIFY_ENCRYPTION_KEY: "Im2VP/CiQH6wTYLICFfplWXTM2IzhM2jv9gjuplqmRA="
       NEXT_PUBLIC_APP_URL: http://localhost:3000
+      R2_KEY_PREFIX: staging/
       WATCHPACK_POLLING: "true"
       CHOKIDAR_USEPOLLING: "true"
     volumes:

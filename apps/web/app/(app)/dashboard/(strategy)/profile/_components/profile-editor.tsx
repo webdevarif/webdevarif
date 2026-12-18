@@ -69,10 +69,8 @@ export function ProfileEditor({ initial }: { initial: ProfileData }) {
               type="button"
               onClick={() => setTab(t.id)}
               className={cn(
-                "rounded-md px-2.5 py-1 font-mono text-[0.6875rem] uppercase tracking-wider transition-colors",
-                tab === t.id
-                  ? "bg-primary/15 text-primary"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                "crm-btn",
+                tab === t.id ? "crm-btn-secondary" : "crm-btn-ghost",
               )}
             >
               {t.label}

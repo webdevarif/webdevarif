@@ -23,8 +23,11 @@ export function FormDialog({
   submitLabel,
   children,
   wide,
+  open: openProp,
+  onOpenChange,
 }: {
-  trigger: React.ReactNode;
+  /** Button content; null when the dialog is opened from elsewhere (controlled). */
+  trigger: React.ReactNode | null;
   triggerClassName?: string;
   title: string;
   description?: string;
@@ -32,8 +35,15 @@ export function FormDialog({
   submitLabel: string;
   children: React.ReactNode;
   wide?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = (o: boolean) => {
+    setOpenState(o);
+    onOpenChange?.(o);
+  };
   const router = useRouter();
   // Close on success from inside the action, not from an effect.
   const [state, formAction] = useActionState(async (prev: FormState, fd: FormData) => {
@@ -47,9 +57,11 @@ export function FormDialog({
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={triggerClassName ?? "crm-btn crm-btn-primary"}>
-        {trigger}
-      </button>
+      {trigger != null ? (
+        <button type="button" onClick={() => setOpen(true)} className={triggerClassName ?? "crm-btn crm-btn-primary"}>
+          {trigger}
+        </button>
+      ) : null}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className={cn("crm-dialog max-h-[90vh] overflow-y-auto", wide ? "max-w-2xl" : "max-w-lg")}>
           <DialogHeader>

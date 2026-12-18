@@ -1,15 +1,22 @@
 "use client";
 
+import { Menu } from "@base-ui/react/menu";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 
 import {
+  AnalyticsIcon,
+  BoardIcon,
   BriefcaseIcon,
   BuildingIcon,
   CalendarIcon,
+  CheckIcon,
   CodeIcon,
   FileTextIcon,
+  GearIcon,
   InvoiceIcon,
+  LayersIcon,
   LinkIcon,
   MagicWandIcon,
   NetworkIcon,
@@ -17,22 +24,36 @@ import {
   PlusIcon,
   RocketIcon,
   SettingsIcon,
+  SwitcherIcon,
   VideoIcon,
 } from "@kit/ui/icons";
 import { cn } from "@kit/ui/lib/utils";
 
+import { NewWorkspaceDialog } from "@/components/crm/new-workspace";
 import { BrandMark } from "@/components/crm/ui";
-import { colorOf } from "@/lib/crm/palette";
+import { WorkspaceAvatar } from "@/components/crm/workspace-avatar";
+import { typeOf } from "@/lib/crm/workspace-types";
 
-export type SidebarWorkspace = { slug: string; name: string; color: string; alert?: boolean };
+export type SidebarWorkspace = {
+  id: string;
+  slug: string;
+  name: string;
+  color: string;
+  type: string;
+  iconKey: string | null;
+  /** Show the Analytics entry (a website or Shopify app is connected, or the type expects one). */
+  analytics: boolean;
+  alert?: boolean;
+};
 
-type Leaf = { href: string; label: string; icon: React.ComponentType<{ className?: string }> };
+type Leaf = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; exact?: boolean };
 
+/** Everything across all workspaces (and personal). */
 const OVERVIEW: Leaf[] = [
-  { href: "/dashboard", label: "Home", icon: OverviewIcon },
+  { href: "/dashboard", label: "Home", icon: OverviewIcon, exact: true },
   { href: "/dashboard/calendar", label: "Calendar", icon: CalendarIcon },
-  { href: "/dashboard/workspaces", label: "Workspaces", icon: BriefcaseIcon },
   { href: "/dashboard/outreach", label: "Outreach", icon: RocketIcon },
+  { href: "/dashboard/workspaces", label: "All workspaces", icon: BriefcaseIcon, exact: true },
 ];
 
 const BUSINESS: Leaf[] = [
@@ -41,9 +62,6 @@ const BUSINESS: Leaf[] = [
   { href: "/dashboard/clients/settings", label: "Invoice settings", icon: SettingsIcon },
 ];
 
-// Site analytics and Shopify apps live inside workspaces now (connect a
-// website or an app to a workspace); their old pages stay reachable from
-// there and from the connect dialog.
 const CONTENT: Leaf[] = [
   { href: "/dashboard/videos", label: "Videos", icon: VideoIcon },
   { href: "/dashboard/tools/social-studio", label: "Social studio", icon: MagicWandIcon },
@@ -56,11 +74,29 @@ const SYSTEM: Leaf[] = [
   { href: "/dashboard/profile", label: "Profile", icon: NetworkIcon },
 ];
 
+function workspaceNav(ws: SidebarWorkspace): Leaf[] {
+  const base = `/dashboard/workspaces/${ws.slug}`;
+  return [
+    { href: base, label: "Overview", icon: BoardIcon, exact: true },
+    { href: `${base}/calendar`, label: "Calendar", icon: CalendarIcon },
+    { href: `${base}/outreach`, label: "Outreach", icon: RocketIcon },
+    ...(ws.analytics ? [{ href: `${base}/analytics`, label: "Analytics", icon: AnalyticsIcon }] : []),
+    { href: `${base}/settings`, label: "Settings", icon: GearIcon },
+  ];
+}
+
+/** The workspace the URL is in, if any. */
+function currentWorkspace(pathname: string, workspaces: SidebarWorkspace[]) {
+  const m = pathname.match(/^\/dashboard\/workspaces\/([^/]+)/);
+  return m ? (workspaces.find((w) => w.slug === decodeURIComponent(m[1]!)) ?? null) : null;
+}
+
 /** Longest matching href wins, so /clients/invoices lights Invoices, not Clients. */
-function activeHref(pathname: string, hrefs: string[]): string | null {
+function activeHref(pathname: string, leaves: Leaf[]): string | null {
   let best: string | null = null;
-  for (const h of hrefs) {
-    if ((pathname === h || pathname.startsWith(`${h}/`)) && (!best || h.length > best.length)) best = h;
+  for (const l of leaves) {
+    const hit = l.exact ? pathname === l.href : pathname === l.href || pathname.startsWith(`${l.href}/`);
+    if (hit && (!best || l.href.length > best.length)) best = l.href;
   }
   return best;
 }
@@ -84,9 +120,9 @@ export function SidebarContent({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
-  const wsLinks = workspaces.map((w) => `/dashboard/workspaces/${w.slug}`);
-  const all = [...OVERVIEW, ...BUSINESS, ...CONTENT, ...SYSTEM].map((l) => l.href).concat(wsLinks);
-  const active = activeHref(pathname, all);
+  const ws = currentWorkspace(pathname, workspaces);
+  const top = ws ? workspaceNav(ws) : OVERVIEW;
+  const active = activeHref(pathname, [...top, ...BUSINESS, ...CONTENT, ...SYSTEM]);
 
   return (
     <div className="flex h-full flex-col">
@@ -98,51 +134,15 @@ export function SidebarContent({
         </div>
       </Link>
 
+      <div className="px-3 pb-1">
+        <WorkspaceSwitcher workspaces={workspaces} current={ws} onNavigate={onNavigate} />
+      </div>
+
       <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label="Dashboard">
-        <Section title="Overview">
-          {OVERVIEW.map((l) => (
+        <Section title={ws ? ws.name : "Everything"}>
+          {top.map((l) => (
             <NavLink key={l.href} leaf={l} active={active === l.href} onNavigate={onNavigate} />
           ))}
-        </Section>
-
-        <Section
-          title="Workspaces"
-          action={
-            <Link
-              href="/dashboard/workspaces#new"
-              onClick={onNavigate}
-              aria-label="New workspace"
-              className="flex size-6 items-center justify-center rounded-[var(--crm-r-chip)] text-[var(--crm-faint)] transition-colors hover:bg-white hover:text-foreground"
-            >
-              <PlusIcon className="size-3.5" />
-            </Link>
-          }
-        >
-          {workspaces.length ? (
-            workspaces.map((w) => {
-              const href = `/dashboard/workspaces/${w.slug}`;
-              return (
-                <li key={w.slug}>
-                  <Link
-                    href={href}
-                    onClick={onNavigate}
-                    aria-current={active === href ? "page" : undefined}
-                    className={itemClass(active === href)}
-                  >
-                    <span className="flex size-4 items-center justify-center">
-                      <span className="size-2.5 rounded-[3px]" style={{ background: colorOf(w.color).solid }} />
-                    </span>
-                    <span className="truncate">{w.name}</span>
-                    {w.alert ? (
-                      <span className="ml-auto size-1.5 shrink-0 rounded-full bg-[#e5484d]" title="Needs attention" />
-                    ) : null}
-                  </Link>
-                </li>
-              );
-            })
-          ) : (
-            <li className="px-2.5 py-1.5 text-[0.8125rem] text-muted-foreground">None yet</li>
-          )}
         </Section>
 
         <Section title="Business">
@@ -167,12 +167,102 @@ export function SidebarContent({
   );
 }
 
-function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+/**
+ * The context switch under the logo: "All workspaces" or one workspace.
+ * Picking a workspace turns the top of the sidebar into that workspace's
+ * own menu; "Add workspace" opens the create dialog.
+ */
+function WorkspaceSwitcher({
+  workspaces,
+  current,
+  onNavigate,
+}: {
+  workspaces: SidebarWorkspace[];
+  current: SidebarWorkspace | null;
+  onNavigate?: () => void;
+}) {
+  const [creating, setCreating] = useState(false);
+  const itemClass =
+    "flex w-full cursor-default items-center gap-2.5 rounded-[7px] px-2 py-1.5 text-left text-[0.8125rem] outline-none data-[highlighted]:bg-[#f4f4f1]";
+
   return (
-    <div className="mt-5 first:mt-1">
-      <div className="mb-1.5 flex h-6 items-center justify-between px-2.5">
-        <p className="crm-section">{title}</p>
-        {action}
+    <>
+      <Menu.Root>
+        <Menu.Trigger
+          aria-label="Switch workspace"
+          className="flex w-full items-center gap-2.5 rounded-[9px] border border-[#dedeD8] bg-gradient-to-b from-white to-[#f9f9f7] p-1.5 pr-2 text-left shadow-[inset_0_1px_0_#fff,0_1px_2px_rgb(16_24_40/0.07)] transition-[box-shadow,border-color] hover:border-[#cfcfc8] hover:shadow-[inset_0_1px_0_#fff,0_3px_8px_-4px_rgb(16_24_40/0.18)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f25812] data-[popup-open]:border-[#cfcfc8]"
+        >
+          {current ? (
+            <WorkspaceAvatar ws={current} size={30} />
+          ) : (
+            <span className="flex size-[30px] shrink-0 items-center justify-center rounded-[7px] border border-[#e6e6e1] bg-[#f4f4f1] text-[var(--crm-ink-2)]">
+              <LayersIcon className="size-4" />
+            </span>
+          )}
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block truncate text-[0.875rem] font-semibold text-foreground">{current ? current.name : "All workspaces"}</span>
+            <span className="block truncate text-[0.6875rem] text-muted-foreground">
+              {current ? typeOf(current.type).label : `${workspaces.length} workspace${workspaces.length === 1 ? "" : "s"} + personal`}
+            </span>
+          </span>
+          <SwitcherIcon className="size-4 shrink-0 text-[var(--crm-faint)]" />
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Positioner side="bottom" align="start" sideOffset={6} className="pointer-events-auto z-[60]">
+            <Menu.Popup className="w-[232px] origin-[var(--transform-origin)] rounded-[10px] border border-border bg-white p-1.5 shadow-[var(--crm-shadow-pop)] outline-none transition-[transform,opacity] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+              <Menu.LinkItem closeOnClick render={<Link href="/dashboard" onClick={onNavigate} />} className={itemClass}>
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-[6px] border border-[#e6e6e1] bg-[#f4f4f1] text-[var(--crm-ink-2)]">
+                  <LayersIcon className="size-3.5" />
+                </span>
+                <span className="flex-1 font-medium">All workspaces</span>
+                {!current ? <CheckIcon className="size-4 text-[#f25812]" /> : null}
+              </Menu.LinkItem>
+              <Menu.Separator className="my-1 h-px bg-[var(--crm-line)]" />
+              <Menu.Group>
+                <Menu.GroupLabel className="px-2 pb-1 pt-1 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-[var(--crm-faint)]">
+                  Workspaces
+                </Menu.GroupLabel>
+                <div className="max-h-[300px] overflow-y-auto">
+                  {workspaces.map((w) => (
+                    <Menu.LinkItem key={w.id} closeOnClick render={<Link href={`/dashboard/workspaces/${w.slug}`} onClick={onNavigate} />} className={itemClass}>
+                      <WorkspaceAvatar ws={w} size={24} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">{w.name}</span>
+                      </span>
+                      {w.alert ? <span className="size-1.5 shrink-0 rounded-full bg-[#dc3d43]" title="Needs attention" /> : null}
+                      {current?.id === w.id ? <CheckIcon className="size-4 text-[#f25812]" /> : null}
+                    </Menu.LinkItem>
+                  ))}
+                  {workspaces.length === 0 ? <p className="px-2 py-1.5 text-[0.8125rem] text-muted-foreground">None yet</p> : null}
+                </div>
+              </Menu.Group>
+              <Menu.Separator className="my-1 h-px bg-[var(--crm-line)]" />
+              <Menu.Item onClick={() => setCreating(true)} className={cn(itemClass, "font-medium text-[#b93f08]")}>
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-[6px] border border-dashed border-[#f4b998] bg-[#fff6f0]">
+                  <PlusIcon className="size-3.5" />
+                </span>
+                Add workspace
+              </Menu.Item>
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
+      <NewWorkspaceDialog
+        open={creating}
+        onOpenChange={(o) => {
+          setCreating(o);
+          if (!o) onNavigate?.();
+        }}
+      />
+    </>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="mt-5 first:mt-3">
+      <div className="mb-1.5 flex h-6 items-center px-2.5">
+        <p className="crm-section truncate">{title}</p>
       </div>
       <ul className="space-y-0.5">{children}</ul>
     </div>

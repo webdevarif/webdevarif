@@ -117,6 +117,9 @@ import {
   UserIcon,
   Globe02Icon,
   MailSend01Icon,
+  UnfoldMoreIcon,
+  ImageUpload01Icon,
+  Layers01Icon,
 } from "@hugeicons/core-free-icons"
 import {
   HugeiconsIcon,
@@ -280,3 +283,6 @@ export const PencilIcon = createIcon(Edit02Icon)
 export const RemoveIcon = createIcon(Delete02Icon)
 export const WebIcon = createIcon(Globe02Icon)
 export const TimeIcon = createIcon(Clock01Icon)
+export const SwitcherIcon = createIcon(UnfoldMoreIcon)
+export const ImageUploadIcon = createIcon(ImageUpload01Icon)
+export const LayersIcon = createIcon(Layers01Icon)

@@ -5,6 +5,7 @@ import { findWorkspace, listConnections } from "@kit/database";
 import { updateWorkspaceAction } from "@/app/(app)/dashboard/_crm/actions";
 import { ActionForm } from "@/components/crm/action-form";
 import { ChannelBar } from "@/components/crm/channels";
+import { IconUploader } from "@/components/crm/icon-uploader";
 import { Card, Field, PageShell } from "@/components/crm/ui";
 import { requireUser } from "@/lib/auth/session";
 import { WORKSPACE_COLORS, WORKSPACE_COLOR_KEYS } from "@/lib/crm/palette";
@@ -25,6 +26,9 @@ export default async function WorkspaceSettings({ params }: { params: Promise<{ 
     <PageShell>
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Card title="Workspace">
+          <div className="mb-5">
+            <IconUploader ws={{ id: ws.id, name: ws.name, color: ws.color, iconKey: ws.iconKey }} />
+          </div>
           <ActionForm action={updateWorkspaceAction} submitLabel="Save changes" resetOnSuccess={false}>
             <input type="hidden" name="id" value={ws.id} />
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

@@ -295,6 +295,13 @@
       "when": 1797618801670,
       "tag": "0041_crm_channels",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797622058861,
+      "tag": "0042_crm_workspace_icon",
+      "breakpoints": true
     }
   ]
 }

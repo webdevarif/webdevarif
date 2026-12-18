@@ -24,6 +24,7 @@ import { TZ, ago, fmtDay } from "@/lib/crm/dates";
 import { fmtNum } from "@/lib/crm/format";
 import { buildOverview, type Health } from "@/lib/crm/insights";
 import { colorOf } from "@/lib/crm/palette";
+import { NewWorkspaceDialog } from "@/components/crm/new-workspace";
 
 export const metadata = { title: "Home · webdevarif CRM" };
 export const dynamic = "force-dynamic";
@@ -93,7 +94,7 @@ export default async function HomePage() {
           <EmptyState
             title="Start with your first workspace"
             body="One per thing you run: Surfacly, GoFitment, TablePilot, Outreach, YouTube. Give each a share of your week and the home screen will tell you when one is being ignored."
-            action={<Link href="/dashboard/workspaces#new" className="crm-btn crm-btn-primary">Create a workspace</Link>}
+            action={<NewWorkspaceDialog trigger="Create a workspace" />}
           />
         </div>
       ) : null}
@@ -238,7 +239,7 @@ export default async function HomePage() {
           </div>
         ) : (
           <div className="px-5 pb-4">
-            <EmptyState title="No workspaces yet" action={<Link href="/dashboard/workspaces#new" className="crm-btn crm-btn-primary">Create one</Link>} />
+            <EmptyState title="No workspaces yet" action={<NewWorkspaceDialog trigger="Create one" />} />
           </div>
         )}
       </Card>

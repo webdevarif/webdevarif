@@ -1,6 +1,6 @@
 import "./crm.css";
 
-import { listWorkspaces } from "@kit/database";
+import { listConnections, listWorkspaces } from "@kit/database";
 
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { Topbar } from "@/components/dashboard/topbar";
@@ -14,10 +14,19 @@ import { fmtLongToday } from "@/lib/crm/dates";
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const workspaces = await listWorkspaces(user.id);
+  const [workspaces, connections] = await Promise.all([listWorkspaces(user.id), listConnections(user.id)]);
+  const hasData = new Set(connections.filter((c) => c.provider === "website" || c.provider === "shopify_app").map((c) => c.workspaceId));
   const nav = workspaces
     .filter((w) => w.status === "active")
-    .map((w) => ({ slug: w.slug, name: w.name, color: w.color }));
+    .map((w) => ({
+      id: w.id,
+      slug: w.slug,
+      name: w.name,
+      color: w.color,
+      type: w.type,
+      iconKey: w.iconKey,
+      analytics: hasData.has(w.id) || ["shopify_app", "website", "youtube"].includes(w.type),
+    }));
 
   return (
     <div className="crm flex min-h-screen bg-background text-foreground">

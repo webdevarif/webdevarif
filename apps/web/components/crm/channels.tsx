@@ -79,7 +79,7 @@ function ConnectionButton({ conn }: { conn: PublicConnection }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="crm-btn crm-btn-secondary h-9 gap-2 pl-2.5 pr-3"
+        className="crm-btn crm-btn-secondary gap-2 pl-2.5 pr-3"
         title={`${p.name}: ${conn.label}`}
       >
         <ProviderLogo provider={p} size={18} />
@@ -186,7 +186,7 @@ export function ConnectDialog({
 
   return (
     <>
-      <button type="button" onClick={() => { setStep({ kind: "pick" }); setOpen(true); }} className="crm-btn crm-btn-ghost h-9 border border-dashed border-[#cfcfc8] text-muted-foreground hover:text-foreground">
+      <button type="button" onClick={() => { setStep({ kind: "pick" }); setOpen(true); }} className="crm-btn crm-btn-ghost border border-dashed border-[#cfcfc8] text-muted-foreground hover:text-foreground">
         <PlusIcon /> {label}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>

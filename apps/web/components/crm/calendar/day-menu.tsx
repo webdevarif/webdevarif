@@ -59,7 +59,7 @@ export function DayMenu({
           {children}
         </Popover.Trigger>
         <Popover.Portal>
-          <Popover.Positioner side="bottom" align="start" sideOffset={6} className="z-50">
+          <Popover.Positioner side="bottom" align="start" sideOffset={6} className="pointer-events-auto z-[60]">
             <Popover.Popup className="w-[280px] origin-[var(--transform-origin)] rounded-[10px] border border-border bg-white p-1.5 shadow-[var(--crm-shadow-pop)] outline-none transition-[transform,opacity] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
               <p className="px-2.5 pb-1.5 pt-1 text-[0.75rem] font-semibold text-muted-foreground">
                 {dayLabel.format(new Date(`${day}T00:00:00Z`))}

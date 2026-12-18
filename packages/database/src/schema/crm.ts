@@ -55,6 +55,12 @@ export const workspaces = pgTable(
     type: varchar("type", { length: 24 }).notNull().default("general"),
     /** Palette key from lib/crm/palette.ts (orange, amber, sky …). */
     color: varchar("color", { length: 16 }).notNull().default("orange"),
+    /**
+     * R2 object key of the workspace's icon (its logo), or null for the
+     * coloured initial. Served through /api/workspaces/<id>/icon, never as a
+     * public bucket URL.
+     */
+    iconKey: text("icon_key"),
     /** "active" | "paused" | "archived" */
     status: text("status").notNull().default("active"),
     /**

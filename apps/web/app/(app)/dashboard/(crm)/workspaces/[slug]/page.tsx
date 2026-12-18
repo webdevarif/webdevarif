@@ -177,7 +177,7 @@ export default async function WorkspaceOverview({ params }: { params: Promise<{ 
                           <input type="hidden" name="slug" value={ws.slug} />
                           <label className="flex-1">
                             <span className="sr-only">New value for {g.title}</span>
-                            <input name="currentValue" type="number" step="any" defaultValue={g.currentValue} className="crm-field h-[1.875rem] text-[0.8125rem]" />
+                            <input name="currentValue" type="number" step="any" defaultValue={g.currentValue} className="crm-field crm-field-sm" />
                           </label>
                         </ActionForm>
                       ) : null}

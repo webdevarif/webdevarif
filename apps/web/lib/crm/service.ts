@@ -110,6 +110,29 @@ export async function editWorkspace(
   return row;
 }
 
+/**
+ * Set or clear a workspace's icon. Returns the previous key so the caller can
+ * delete the old object once the row points at the new one.
+ */
+export async function setWorkspaceIcon(
+  userId: string,
+  ref: string,
+  iconKey: string | null,
+  source: Source,
+): Promise<{ row: WorkspaceRow; previous: string | null }> {
+  const ws = await requireWorkspace(userId, ref);
+  const row = await updateWorkspace(userId, ws.id, { iconKey });
+  if (!row) throw new CrmError("Workspace not found.");
+  await logActivity({
+    userId,
+    workspaceId: ws.id,
+    kind: "workspace_icon",
+    summary: iconKey ? `New icon for ${ws.name}` : `Removed the icon of ${ws.name}`,
+    source,
+  });
+  return { row, previous: ws.iconKey };
+}
+
 export async function requireWorkspace(userId: string, ref: string): Promise<WorkspaceRow> {
   const ws = await findWorkspace(userId, ref);
   if (!ws) throw new CrmError(`No workspace matches "${ref}". Use list_workspaces to see them.`);

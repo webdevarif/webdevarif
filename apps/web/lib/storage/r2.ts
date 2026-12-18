@@ -63,6 +63,16 @@ function bucket(): string {
   return process.env.R2_BUCKET!;
 }
 
+/**
+ * Optional prefix in front of every object key, set only on non-live
+ * deployments (staging uses `staging/`) so test uploads in a shared bucket
+ * stay apart and can be removed by prefix. Keys stored in the database never
+ * include it.
+ */
+function objectKey(key: string): string {
+  return `${process.env.R2_KEY_PREFIX ?? ""}${key}`;
+}
+
 const EXT_BY_TYPE: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -117,6 +127,22 @@ export function buildEditorImageKey(
   return `${EDITOR_KEY_PREFIX}/${userId}/${randomUUID()}.${ext}`;
 }
 
+/** Where workspace icons live; keyed by user like editor images. */
+export const WORKSPACE_ICON_PREFIX = "workspace-icons";
+
+/** Icons are small: 2 MB is plenty for a 512px logo. */
+export const MAX_ICON_BYTES = 2 * 1024 * 1024;
+
+export function buildWorkspaceIconKey(userId: string, contentType: string): string {
+  const ext = EXT_BY_TYPE[contentType] ?? "bin";
+  return `${WORKSPACE_ICON_PREFIX}/${userId}/${randomUUID()}.${ext}`;
+}
+
+export function ownsWorkspaceIconKey(userId: string, key: string): boolean {
+  if (!key || key.includes("..")) return false;
+  return key.startsWith(`${WORKSPACE_ICON_PREFIX}/${userId}/`);
+}
+
 /**
  * Is this key one that `userId` is allowed to read?
  *
@@ -137,7 +163,7 @@ export async function putObject(
   await client().send(
     new PutObjectCommand({
       Bucket: bucket(),
-      Key: key,
+      Key: objectKey(key),
       Body: body,
       ContentType: contentType,
     }),
@@ -153,7 +179,7 @@ export type FetchedObject = {
 export async function getObject(key: string): Promise<FetchedObject | null> {
   try {
     const res = await client().send(
-      new GetObjectCommand({ Bucket: bucket(), Key: key }),
+      new GetObjectCommand({ Bucket: bucket(), Key: objectKey(key) }),
     );
     if (!res.Body) return null;
     const bytes = await res.Body.transformToByteArray();
@@ -180,7 +206,7 @@ export async function deleteObjects(keys: string[]): Promise<void> {
     await client().send(
       new DeleteObjectsCommand({
         Bucket: bucket(),
-        Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
+        Delete: { Objects: keys.map((k) => ({ Key: objectKey(k) })), Quiet: true },
       }),
     );
   } catch {
