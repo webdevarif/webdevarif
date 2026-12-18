@@ -4,14 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 
-import { LogoutIcon, MenuIcon } from "@kit/ui/icons";
+import { MenuIcon } from "@kit/ui/icons";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@kit/ui/sheet";
 
-import { useLogout } from "@/lib/auth/hooks";
-
-import { SidebarContent, type SidebarWorkspace } from "./sidebar";
-
-export type TopbarUser = { username: string; email: string; fullName?: string | null };
+import { SidebarContent, type SidebarUser, type SidebarWorkspace } from "./sidebar";
 
 const NAMES: Record<string, string> = {
   dashboard: "Home",
@@ -41,16 +37,15 @@ export function Topbar({
   workspaces,
   today,
 }: {
-  user: TopbarUser;
+  /** For the account card in the mobile drawer. */
+  user: SidebarUser;
   workspaces: SidebarWorkspace[];
   /** Pre-formatted on the server so it matches on hydration. */
   today: string;
 }) {
   const pathname = usePathname();
-  const logout = useLogout();
   const [open, setOpen] = useState(false);
   const crumbs = breadcrumbs(pathname, workspaces);
-  const initials = (user.fullName || user.username).split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
 
   return (
     <header
@@ -66,7 +61,7 @@ export function Topbar({
           </SheetTrigger>
           <SheetContent side="left" className="w-[280px] border-r border-border bg-[var(--sidebar)] p-0">
             <SheetTitle className="sr-only">Navigation</SheetTitle>
-            <SidebarContent workspaces={workspaces} onNavigate={() => setOpen(false)} />
+            <SidebarContent workspaces={workspaces} user={user} onNavigate={() => setOpen(false)} />
           </SheetContent>
         </Sheet>
 
@@ -86,27 +81,8 @@ export function Topbar({
         </nav>
       </div>
 
-      <div className="flex shrink-0 items-center gap-3">
-        <span className="hidden text-[0.8125rem] text-muted-foreground lg:inline">{today}</span>
-        <div className="flex items-center gap-2.5 rounded-full border border-border bg-white py-1 pl-1 pr-3 shadow-[var(--crm-shadow)]">
-          <span className="flex size-7 items-center justify-center rounded-full bg-gradient-to-b from-[#ffe1d2] to-[#ffd0b8] text-[0.6875rem] font-semibold text-[#c2410c]">
-            {initials}
-          </span>
-          <span className="hidden max-w-[10rem] truncate text-[0.8125rem] font-medium text-foreground sm:inline">
-            {user.fullName || user.username}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={() => logout.mutate()}
-          disabled={logout.isPending}
-          aria-label="Sign out"
-          title="Sign out"
-          className="crm-btn crm-btn-ghost"
-        >
-          <LogoutIcon className="size-4" />
-        </button>
-      </div>
+      {/* Account and sign out live in the sidebar's account card. */}
+      <span className="hidden shrink-0 text-[0.8125rem] text-muted-foreground sm:inline">{today}</span>
     </header>
   );
 }

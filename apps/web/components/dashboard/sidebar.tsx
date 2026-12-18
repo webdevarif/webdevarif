@@ -13,6 +13,7 @@ import {
   CalendarIcon,
   CheckIcon,
   CodeIcon,
+  LogoutIcon,
   FileTextIcon,
   GearIcon,
   InvoiceIcon,
@@ -28,6 +29,8 @@ import {
   VideoIcon,
 } from "@kit/ui/icons";
 import { cn } from "@kit/ui/lib/utils";
+
+import { useLogout } from "@/lib/auth/hooks";
 
 import { NewWorkspaceDialog } from "@/components/crm/new-workspace";
 import { BrandMark } from "@/components/crm/ui";
@@ -45,6 +48,8 @@ export type SidebarWorkspace = {
   analytics: boolean;
   alert?: boolean;
 };
+
+export type SidebarUser = { name: string; email: string };
 
 type Leaf = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; exact?: boolean };
 
@@ -81,7 +86,6 @@ function workspaceNav(ws: SidebarWorkspace): Leaf[] {
     { href: `${base}/calendar`, label: "Calendar", icon: CalendarIcon },
     { href: `${base}/outreach`, label: "Outreach", icon: RocketIcon },
     ...(ws.analytics ? [{ href: `${base}/analytics`, label: "Analytics", icon: AnalyticsIcon }] : []),
-    { href: `${base}/settings`, label: "Settings", icon: GearIcon },
   ];
 }
 
@@ -101,28 +105,30 @@ function activeHref(pathname: string, leaves: Leaf[]): string | null {
   return best;
 }
 
-export function Sidebar({ workspaces }: { workspaces: SidebarWorkspace[] }) {
+export function Sidebar({ workspaces, user }: { workspaces: SidebarWorkspace[]; user: SidebarUser }) {
   return (
     <aside
       data-print-hide
       className="sticky top-0 hidden h-screen w-[248px] shrink-0 flex-col border-r border-border bg-[var(--sidebar)] md:flex"
     >
-      <SidebarContent workspaces={workspaces} />
+      <SidebarContent workspaces={workspaces} user={user} />
     </aside>
   );
 }
 
 export function SidebarContent({
   workspaces,
+  user,
   onNavigate,
 }: {
   workspaces: SidebarWorkspace[];
+  user: SidebarUser;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
   const ws = currentWorkspace(pathname, workspaces);
   const top = ws ? workspaceNav(ws) : OVERVIEW;
-  const active = activeHref(pathname, ws ? top : [...top, ...BUSINESS, ...CONTENT, ...SYSTEM]);
+  const active = activeHref(pathname, ws ? top : [...top, ...BUSINESS, ...CONTENT]);
 
   return (
     <div className="flex h-full flex-col">
@@ -145,8 +151,8 @@ export function SidebarContent({
           ))}
         </Section>
 
-        {/* Business, Content and System belong to the main (all-workspaces)
-            view only; inside a workspace the sidebar is that workspace alone. */}
+        {/* Business and Content belong to the main (all-workspaces) view
+            only; inside a workspace the sidebar is that workspace alone. */}
         {ws ? null : (
           <>
             <Section title="Business">
@@ -160,16 +166,96 @@ export function SidebarContent({
                 <NavLink key={l.href} leaf={l} active={active === l.href} onNavigate={onNavigate} />
               ))}
             </Section>
-
-            <Section title="System">
-              {SYSTEM.map((l) => (
-                <NavLink key={l.href} leaf={l} active={active === l.href} onNavigate={onNavigate} />
-              ))}
-            </Section>
           </>
         )}
       </nav>
+
+      <div className="shrink-0 border-t border-[var(--sidebar-border)] p-3">
+        <UserMenu user={user} workspace={ws} active={pathname} onNavigate={onNavigate} />
+      </div>
     </div>
+  );
+}
+
+function initialsOf(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((p) => p[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+}
+
+/**
+ * The account card at the foot of the sidebar: photo, name, email. Its menu
+ * holds settings (the current workspace's, when inside one), profile, keys,
+ * Tools & MCP and sign out, so the top bar does not repeat them.
+ */
+function UserMenu({
+  user,
+  workspace,
+  active,
+  onNavigate,
+}: {
+  user: SidebarUser;
+  workspace: SidebarWorkspace | null;
+  active: string;
+  onNavigate?: () => void;
+}) {
+  const logout = useLogout();
+  const item =
+    "flex w-full cursor-default items-center gap-2.5 rounded-[7px] px-2 py-1.5 text-left text-[0.8125rem] outline-none data-[highlighted]:bg-[#f4f4f1]";
+  const links: Leaf[] = [
+    ...(workspace ? [{ href: `/dashboard/workspaces/${workspace.slug}/settings`, label: `${workspace.name} settings`, icon: GearIcon }] : []),
+    ...SYSTEM,
+  ];
+  const onSettingsPage = links.some((l) => active === l.href || active.startsWith(`${l.href}/`));
+
+  return (
+    <Menu.Root>
+      <Menu.Trigger
+        aria-label="Account and settings"
+        className={cn(
+          "flex w-full items-center gap-2.5 rounded-[9px] p-1.5 pr-2 text-left transition-[background-color,box-shadow] hover:bg-white/80 hover:shadow-[0_1px_2px_rgb(16_24_40/0.06),0_0_0_1px_rgb(16_24_40/0.05)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f25812] data-[popup-open]:bg-white data-[popup-open]:shadow-[0_1px_2px_rgb(16_24_40/0.06),0_0_0_1px_rgb(16_24_40/0.05)]",
+          onSettingsPage && "bg-white shadow-[0_1px_2px_rgb(16_24_40/0.06),0_0_0_1px_rgb(16_24_40/0.05)]",
+        )}
+      >
+        <span className="flex size-[30px] shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#ffe1d2] to-[#ffcbb0] text-[0.6875rem] font-semibold text-[#b93f08] shadow-[inset_0_1px_0_rgb(255_255_255/0.6),0_0_0_1px_rgb(242_88_18/0.18)]">
+          {initialsOf(user.name)}
+        </span>
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="block truncate text-[0.8125rem] font-semibold text-foreground">{user.name}</span>
+          <span className="block truncate text-[0.6875rem] text-muted-foreground">{user.email}</span>
+        </span>
+        <GearIcon className="size-4 shrink-0 text-[var(--crm-faint)]" />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner side="top" align="start" sideOffset={8} className="pointer-events-auto z-[60]">
+          <Menu.Popup className="w-[232px] origin-[var(--transform-origin)] rounded-[10px] border border-border bg-white p-1.5 shadow-[var(--crm-shadow-pop)] outline-none transition-[transform,opacity] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+            <div className="px-2 pb-2 pt-1">
+              <p className="truncate text-[0.8125rem] font-semibold">{user.name}</p>
+              <p className="truncate text-[0.75rem] text-muted-foreground">{user.email}</p>
+            </div>
+            <Menu.Separator className="mb-1 h-px bg-[var(--crm-line)]" />
+            {links.map((l) => {
+              const Icon = l.icon;
+              return (
+                <Menu.LinkItem key={l.href} closeOnClick render={<Link href={l.href} onClick={onNavigate} />} className={item}>
+                  <Icon className="size-4 shrink-0 text-[var(--crm-faint)]" />
+                  <span className="truncate">{l.label}</span>
+                </Menu.LinkItem>
+              );
+            })}
+            <Menu.Separator className="my-1 h-px bg-[var(--crm-line)]" />
+            <Menu.Item onClick={() => logout.mutate()} disabled={logout.isPending} className={cn(item, "text-[#b42318]")}>
+              <LogoutIcon className="size-4 shrink-0" />
+              {logout.isPending ? "Signing out…" : "Sign out"}
+            </Menu.Item>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
 

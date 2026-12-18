@@ -26,6 +26,9 @@ const RETIRED_TOOL_SLUGS = [
 ] as const;
 
 const nextConfig: NextConfig = {
+  // The dev-only "N" badge covered the sidebar's account card (bottom-left)
+  // or the top bar (top-right). Hidden; dev errors still show as overlays.
+  devIndicators: false,
   output: "standalone",
   transpilePackages: ["@kit/database", "@kit/shared", "@kit/ui"],
   // Native Rust binaries inside `impit` (browser-fingerprinted HTTP client

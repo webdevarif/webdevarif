@@ -28,12 +28,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       analytics: hasData.has(w.id) || ["shopify_app", "website", "youtube"].includes(w.type),
     }));
 
+  const account = { name: user.fullName || user.username, email: user.email };
+
   return (
     <div className="crm flex min-h-screen bg-background text-foreground">
-      <Sidebar workspaces={nav} />
+      <Sidebar workspaces={nav} user={account} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar
-          user={{ username: user.username, email: user.email, fullName: user.fullName }}
+          user={account}
           workspaces={nav}
           today={fmtLongToday()}
         />
