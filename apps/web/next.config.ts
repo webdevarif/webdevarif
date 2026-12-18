@@ -66,22 +66,14 @@ const nextConfig: NextConfig = {
     // bookmarks, external links, and stale browser tabs keep working.
     // 308 (permanent: true) — the moves are durable.
     return [
-      // Tracker Machine was merged into Projects.
-      {
-        source: "/tools/tracker",
-        destination: "/dashboard/projects",
-        permanent: true,
-      },
-      {
-        source: "/tools/tracker/settings",
-        destination: "/dashboard/projects/settings/api-keys",
-        permanent: true,
-      },
-      {
-        source: "/tools/tracker/sites/:id",
-        destination: "/dashboard/projects",
-        permanent: true,
-      },
+      // Websites (the old tracker, then "Projects") live inside
+      // workspaces now. The list goes to the workspaces; a single
+      // /dashboard/projects/<id> forwards itself to its workspace.
+      { source: "/tools/tracker", destination: "/dashboard/workspaces", permanent: true },
+      { source: "/tools/tracker/settings", destination: "/dashboard/api-keys", permanent: true },
+      { source: "/tools/tracker/sites/:id", destination: "/dashboard/workspaces", permanent: true },
+      { source: "/dashboard/projects", destination: "/dashboard/workspaces", permanent: true },
+      { source: "/dashboard/projects/settings/api-keys", destination: "/dashboard/api-keys", permanent: true },
 
       // Legacy feature URLs → /dashboard prefix. Wildcards catch
       // every sub-path in one rule per feature.

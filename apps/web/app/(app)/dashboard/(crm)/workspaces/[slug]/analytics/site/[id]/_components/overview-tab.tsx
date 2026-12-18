@@ -187,7 +187,7 @@ function ModuleStatusCard({
 }) {
   return (
     <Link
-      href={`/dashboard/projects/${projectId}?tab=${enabled ? tab : "setup"}`}
+      href={`?tab=${enabled ? tab : "setup"}`}
       className={cn(
         "block rounded-xl border bg-card p-4 transition-colors hover:bg-card/70",
         enabled

@@ -73,7 +73,7 @@ export async function generateDeclaredProjectPersonasAction(
     set: result.data,
   });
 
-  revalidatePath(`/dashboard/projects/${input.projectId}`);
+  revalidatePath("/dashboard/workspaces", "layout");
   return {
     ok: true,
     data: { saved: result.data.personas.length, durationMs: Date.now() - started },
@@ -166,7 +166,7 @@ export async function generateInferredProjectPersonasAction(input: {
     saved++;
   }
 
-  revalidatePath(`/dashboard/projects/${input.projectId}`);
+  revalidatePath("/dashboard/workspaces", "layout");
   return {
     ok: true,
     data: { saved, segments: segments.length, durationMs: Date.now() - started },

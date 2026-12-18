@@ -140,8 +140,8 @@ export async function listAccounts(
       return data.items.map((b) => ({ id: b.id, label: b.name, hint: b.privacy?.toLowerCase() }));
     }
     case "website": {
+      // An empty list is fine: the connect dialog offers "Add a new website".
       const projects = await listTrackedProjects(userId);
-      if (!projects.length) throw new ChannelError("No tracked websites yet. Add one under Site analytics first.");
       return projects.map((p) => ({ id: p.id, label: p.name, hint: p.domain ?? undefined }));
     }
     case "shopify_app": {

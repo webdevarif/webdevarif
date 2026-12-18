@@ -7,44 +7,44 @@ import type { TrackedProjectRow } from "@kit/database";
 import { Button } from "@kit/ui/button";
 import { cn } from "@kit/ui/lib/utils";
 
-import { syncProjectAction } from "../../_lib/actions";
+import { syncProjectAction } from "@/app/(app)/dashboard/_crm/site-actions";
 
 const STATUS_COLORS: Record<string, string> = {
-  active: "border-green-500/30 bg-green-500/10 text-green-400",
-  paused: "border-yellow-500/30 bg-yellow-500/10 text-yellow-400",
-  error: "border-red-500/30 bg-red-500/10 text-red-400",
+  active: "bg-[#e9f8ef] text-[#15803d] ring-[#15803d]/15",
+  paused: "bg-[#fff4e2] text-[#a15c07] ring-[#a15c07]/15",
+  error: "bg-[#fdecec] text-[#b42318] ring-[#b42318]/15",
 };
 
 export function ProjectHeader({
   project,
+  backHref,
 }: {
   project: TrackedProjectRow;
+  /** The workspace Analytics tab this site belongs to. */
+  backHref: string;
 }) {
   const [isPending, startTransition] = useTransition();
   const canSync = project.apiMetricsEnabled && !!project.apiEndpoint;
 
   return (
     <>
-      <Link
-        href="/dashboard/projects"
-        className="text-sm text-muted-foreground hover:text-foreground"
-      >
-        &larr; All Projects
+      <Link href={backHref} className="text-[0.8125rem] text-muted-foreground hover:text-foreground">
+        &larr; Back to analytics
       </Link>
 
       <header className="mt-4 flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">{project.name}</h1>
+          <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">{project.name}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {project.domain ?? project.projectUrl}
           </p>
           <div className="mt-2 flex items-center gap-2">
-            <span className="rounded-full border border-border bg-muted/30 px-2 py-0.5 text-[0.6rem] font-bold uppercase text-muted-foreground">
+            <span className="rounded-[5px] bg-[#f1f1ee] px-1.5 py-0.5 text-[0.75rem] font-medium capitalize text-[var(--crm-ink-2)] ring-1 ring-inset ring-black/[0.06]">
               {project.platform}
             </span>
             <span
               className={cn(
-                "rounded-full border px-2 py-0.5 text-[0.6rem] font-bold uppercase",
+                "rounded-[5px] px-1.5 py-0.5 text-[0.75rem] font-medium capitalize ring-1 ring-inset",
                 STATUS_COLORS[project.status] ?? STATUS_COLORS.active,
               )}
             >

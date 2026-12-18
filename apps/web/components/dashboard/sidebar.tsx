@@ -75,7 +75,7 @@ const CONTENT: Leaf[] = [
 
 const SYSTEM: Leaf[] = [
   { href: "/dashboard/api", label: "Tools & MCP", icon: CodeIcon },
-  { href: "/dashboard/projects/settings/api-keys", label: "API keys", icon: FileTextIcon },
+  { href: "/dashboard/api-keys", label: "API keys", icon: FileTextIcon },
   { href: "/dashboard/profile", label: "Profile", icon: NetworkIcon },
 ];
 

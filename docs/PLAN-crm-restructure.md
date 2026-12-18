@@ -188,6 +188,13 @@ Changing this is a ~10-line edit in `app/layout.tsx` + CSS variables; reversible
   - Controls: one height token for buttons, inputs and selects (`--crm-h` 38px, `--crm-h-sm` 32px), selects restyled to match inputs, old `@kit/ui` buttons/inputs forced to the same heights. Measured on 15 pages: every control is 38 or 32px, and no row mixes the two.
   - Verified: typecheck clean, no new eslint errors, E2E 16/16 (switcher, workspace menu, fake image refused, real logo uploaded to R2 and served 200 image/png, signed-out request refused, add workspace from the switcher lands in it, back to All), mobile drawer switch works, no overflow at 390px.
 
+- Stage 3d ✅ websites live in workspaces (staging only):
+  - Connect → Website now adds a site right there (name, domain, built with) → creates the site with visitor analytics + uptime checks, connects it, shows the tracker snippet with Copy. "Use one I already track" links an existing site. No more "add it on the main tracker first".
+  - The old `/dashboard/projects` section moved into the workspace: the site report is `/dashboard/workspaces/<slug>/analytics/site/<id>` (all tabs; back link to the workspace's Analytics); a site opened under the wrong workspace forwards to its own. Setup tab restyled, with a type-to-confirm "Remove this website" (also disconnects it everywhere). The site list page is gone.
+  - Old links: `/dashboard/projects` → `/dashboard/workspaces`; `/dashboard/projects/<id>` forwards to its workspace (keeps `?tab=`), or asks which workspace to move it into; `/tools/tracker*` updated. API keys moved to `/dashboard/api-keys` (old URL redirects).
+  - Shopify apps still come from `/dashboard/shopify` (Partner API credentials); not moved yet.
+  - Verified: typecheck, no new lint errors, E2E 14/14 (add site, bad domain refused, snippet + copy, card in Analytics, header button, setup tab, back link, old link forward, wrong-workspace forward, remove) + orphan site → pick workspace → moved; no console errors.
+
 ## 9. Old open decisions (answered above)
 1. Dev against a copy of live (recommended) or live itself?
 2. "Invoice checker + PDF": confirm both (a) invoices you issue to clients as PDF, and (b) uploading received/other PDF invoices to track.

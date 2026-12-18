@@ -13,7 +13,7 @@ import {
   SelectValue,
 } from "@kit/ui/select";
 
-import { saveProjectAction } from "../_lib/actions";
+import { saveProjectAction } from "@/app/(app)/dashboard/_crm/site-actions";
 
 const PLATFORMS = [
   { id: "nextjs", label: "Next.js" },
@@ -123,14 +123,8 @@ export function ProjectForm({
   };
 
   return (
-    <form
-      onSubmit={onSubmit}
-      className="space-y-6 rounded-lg border border-border bg-card p-6"
-    >
-      <div className="flex items-center justify-between">
-        <p className="text-label">
-          {isEdit ? "EDIT PROJECT" : "CONNECT A PROJECT"}
-        </p>
+    <form onSubmit={onSubmit} className="space-y-6">
+      <div className="flex items-center justify-end empty:hidden">
         {onCancel && (
           <button
             type="button"
@@ -144,8 +138,8 @@ export function ProjectForm({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor="name" className="text-label">
-            Project Name
+          <Label htmlFor="name" className="text-[0.8125rem] font-medium text-[var(--crm-ink-2)]">
+            Name
           </Label>
           <Input
             id="name"
@@ -158,7 +152,7 @@ export function ProjectForm({
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="domain" className="text-label">
+          <Label htmlFor="domain" className="text-[0.8125rem] font-medium text-[var(--crm-ink-2)]">
             Domain
           </Label>
           <Input
@@ -169,16 +163,14 @@ export function ProjectForm({
             required
             disabled={isPending}
           />
-          <p className="text-comment text-[0.6rem]">
-            {`Bare hostname — no https://, no paths`}
-          </p>
+          <p className="text-[0.75rem] text-muted-foreground">Just the hostname, like example.com</p>
         </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor="projectUrl" className="text-label">
-            Project URL <span className="text-muted-foreground/50">(optional)</span>
+          <Label htmlFor="projectUrl" className="text-[0.8125rem] font-medium text-[var(--crm-ink-2)]">
+            Site URL <span className="font-normal text-muted-foreground">(optional)</span>
           </Label>
           <Input
             id="projectUrl"
@@ -191,7 +183,7 @@ export function ProjectForm({
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="platform" className="text-label">
+          <Label htmlFor="platform" className="text-[0.8125rem] font-medium text-[var(--crm-ink-2)]">
             Platform
           </Label>
           <Select
@@ -214,7 +206,7 @@ export function ProjectForm({
       </div>
 
       <div className="space-y-3">
-        <p className="text-label">MODULES</p>
+        <p className="text-[0.8125rem] font-semibold">What to track</p>
 
         {/* Visitor Analytics ────────────────────────────────────── */}
         <ModuleCard
@@ -237,7 +229,7 @@ export function ProjectForm({
             </label>
             {replayEnabled ? (
               <div className="space-y-1">
-                <Label htmlFor="sample" className="text-label">
+                <Label htmlFor="sample" className="text-[0.8125rem] font-medium text-[var(--crm-ink-2)]">
                   Sample rate {replaySample}%
                 </Label>
                 <input
@@ -250,13 +242,13 @@ export function ProjectForm({
                   className="w-full accent-primary"
                   disabled={isPending}
                 />
-                <p className="text-comment text-[0.6rem]">
+                <p className="text-[0.75rem] text-muted-foreground">
                   {`Roughly ${replaySample}% of sessions are recorded with masked inputs`}
                 </p>
               </div>
             ) : null}
             {isEdit && initial?.analyticsEnabled && !analytics ? (
-              <p className="text-comment text-[0.6rem] text-yellow-400">
+              <p className="text-[0.75rem] text-[#a15c07]">
                 {`Turning this off stops new events — historical analytics + replays stay intact`}
               </p>
             ) : null}
@@ -273,7 +265,7 @@ export function ProjectForm({
         >
           <div className="space-y-3 border-t border-border pt-3">
             <div className="space-y-2">
-              <Label htmlFor="apiEndpoint" className="text-label">
+              <Label htmlFor="apiEndpoint" className="text-[0.8125rem] font-medium text-[var(--crm-ink-2)]">
                 API Endpoint
               </Label>
               <Input
@@ -285,12 +277,12 @@ export function ProjectForm({
                 disabled={isPending}
                 required={apiMetrics}
               />
-              <p className="text-comment text-[0.6rem]">
+              <p className="text-[0.75rem] text-muted-foreground">
                 {`Must return JSON · synced on cron + on demand`}
               </p>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="apiKey" className="text-label">
+              <Label htmlFor="apiKey" className="text-[0.8125rem] font-medium text-[var(--crm-ink-2)]">
                 API Key{" "}
                 <span className="text-muted-foreground/50">
                   ({isEdit && initial?.hasApiKey
@@ -306,7 +298,7 @@ export function ProjectForm({
                 placeholder="sk_..."
                 disabled={isPending}
               />
-              <p className="text-comment text-[0.6rem]">
+              <p className="text-[0.75rem] text-muted-foreground">
                 {`Sent as Authorization: Bearer · encrypted at rest`}
               </p>
             </div>
@@ -382,7 +374,7 @@ function ModuleCard({
       <label className="flex cursor-pointer items-start justify-between gap-4">
         <div>
           <p className="text-sm font-semibold">{title}</p>
-          <p className="text-comment mt-0.5 text-[0.65rem]">{`${description}`}</p>
+          <p className="mt-0.5 text-[0.75rem] text-muted-foreground">{`${description}`}</p>
         </div>
         <input
           type="checkbox"

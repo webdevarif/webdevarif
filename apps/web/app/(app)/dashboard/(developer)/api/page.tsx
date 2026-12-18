@@ -8,7 +8,7 @@ import { CRM_TOOL_SCOPES, TRACKER_TOOL_SCOPES, listClientTrackerToolDocs, listCr
 import { allToolSpecs } from "@/lib/toolbox/spec";
 import { TOOL_GROUPS } from "@/lib/toolbox/types";
 
-import { ApiKeysPanel } from "@/app/(app)/dashboard/(projects)/projects/settings/api-keys/_components/api-keys-panel";
+import { ApiKeysPanel } from "@/app/(app)/dashboard/(developer)/api-keys/_components/api-keys-panel";
 
 import { CodeBlock } from "./_components/code-block";
 import { ToolAccordion, TrackerToolAccordion } from "./_components/tool-accordion";

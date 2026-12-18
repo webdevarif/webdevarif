@@ -21,6 +21,7 @@ import {
   listAccountsAction,
   testConnectionAction,
 } from "@/app/(app)/dashboard/_crm/channel-actions";
+import { WebsiteConnect } from "./sites/website-connect";
 import { PROVIDERS, type Provider, type ProviderId, type PublicConnection } from "@/lib/crm/channels";
 
 /**
@@ -232,6 +233,13 @@ export function ConnectDialog({
                 </section>
               ))}
             </>
+          ) : step.provider === "website" ? (
+            <WebsiteConnect
+              workspaceId={workspaceId}
+              provider={PROVIDERS.website}
+              onBack={() => setStep({ kind: "pick" })}
+              onDone={() => setOpen(false)}
+            />
           ) : (
             <ConnectForm
               workspaceId={workspaceId}
@@ -364,11 +372,11 @@ function ConnectForm({
         </label>
       ) : null}
 
-      {p.connect === "internal" ? (
+      {p.id === "shopify_app" ? (
         <p className="text-[0.75rem] text-muted-foreground">
           Not in the list?{" "}
-          <a className="font-medium text-[var(--crm-accent-ink)] hover:underline" href={p.id === "website" ? "/dashboard/projects" : "/dashboard/shopify"}>
-            {p.id === "website" ? "Add a website to the tracker" : "Add a Shopify app"}
+          <a className="font-medium text-[var(--crm-accent-ink)] hover:underline" href="/dashboard/shopify">
+            Add a Shopify app
           </a>
           , then come back.
         </p>

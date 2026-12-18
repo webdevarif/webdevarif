@@ -214,7 +214,7 @@ export async function generateReportAction(
     modelUsed: result.meta.modelUsed,
   });
 
-  revalidatePath(`/dashboard/projects/${projectId}`);
+  revalidatePath("/dashboard/workspaces", "layout");
 
   return {
     ok: true,
@@ -235,6 +235,6 @@ export async function deleteReportAction(
   if (!deleted) {
     return { ok: false, error: { message: "Report not found." } };
   }
-  revalidatePath("/dashboard/projects");
+  revalidatePath("/dashboard/workspaces", "layout");
   return { ok: true };
 }

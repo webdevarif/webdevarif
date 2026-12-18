@@ -50,7 +50,7 @@ export async function createApiKeyAction(input: {
     scopes,
   });
 
-  revalidatePath("/dashboard/projects/settings/api-keys");
+  revalidatePath("/dashboard/api-keys");
   revalidatePath("/dashboard/api");
 
   return {
@@ -73,7 +73,7 @@ export async function revokeApiKeyAction(
   const user = await requireUser();
   const ok = await revokeApiKey(id, user.id);
   if (!ok) return { ok: false, error: "Key not found or already revoked." };
-  revalidatePath("/dashboard/projects/settings/api-keys");
+  revalidatePath("/dashboard/api-keys");
   revalidatePath("/dashboard/api");
   return { ok: true };
 }

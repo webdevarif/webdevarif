@@ -3,10 +3,17 @@
 import { randomBytes } from "node:crypto";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 
 import {
   createTrackedSite,
+  deleteConnection,
   deleteTrackedProject,
+  findWorkspace,
+  listConnections,
+  logActivity,
+  upsertConnection,
   findProjectWithSite,
   findTrackedProject,
   insertTrackedProject,
@@ -233,8 +240,7 @@ export async function saveProjectAction(
       await updateTrackedSite(existing.site.id, user.id, { isActive: false });
     }
 
-    revalidatePath("/dashboard/projects");
-    revalidatePath(`/dashboard/projects/${input.id}`);
+    revalidatePath("/dashboard/workspaces", "layout");
     return {
       ok: true,
       data: { id: input.id, name, siteId, publicKey },
@@ -277,7 +283,7 @@ export async function saveProjectAction(
     publicKey = site.publicKey;
   }
 
-  revalidatePath("/dashboard/projects");
+  revalidatePath("/dashboard/workspaces", "layout");
   return {
     ok: true,
     data: { id: project.id, name: project.name, siteId, publicKey },
@@ -290,9 +296,7 @@ export async function syncProjectAction(
   const user = await requireUser();
   const result = await syncProject(user.id, projectId);
 
-  revalidatePath("/dashboard/projects");
-  revalidatePath(`/dashboard/projects/${projectId}`);
-
+  revalidatePath("/dashboard/workspaces", "layout");
   return result;
 }
 
@@ -321,7 +325,93 @@ export async function removeProjectAction(input: {
       },
     };
   }
+  // A website lives in a workspace: drop those links too, or the workspace
+  // would keep a "Website · Connected" button pointing at nothing.
+  const links = await listConnections(user.id, { provider: "website" });
+  for (const c of links.filter((x) => x.externalId === input.projectId)) await deleteConnection(user.id, c.id);
   await deleteTrackedProject(user.id, input.projectId);
-  revalidatePath("/dashboard/projects");
+  revalidatePath("/dashboard/workspaces", "layout");
   return { ok: true };
+}
+
+export type AddWebsiteState =
+  | { ok: true; projectId: string; name: string; domain: string; snippet: string | null }
+  | { ok: false; message: string };
+
+/**
+ * Add a website straight from a workspace: creates the site with visitor
+ * analytics on, connects it to the workspace, and returns the tracker
+ * snippet to paste into the site. There is no separate site list any more;
+ * a website lives in the workspace that added it.
+ */
+export async function addWebsiteToWorkspaceAction(input: {
+  workspaceId: string;
+  name: string;
+  domain: string;
+  platform?: string;
+}): Promise<AddWebsiteState> {
+  const user = await requireUser();
+  const ws = await findWorkspace(user.id, input.workspaceId);
+  if (!ws) return { ok: false, message: "Workspace not found." };
+
+  const saved = await saveProjectAction({
+    name: input.name,
+    domain: input.domain,
+    platform: input.platform || "custom",
+    modules: { analyticsEnabled: true, apiMetricsEnabled: false, healthChecksEnabled: true },
+  });
+  if (!saved.ok) return { ok: false, message: saved.error.message };
+
+  const domain = normaliseDomain(input.domain);
+  await upsertConnection({
+    userId: user.id,
+    workspaceId: ws.id,
+    provider: "website",
+    label: saved.data.name,
+    externalId: saved.data.id,
+    config: { hint: domain },
+    secret: null,
+    status: "connected",
+    lastCheckedAt: new Date(),
+  });
+  await logActivity({
+    userId: user.id,
+    workspaceId: ws.id,
+    kind: "channel_connected",
+    summary: `Added website ${saved.data.name} (${domain})`,
+    source: "manual",
+  });
+  revalidatePath("/dashboard/workspaces", "layout");
+
+  let snippet: string | null = null;
+  if (saved.data.publicKey) {
+    const h = await headers();
+    const proto = h.get("x-forwarded-proto") ?? "https";
+    const host = h.get("x-forwarded-host") ?? h.get("host") ?? "webdevarif.com";
+    snippet = `<script async src="${proto}://${host}/t/${saved.data.publicKey}.js"></script>`;
+  }
+  return { ok: true, projectId: saved.data.id, name: saved.data.name, domain, snippet };
+}
+
+/** Put an existing website into a workspace (from an old /dashboard/projects/<id> link). */
+export async function attachWebsiteAction(fd: FormData): Promise<void> {
+  const user = await requireUser();
+  const projectId = String(fd.get("projectId") ?? "");
+  const ws = await findWorkspace(user.id, String(fd.get("workspace") ?? ""));
+  const project = projectId ? await findTrackedProject(user.id, projectId) : null;
+  if (!ws || !project) return;
+  await upsertConnection({
+    userId: user.id,
+    workspaceId: ws.id,
+    provider: "website",
+    label: project.name,
+    externalId: project.id,
+    config: { hint: project.domain ?? null },
+    secret: null,
+    status: "connected",
+    lastCheckedAt: new Date(),
+  });
+  await logActivity({ userId: user.id, workspaceId: ws.id, kind: "channel_connected", summary: `Added website ${project.name}`, source: "manual" });
+  revalidatePath("/dashboard/workspaces", "layout");
+  redirect(`/dashboard/workspaces/${ws.slug}/analytics/site/${project.id}`);
 }
