@@ -109,11 +109,11 @@ export function ItemCard({ item, slug }: { item: WorkItemRow; slug: string }) {
 
 function StatusButtons({ item, slug }: { item: WorkItemRow; slug: string }) {
   type Act = { status: string; label: string; icon: React.ReactNode; tone: string };
-  const play: Act = { status: "doing", label: "Start", icon: <PlayGlyphIcon className="size-4" />, tone: "hover:bg-[#fff1e9] hover:text-[#c2410c]" };
-  const check: Act = { status: "done", label: "Mark done", icon: <CheckIcon className="size-4" strokeWidth={2.25} />, tone: "hover:bg-[#e9f8ef] hover:text-[#15803d]" };
-  const back: Act = { status: "todo", label: item.status === "done" ? "Reopen" : "Back to to do", icon: <UndoIcon className="size-4" />, tone: "hover:bg-[#f0f0ec] hover:text-foreground" };
+  const play: Act = { status: "doing", label: "Start", icon: <PlayGlyphIcon className="size-4" />, tone: "bg-[#e6f6ec] text-[#15803d] hover:bg-[#d3efdd]" };
+  const check: Act = { status: "done", label: "Mark done", icon: <CheckIcon className="size-4" strokeWidth={2.25} />, tone: "bg-[#fff1e9] text-[#c2410c] hover:bg-[#ffe3d3]" };
+  const back: Act = { status: "todo", label: item.status === "done" ? "Reopen" : "Back to to do", icon: <UndoIcon className="size-4" />, tone: "bg-[#f0f0ec] text-[#57574f] hover:bg-[#e6e6e1]" };
   const acts = item.status === "todo" ? [play, check] : item.status === "doing" ? [back, check] : [back];
-  const btn = "inline-flex size-8 items-center justify-center rounded-[8px] text-muted-foreground transition-colors";
+  const btn = "inline-flex size-8 items-center justify-center rounded-[8px] transition-colors";
   const hidden = (status: string) => (
     <>
       <input type="hidden" name="id" value={item.id} />
@@ -122,7 +122,7 @@ function StatusButtons({ item, slug }: { item: WorkItemRow; slug: string }) {
     </>
   );
   return (
-    <div className="mt-3 flex items-center gap-1 border-t border-[var(--crm-line)] pt-2.5">
+    <div className="mt-3 flex items-center gap-1.5 border-t border-[var(--crm-line)] pt-2.5">
       {acts.map((n) => (
         <form key={n.status + n.label} action={setItemStatusAction}>
           {hidden(n.status)}
@@ -134,7 +134,7 @@ function StatusButtons({ item, slug }: { item: WorkItemRow; slug: string }) {
       {item.status !== "done" && item.status !== "dropped" ? (
         <form action={setItemStatusAction} className="ml-auto">
           {hidden("dropped")}
-          <button type="submit" title="Drop this item" aria-label="Drop this item" className={cn(btn, "hover:bg-[#fdecec] hover:text-[#b42318]")}>
+          <button type="submit" title="Drop this item" aria-label="Drop this item" className={cn(btn, "bg-[#fdecec] text-[#b42318] hover:bg-[#fadada]")}>
             <TrashIcon className="size-4" />
           </button>
         </form>

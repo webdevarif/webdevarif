@@ -8,6 +8,7 @@ import { ActionForm } from "@/components/crm/action-form";
 import { ConnectDialog } from "@/components/crm/channels";
 import { ChannelStrip } from "@/components/crm/youtube/channel-view";
 import { FormDialog } from "@/components/crm/form-dialog";
+import { PagedList } from "@/components/crm/paged-list";
 import { DropColumn } from "@/components/crm/board-dnd";
 import { ItemCard, NewItemFields } from "@/components/crm/items";
 import { Card, Chip, Field, MetricGroup, PageShell, Progress, StatTile, type ChipTone } from "@/components/crm/ui";
@@ -167,7 +168,7 @@ export default async function WorkspaceOverview({ params }: { params: Promise<{ 
                 </header>
                 <div className="flex flex-1 flex-col gap-2">
                   {items.length ? (
-                    items.map((it) => <ItemCard key={it.id} item={it} slug={ws.slug} />)
+                    <PagedList>{items.map((it) => <ItemCard key={it.id} item={it} slug={ws.slug} />)}</PagedList>
                   ) : (
                     <p className="m-auto px-4 py-8 text-center text-[0.8125rem] text-muted-foreground">
                       {col.status === "todo" ? "Nothing queued. Add an item." : col.status === "doing" ? "Start something from To do." : "Finished work lands here."}
