@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
+
+import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@kit/ui/dialog";
@@ -11,12 +13,12 @@ import { syncAppAction, updateAppTokenAction } from "@/app/(app)/dashboard/(ecom
 export function ShopifyAppActions({ appGid, name }: { appGid: string; name: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [open, setOpen] = useState(false);
   const [token, setToken] = useState("");
 
   const report = (r: { ok: boolean; data?: { eventsFetched: number; shopsTracked: number }; error?: { message: string } }) => {
-    setMsg(r.ok ? { ok: true, text: `Synced ${r.data?.eventsFetched ?? 0} events, ${r.data?.shopsTracked ?? 0} stores.` } : { ok: false, text: r.error?.message ?? "Failed." });
+    if (r.ok) toast.success(`Synced ${r.data?.eventsFetched ?? 0} events, ${r.data?.shopsTracked ?? 0} stores.`);
+    else toast.error(r.error?.message ?? "Sync failed.");
     if (r.ok) router.refresh();
   };
 
@@ -30,11 +32,6 @@ export function ShopifyAppActions({ appGid, name }: { appGid: string; name: stri
           Update token
         </button>
       </div>
-      {msg ? (
-        <p role="status" className={`max-w-xs text-right text-[0.75rem] ${msg.ok ? "text-[#15803d]" : "text-[#b42318]"}`}>
-          {msg.text}
-        </p>
-      ) : null}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>

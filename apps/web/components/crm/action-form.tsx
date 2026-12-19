@@ -3,6 +3,8 @@
 import { useActionState, useEffect, useRef } from "react";
 import { useFormStatus } from "react-dom";
 
+import { toast } from "sonner";
+
 import { cn } from "@kit/ui/lib/utils";
 
 type FormState = { ok: boolean; message: string } | null;
@@ -35,7 +37,9 @@ export function ActionForm({
   const ref = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    if (state?.ok && resetOnSuccess) ref.current?.reset();
+    if (!state) return;
+    (state.ok ? toast.success : toast.error)(state.message);
+    if (state.ok && resetOnSuccess) ref.current?.reset();
   }, [state, resetOnSuccess]);
 
   return (
@@ -44,11 +48,6 @@ export function ActionForm({
       <div className={cn("flex flex-wrap items-center gap-3", compact ? "pt-0" : "pt-1")}>
         <Submit label={submitLabel} small={small} />
         {footer}
-        {state ? (
-          <p role="status" className={cn("text-[0.8125rem]", state.ok ? "text-[#15803d]" : "text-[#dc3d43]")}>
-            {state.message}
-          </p>
-        ) : null}
       </div>
     </form>
   );

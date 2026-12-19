@@ -513,6 +513,7 @@ export async function getShopifyAppMRR(appGid: string): Promise<{
   const subEvents = await db
     .select({
       shopGid: shopifyAppEvents.shopGid,
+      eventType: shopifyAppEvents.eventType,
       amount: shopifyAppEvents.chargeAmount,
       currency: shopifyAppEvents.chargeCurrency,
       occurredAt: shopifyAppEvents.occurredAt,
@@ -521,7 +522,7 @@ export async function getShopifyAppMRR(appGid: string): Promise<{
     .where(
       and(
         eq(shopifyAppEvents.appGid, appGid),
-        sql`${shopifyAppEvents.eventType} in ('SubscriptionChargeAccepted', 'SubscriptionChargeActivated')`,
+        sql`${shopifyAppEvents.eventType} in ('SubscriptionChargeAccepted', 'SubscriptionChargeActivated', 'SubscriptionChargeUnfrozen', 'SubscriptionChargeCanceled', 'SubscriptionChargeFrozen')`,
         sql`${shopifyAppEvents.chargeAmount} is not null`,
         sql`(${shopifyAppEvents.isTest} = false or ${shopifyAppEvents.isTest} is null)`,
       ),
@@ -538,6 +539,8 @@ export async function getShopifyAppMRR(appGid: string): Promise<{
     if (!shopGids.includes(evt.shopGid)) continue;
     if (seen.has(evt.shopGid)) continue;
     seen.add(evt.shopGid);
+    // The store's latest plan event decides: a cancel or freeze after an activation means it no longer pays.
+    if (/Canceled|Frozen$/.test(evt.eventType)) continue;
     const amt = Number.parseFloat(String(evt.amount ?? "0"));
     if (amt > 0) {
       mrr += amt;

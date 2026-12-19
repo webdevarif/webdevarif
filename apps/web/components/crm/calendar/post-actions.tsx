@@ -1,9 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
 
-import { cn } from "@kit/ui/lib/utils";
+import { toast } from "sonner";
 
 import { cancelPostAction, markPostedAction, publishNowAction } from "@/app/(app)/dashboard/_crm/channel-actions";
 
@@ -11,12 +11,11 @@ import { cancelPostAction, markPostedAction, publishNowAction } from "@/app/(app
 export function PostActions({ id, status, api }: { id: string; status: string; api: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const run = (fn: () => Promise<{ ok: boolean; message: string }>) =>
     start(async () => {
       const r = await fn();
-      setMsg({ ok: r.ok, text: r.message });
+      (r.ok ? toast.success : toast.error)(r.message);
       router.refresh();
     });
 
@@ -35,7 +34,6 @@ export function PostActions({ id, status, api }: { id: string; status: string; a
       <button type="button" disabled={pending} onClick={() => run(() => cancelPostAction(id))} className="crm-btn crm-btn-ghost crm-btn-sm text-muted-foreground">
         Cancel
       </button>
-      {msg ? <span role="status" className={cn("w-full text-[0.75rem]", msg.ok ? "text-[#15803d]" : "text-[#b42318]")}>{msg.text}</span> : null}
     </div>
   );
 }

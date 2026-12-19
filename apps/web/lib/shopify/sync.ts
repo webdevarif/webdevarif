@@ -172,6 +172,16 @@ function computeShopStates(
     ownerName: string | null;
   };
   const byShop = new Map<string, Bucket>();
+  // Active or not comes from the latest *relationship* event only. A charge
+  // event (plan activated, cancelled) that lands after the install must not
+  // turn an installed store into "unknown".
+  const rel = new Map<string, { type: string; at: Date }>();
+  for (const evt of events) {
+    if (!evt.type.startsWith("Relationship")) continue;
+    const at = new Date(evt.occurredAt);
+    const cur = rel.get(evt.shopGid);
+    if (!cur || at > cur.at) rel.set(evt.shopGid, { type: evt.type, at });
+  }
 
   for (const evt of events) {
     const at = new Date(evt.occurredAt);
@@ -213,11 +223,10 @@ function computeShopStates(
     shopGid: b.shopGid,
     shopName: b.shopName,
     shopDomain: b.shopDomain,
-    currentState: ACTIVE_EVENTS.has(b.latestType)
-      ? "active"
-      : INACTIVE_EVENTS.has(b.latestType)
-        ? "inactive"
-        : "unknown",
+    currentState: (() => {
+      const t = rel.get(b.shopGid)?.type ?? b.latestType;
+      return ACTIVE_EVENTS.has(t) ? "active" : INACTIVE_EVENTS.has(t) ? "inactive" : "unknown";
+    })(),
     firstInstalledAt: b.firstInstalledAt,
     lastEventAt: b.latestAt,
     email: b.email,
