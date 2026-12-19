@@ -192,7 +192,7 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
     help: { text: "Generate a token in Pinterest apps", url: "https://developers.pinterest.com/apps/" },
     postFields: [
       { name: "title", label: "Pin title", type: "text", max: 100 },
-      { name: "imageUrl", label: "Image URL", type: "url", required: true, placeholder: "https://…/image.jpg" },
+      { name: "imageUrl", label: "Image", type: "url", placeholder: "https://…/image.jpg", hint: "Drop a picture above, or paste a public link." },
       { name: "message", label: "Description", type: "textarea", max: 500 },
       { name: "link", label: "Destination link", type: "url", placeholder: "https://…" },
       HASHTAGS,

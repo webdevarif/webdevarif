@@ -127,6 +127,20 @@ export function buildEditorImageKey(
   return `${EDITOR_KEY_PREFIX}/${userId}/${randomUUID()}.${ext}`;
 }
 
+/** Images attached to scheduled posts; keyed by user, read back at publish time. */
+export const POST_IMAGE_PREFIX = "post-images";
+export const MAX_POST_IMAGE_BYTES = 8 * 1024 * 1024;
+
+export function buildPostImageKey(userId: string, contentType: string): string {
+  const ext = EXT_BY_TYPE[contentType] ?? "bin";
+  return `${POST_IMAGE_PREFIX}/${userId}/${randomUUID()}.${ext}`;
+}
+
+export function ownsPostImageKey(userId: string, key: string): boolean {
+  if (!key || key.includes("..")) return false;
+  return key.startsWith(`${POST_IMAGE_PREFIX}/${userId}/`);
+}
+
 /** Where workspace icons live; keyed by user like editor images. */
 export const WORKSPACE_ICON_PREFIX = "workspace-icons";
 

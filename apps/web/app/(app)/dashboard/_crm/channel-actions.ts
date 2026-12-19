@@ -18,6 +18,7 @@ import { requireUser } from "@/lib/auth/session";
 import { providerOf, type ProviderId, type PublicConnection } from "@/lib/crm/channels";
 import { ChannelError, listAccounts, publishItem, recheckConnection, verifyAccount, type AccountOption } from "@/lib/crm/connections";
 import { dhakaInstant } from "@/lib/crm/dates";
+import { ownsPostImageKey } from "@/lib/storage/r2";
 
 /**
  * Connect accounts and schedule posts. Called from client dialogs, so every
@@ -159,11 +160,18 @@ export async function schedulePostAction(input: z.input<typeof postInput>): Prom
     const clean: Record<string, string> = {};
     for (const f of p.postFields) {
       const v = (payload[f.name] ?? "").trim();
-      if (f.required && !v) throw new ChannelError(`${f.label} is required.`);
+      if (f.required && !v && !(f.name === "imageUrl" && payload.imageKey)) throw new ChannelError(`${f.label} is required.`);
       if (f.max && v.length > f.max) throw new ChannelError(`${f.label} is longer than ${f.max} characters.`);
       if (f.type === "url" && v && !/^https?:\/\/\S+$/i.test(v)) throw new ChannelError(`${f.label} must be a full link starting with https://`);
       if (v) clean[f.name] = v;
     }
+
+    const imageKey = (payload.imageKey ?? "").trim();
+    if (imageKey) {
+      if (!ownsPostImageKey(user.id, imageKey)) throw new ChannelError("That image is not yours. Upload it again.");
+      clean.imageKey = imageKey;
+    }
+    if (p.id === "pinterest" && !clean.imageUrl && !clean.imageKey) throw new ChannelError("A pin needs an image. Drop one in or paste a link.");
 
     const headline = (clean.title ?? clean.message ?? `${p.name} post`).replace(/\s+/g, " ").slice(0, 90);
     const item = await createWorkItem({

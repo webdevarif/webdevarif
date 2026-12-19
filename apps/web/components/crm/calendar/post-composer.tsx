@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@kit/ui/dialog";
 import { cn } from "@kit/ui/lib/utils";
@@ -10,6 +10,7 @@ import { schedulePostAction } from "@/app/(app)/dashboard/_crm/channel-actions";
 import { composeText, PROVIDERS, type PublicConnection } from "@/lib/crm/channels";
 
 import { ProviderLogo } from "../channels";
+import { ImageDrop } from "./image-drop";
 
 const longDay = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
@@ -43,16 +44,27 @@ export function PostComposer({
   const p = PROVIDERS[connection.provider];
   const router = useRouter();
   const [values, setValues] = useState<Record<string, string>>({});
+  const [date, setDate] = useState(day);
   const [time, setTime] = useState(() => defaultTime(day, today));
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const preview = useMemo(() => composeText(values), [values]);
-  const minTime = day === today ? defaultTime(day, today) : undefined;
+  const minDate = today;
+
+  /** "In 2 minutes": today, now + n, in Dhaka time. */
+  const soon = (min: number) => {
+    const t = new Date(Date.now() + min * 60_000);
+    const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka", hourCycle: "h23", ...o }).format(t);
+    setDate(f({ year: "numeric", month: "2-digit", day: "2-digit" }));
+    setTime(f({ hour: "2-digit", minute: "2-digit" }));
+  };
+  const dateRef = useRef<HTMLInputElement>(null);
+  const timeRef = useRef<HTMLInputElement>(null);
 
   const submit = () =>
     start(async () => {
       setError(null);
-      const r = await schedulePostAction({ connectionId: connection.id, day, time, payload: values });
+      const r = await schedulePostAction({ connectionId: connection.id, day: date, time, payload: values });
       if (!r.ok) return setError(r.message);
       setValues({});
       onOpenChange(false);
@@ -69,7 +81,7 @@ export function PostComposer({
           </DialogTitle>
           <DialogDescription className="text-[0.8125rem] text-muted-foreground">
             {connection.label}
-            {workspaceName ? ` · ${workspaceName}` : ""} · {longDay.format(new Date(`${day}T00:00:00Z`))}
+            {workspaceName ? ` · ${workspaceName}` : ""} · {longDay.format(new Date(`${date}T00:00:00Z`))}
           </DialogDescription>
         </DialogHeader>
 
@@ -80,6 +92,9 @@ export function PostComposer({
             submit();
           }}
         >
+          {p.postFields.some((f) => f.name === "imageUrl") && p.id !== "instagram" ? (
+            <ImageDrop value={values.imageKey ?? ""} onChange={(k) => setValues((s) => ({ ...s, imageKey: k }))} />
+          ) : null}
           {p.postFields.map((f) => {
             const v = values[f.name] ?? "";
             const set = (val: string) => setValues((s) => ({ ...s, [f.name]: val }));
@@ -126,12 +141,37 @@ export function PostComposer({
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
               <span className="mb-1.5 block text-[0.8125rem] font-medium text-[var(--crm-ink-2)]">Day</span>
-              <input value={day} readOnly className="crm-field" />
+              <input
+                ref={dateRef}
+                type="date"
+                value={date}
+                min={minDate}
+                onChange={(e) => e.target.value && setDate(e.target.value)}
+                onClick={() => dateRef.current?.showPicker?.()}
+                required
+                className="crm-field"
+              />
             </label>
             <label className="block">
               <span className="mb-1.5 block text-[0.8125rem] font-medium text-[var(--crm-ink-2)]">Time (Dhaka)</span>
-              <input type="time" value={time} min={minTime} onChange={(e) => setTime(e.target.value)} required className="crm-field" />
+              <input
+                ref={timeRef}
+                type="time"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+                onClick={() => timeRef.current?.showPicker?.()}
+                required
+                className="crm-field"
+              />
             </label>
+          </div>
+          <div className="-mt-1 flex flex-wrap items-center gap-2 text-[0.75rem] text-muted-foreground">
+            <span>Quick:</span>
+            {[2, 5, 30].map((m) => (
+              <button key={m} type="button" onClick={() => soon(m)} className="crm-btn crm-btn-secondary crm-btn-sm">
+                In {m} min
+              </button>
+            ))}
           </div>
 
           {preview ? (

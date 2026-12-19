@@ -13,6 +13,7 @@ import {
 } from "@kit/database";
 
 import { decryptSecret, encryptSecret, isEncryptionConfigured } from "@/lib/shopify/crypto";
+import { getObject, ownsPostImageKey } from "@/lib/storage/r2";
 
 import { composeText, providerOf, type ProviderId } from "./channels";
 import {
@@ -345,11 +346,24 @@ async function publishTo(conn: ConnectionRow, payload: Record<string, unknown>):
   const text = composeText(payload);
   const link = typeof payload.link === "string" && payload.link ? payload.link : undefined;
   const imageUrl = typeof payload.imageUrl === "string" && payload.imageUrl ? payload.imageUrl : undefined;
+  // An image dropped into the composer lives in private R2: read its bytes here and send them to the network.
+  const imageKey = typeof payload.imageKey === "string" && payload.imageKey ? payload.imageKey : undefined;
+  const stored = imageKey && ownsPostImageKey(conn.userId, imageKey) ? await getObject(imageKey) : null;
+  if (imageKey && !stored) throw new ChannelError("The uploaded image is gone from storage. Upload it again.");
 
   switch (conn.provider) {
     case "facebook": {
       const body = new URLSearchParams({ access_token: token });
       let endpoint = "feed";
+      if (stored) {
+        const form = new FormData();
+        form.set("access_token", token);
+        form.set("caption", [text, link].filter(Boolean).join("\n\n"));
+        form.set("source", new Blob([Buffer.from(stored.body)], { type: stored.contentType }), "post-image");
+        const { data } = await call<{ id?: string; post_id?: string }>(`${GRAPH}/${conn.externalId}/photos`, { method: "POST", body: form });
+        const id = data.post_id ?? data.id ?? "";
+        return { externalId: id, url: id ? `https://www.facebook.com/${id}` : null };
+      }
       if (imageUrl) {
         endpoint = "photos";
         body.set("url", imageUrl);
@@ -393,7 +407,7 @@ async function publishTo(conn: ConnectionRow, payload: Record<string, unknown>):
       return { externalId: id, url: id ? `https://www.linkedin.com/feed/update/${id}` : null };
     }
     case "pinterest": {
-      if (!imageUrl) throw new ChannelError("A pin needs an image URL.");
+      if (!imageUrl && !stored) throw new ChannelError("A pin needs an image.");
       const a = await pinterestAccess(conn);
       const { data } = await call<{ id: string }>(`${a.host}/v5/pins`, {
         method: "POST",
@@ -403,7 +417,9 @@ async function publishTo(conn: ConnectionRow, payload: Record<string, unknown>):
           title: typeof payload.title === "string" ? payload.title.slice(0, 100) : undefined,
           description: text.slice(0, 500),
           link,
-          media_source: { source_type: "image_url", url: imageUrl },
+          media_source: stored
+            ? { source_type: "image_base64", content_type: stored.contentType, data: Buffer.from(stored.body).toString("base64") }
+            : { source_type: "image_url", url: imageUrl },
         }),
       });
       return { externalId: data.id, url: `https://www.pinterest.com/pin/${data.id}/` };
