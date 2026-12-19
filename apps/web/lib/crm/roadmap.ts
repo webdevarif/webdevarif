@@ -6,6 +6,8 @@ import {
   findRoadmapTask,
   insertChapter,
   insertNote,
+  listAllNotes,
+  listNotesFor,
   insertScheduleChanges,
   insertTasks,
   listChapterTasks,
@@ -487,6 +489,11 @@ export async function addNote(
     if (!r) throw new CrmError(`No release "${v.release}".`);
     [attachType, attachId] = ["release", r.id];
   } else if (v.track) [attachType, attachId] = ["track", (await trackIdOf(scope, v.track))!];
+  // The same title on the same place is one note: a repeat call returns it unchanged.
+  const same = (attachType ? await listNotesFor(scope, attachType, [attachId!]) : await listAllNotes(scope, 500)).find(
+    (n) => n.title.toLowerCase() === v.title.toLowerCase() && n.attachType === attachType && n.attachId === attachId,
+  );
+  if (same) return same;
   const row = await insertNote(scope, { attachType, attachId, title: v.title, body: v.body ?? "", tags: v.tags ?? [], sourceUrl: v.sourceUrl ?? null });
   await logActivity({ userId, workspaceId: ws.id, kind: "roadmap_note", summary: `Note: ${row.title}`, source: actSource(source) });
   return row;
