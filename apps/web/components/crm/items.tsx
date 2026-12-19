@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import type { WorkItemRow, WorkspaceRow } from "@kit/database";
-import { CheckIcon } from "@kit/ui/icons";
+import { CheckIcon, GripIcon, PlayGlyphIcon, TrashIcon, UndoIcon } from "@kit/ui/icons";
 import { cn } from "@kit/ui/lib/utils";
 
 import { setItemStatusAction } from "@/app/(app)/dashboard/_crm/actions";
@@ -9,6 +9,7 @@ import { dayOf, fmtDay, fmtTime, relDay, today } from "@/lib/crm/dates";
 import { colorOf } from "@/lib/crm/palette";
 import { CHANNELS, ITEM_KINDS, ITEM_PRIORITIES } from "@/lib/crm/schemas";
 
+import { DragZone } from "./board-dnd";
 import { Chip, Field, type ChipTone } from "./ui";
 
 const KIND_LABEL: Record<string, string> = {
@@ -57,18 +58,27 @@ function whenText(it: WorkItemRow): { text: string; late: boolean } {
 /** Pipeline-style card for the workspace board. */
 export function ItemCard({ item, slug }: { item: WorkItemRow; slug: string }) {
   const w = whenText(item);
+  const done = item.status === "done";
   return (
-    <article className="rounded-[var(--crm-r-card)] border border-border bg-gradient-to-b from-white to-[#fdfdfc] p-3.5 shadow-[var(--crm-shadow)] transition-[box-shadow,transform] hover:-translate-y-px hover:shadow-[var(--crm-shadow-lift)]">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[0.75rem] text-muted-foreground">
-          {KIND_LABEL[item.kind] ?? item.kind}
-          {item.channel ? ` · ${CHANNEL_LABEL[item.channel] ?? item.channel}` : ""}
-        </span>
-        {item.priority !== "normal" ? <Chip tone={PRIORITY_TONE[item.priority] ?? "neutral"}>{cap(item.priority)}</Chip> : null}
-      </div>
-      <h3 className={cn("mt-2 text-[0.9375rem] font-medium leading-snug text-foreground", item.status === "done" && "text-muted-foreground line-through decoration-[#c8c8c3]")}>
-        {item.title}
-      </h3>
+    <article
+      className={cn(
+        "rounded-[var(--crm-r-card)] border border-border bg-gradient-to-b from-white to-[#fdfdfc] p-3.5 shadow-[var(--crm-shadow)] transition-[box-shadow,transform,opacity] hover:-translate-y-px hover:shadow-[var(--crm-shadow-lift)]",
+        done && "bg-none bg-[#f3f3f0] opacity-55 shadow-none grayscale hover:translate-y-0 hover:opacity-80",
+      )}
+    >
+      <DragZone id={item.id} status={item.status}>
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-[0.75rem] text-muted-foreground">
+            <GripIcon className="-ml-1 size-4 text-[#b5b5ae]" aria-hidden />
+            {KIND_LABEL[item.kind] ?? item.kind}
+            {item.channel ? ` · ${CHANNEL_LABEL[item.channel] ?? item.channel}` : ""}
+          </span>
+          {item.priority !== "normal" ? <Chip tone={PRIORITY_TONE[item.priority] ?? "neutral"}>{cap(item.priority)}</Chip> : null}
+        </div>
+        <h3 className={cn("mt-2 text-[0.9375rem] font-medium leading-snug text-foreground", done && "text-muted-foreground line-through decoration-[#c8c8c3]")}>
+          {item.title}
+        </h3>
+      </DragZone>
       {item.notes ? <p className="mt-1 line-clamp-2 text-[0.8125rem] text-muted-foreground">{item.notes}</p> : null}
       <dl className="mt-3 space-y-1 text-[0.8125rem]">
         <div className="flex justify-between gap-3">
@@ -98,37 +108,34 @@ export function ItemCard({ item, slug }: { item: WorkItemRow; slug: string }) {
 }
 
 function StatusButtons({ item, slug }: { item: WorkItemRow; slug: string }) {
-  const next: { status: string; label: string; primary?: boolean }[] =
-    item.status === "todo"
-      ? [
-          { status: "doing", label: "Start" },
-          { status: "done", label: "Done", primary: true },
-        ]
-      : item.status === "doing"
-        ? [
-            { status: "todo", label: "Back" },
-            { status: "done", label: "Done", primary: true },
-          ]
-        : [{ status: "todo", label: "Reopen" }];
+  type Act = { status: string; label: string; icon: React.ReactNode; tone: string };
+  const play: Act = { status: "doing", label: "Start", icon: <PlayGlyphIcon className="size-4" />, tone: "hover:bg-[#fff1e9] hover:text-[#c2410c]" };
+  const check: Act = { status: "done", label: "Mark done", icon: <CheckIcon className="size-4" strokeWidth={2.25} />, tone: "hover:bg-[#e9f8ef] hover:text-[#15803d]" };
+  const back: Act = { status: "todo", label: item.status === "done" ? "Reopen" : "Back to to do", icon: <UndoIcon className="size-4" />, tone: "hover:bg-[#f0f0ec] hover:text-foreground" };
+  const acts = item.status === "todo" ? [play, check] : item.status === "doing" ? [back, check] : [back];
+  const btn = "inline-flex size-8 items-center justify-center rounded-[8px] text-muted-foreground transition-colors";
+  const hidden = (status: string) => (
+    <>
+      <input type="hidden" name="id" value={item.id} />
+      <input type="hidden" name="status" value={status} />
+      <input type="hidden" name="slug" value={slug} />
+    </>
+  );
   return (
-    <div className="mt-3 flex items-center gap-1.5 border-t border-[var(--crm-line)] pt-3">
-      {next.map((n) => (
-        <form key={n.status} action={setItemStatusAction}>
-          <input type="hidden" name="id" value={item.id} />
-          <input type="hidden" name="status" value={n.status} />
-          <input type="hidden" name="slug" value={slug} />
-          <button type="submit" className={cn("crm-btn crm-btn-sm", n.primary ? "crm-btn-secondary" : "crm-btn-ghost")}>
-            {n.label}
+    <div className="mt-3 flex items-center gap-1 border-t border-[var(--crm-line)] pt-2.5">
+      {acts.map((n) => (
+        <form key={n.status + n.label} action={setItemStatusAction}>
+          {hidden(n.status)}
+          <button type="submit" title={n.label} aria-label={n.label} className={cn(btn, n.tone)}>
+            {n.icon}
           </button>
         </form>
       ))}
       {item.status !== "done" && item.status !== "dropped" ? (
         <form action={setItemStatusAction} className="ml-auto">
-          <input type="hidden" name="id" value={item.id} />
-          <input type="hidden" name="status" value="dropped" />
-          <input type="hidden" name="slug" value={slug} />
-          <button type="submit" className="crm-btn crm-btn-sm crm-btn-ghost text-muted-foreground" title="Drop this item">
-            Drop
+          {hidden("dropped")}
+          <button type="submit" title="Drop this item" aria-label="Drop this item" className={cn(btn, "hover:bg-[#fdecec] hover:text-[#b42318]")}>
+            <TrashIcon className="size-4" />
           </button>
         </form>
       ) : null}

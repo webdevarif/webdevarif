@@ -80,6 +80,16 @@ export async function setItemStatusAction(fd: FormData): Promise<void> {
   refresh(String(fd.get("slug") ?? "") || null);
 }
 
+/** Move an item to another board column (drag and drop). */
+export async function moveItemAction(id: string, status: string, slug: string): Promise<{ ok: boolean }> {
+  const user = await requireUser();
+  const parsed = z.enum(ITEM_STATUSES).safeParse(status);
+  if (!parsed.success) return { ok: false };
+  await editItem(user.id, id, { status: parsed.data }, "manual");
+  refresh(slug || null);
+  return { ok: true };
+}
+
 export async function updateItemAction(_: FormState, fd: FormData): Promise<FormState> {
   const user = await requireUser();
   try {

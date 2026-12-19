@@ -8,6 +8,7 @@ import { ActionForm } from "@/components/crm/action-form";
 import { ConnectDialog } from "@/components/crm/channels";
 import { ChannelStrip } from "@/components/crm/youtube/channel-view";
 import { FormDialog } from "@/components/crm/form-dialog";
+import { DropColumn } from "@/components/crm/board-dnd";
 import { ItemCard, NewItemFields } from "@/components/crm/items";
 import { Card, Chip, Field, MetricGroup, PageShell, Progress, StatTile, type ChipTone } from "@/components/crm/ui";
 import { requireUser } from "@/lib/auth/session";
@@ -156,7 +157,7 @@ export default async function WorkspaceOverview({ params }: { params: Promise<{ 
           {COLUMNS.map((col) => {
             const items = byStatus[col.status];
             return (
-              <section key={col.status} className="crm-well flex min-h-[240px] flex-col p-2">
+              <DropColumn key={col.status} status={col.status} slug={ws.slug} className="crm-well flex min-h-[240px] flex-col p-2 transition-colors">
                 <header className="flex items-center justify-between px-2 pb-2 pt-1">
                   <h2 className="flex items-center gap-2 text-[0.875rem] font-semibold">
                     <span className="size-2 rounded-full" style={{ background: col.dot }} />
@@ -173,7 +174,7 @@ export default async function WorkspaceOverview({ params }: { params: Promise<{ 
                     </p>
                   )}
                 </div>
-              </section>
+              </DropColumn>
             );
           })}
         </div>

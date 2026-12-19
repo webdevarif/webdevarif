@@ -89,6 +89,7 @@ import {
   MinusSignIcon,
   PencilEdit02Icon,
   Delete02Icon,
+  DragDropVerticalIcon,
   Attachment02Icon,
   CloudUploadIcon,
   Invoice03Icon,
@@ -242,6 +243,7 @@ export const RedoIcon = createIcon(ArrowTurnForwardIcon)
 export const DividerIcon = createIcon(MinusSignIcon)
 export const EditIcon = createIcon(PencilEdit02Icon)
 export const TrashIcon = createIcon(Delete02Icon)
+export const GripIcon = createIcon(DragDropVerticalIcon)
 export const PaperclipIcon = createIcon(Attachment02Icon)
 export const UploadIcon = createIcon(CloudUploadIcon)
 export const InvoiceIcon = createIcon(Invoice03Icon)
