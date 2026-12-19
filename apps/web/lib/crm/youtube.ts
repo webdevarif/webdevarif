@@ -20,7 +20,14 @@ import { decryptSecret } from "@/lib/shopify/crypto";
 const API = process.env.YOUTUBE_API_BASE || "https://www.googleapis.com/youtube/v3";
 const TIMEOUT_MS = 15_000;
 
-export class YoutubeError extends Error {}
+export class YoutubeError extends Error {
+  constructor(
+    message: string,
+    readonly reason?: string,
+  ) {
+    super(message);
+  }
+}
 
 export type ChannelInfo = {
   channelId: string;
@@ -73,7 +80,7 @@ async function yt<T>(path: string, params: Record<string, string>, key: string):
     if (reason === "quotaExceeded") throw new YoutubeError("The free daily YouTube quota is used up. It resets at midnight Pacific time.");
     if (reason === "keyInvalid" || reason === "badRequest") throw new YoutubeError("YouTube did not accept that API key. Check it and that YouTube Data API v3 is enabled.");
     if (reason === "accessNotConfigured" || res.status === 403) throw new YoutubeError("YouTube Data API v3 is not enabled for that key. Enable it in Google Cloud, then try again.");
-    throw new YoutubeError(body?.error?.message?.slice(0, 160) ?? `YouTube answered ${res.status}.`);
+    throw new YoutubeError(body?.error?.message?.slice(0, 160) ?? `YouTube answered ${res.status}.`, reason);
   }
   return body as T;
 }
@@ -125,11 +132,14 @@ function seconds(iso: string): number {
 }
 
 async function latestVideos(apiKey: string, uploads: string, max = 50): Promise<VideoStat[]> {
-  const list = await yt<{ items?: { contentDetails: { videoId: string } }[] }>(
-    "playlistItems",
-    { part: "contentDetails", playlistId: uploads, maxResults: String(Math.min(50, max)) },
-    apiKey,
-  );
+  let list: { items?: { contentDetails: { videoId: string } }[] };
+  try {
+    list = await yt("playlistItems", { part: "contentDetails", playlistId: uploads, maxResults: String(Math.min(50, max)) }, apiKey);
+  } catch (err) {
+    // A channel with no uploads has no uploads playlist yet: YouTube answers 404. That is "no videos", not a failure.
+    if (err instanceof YoutubeError && err.reason === "playlistNotFound") return [];
+    throw err;
+  }
   const ids = (list.items ?? []).map((i) => i.contentDetails.videoId);
   if (!ids.length) return [];
   const data = await yt<{
