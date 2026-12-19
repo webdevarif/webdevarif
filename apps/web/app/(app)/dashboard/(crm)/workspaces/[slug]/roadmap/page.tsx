@@ -4,6 +4,7 @@ import {
   chapterTaskCounts,
   findWorkspace,
   listAllNotes,
+  listNotesFor,
   listChapterTasks,
   listChapters,
   listReleases,
@@ -17,6 +18,7 @@ import { cn } from "@kit/ui/lib/utils";
 
 import { CopyLine, EnvSelect, ImportChangelog } from "@/components/crm/roadmap/release-controls";
 import { TaskCheck } from "@/components/crm/roadmap/task-check";
+import { Timeline } from "@/components/crm/roadmap/timeline";
 import { EmptyState, PageShell, Progress, Tabs } from "@/components/crm/ui";
 import { requireUser } from "@/lib/auth/session";
 import { colorOf } from "@/lib/crm/palette";
@@ -50,7 +52,7 @@ export default async function RoadmapPage({ params, searchParams }: { params: Pr
   if (!ws || ws.slug !== slug) notFound();
   const scope = { userId: user.id, workspaceId: ws.id };
   await ensureDefaultTracks(scope);
-  const tab = (["releases", "chapters", "knowledge"] as const).find((t) => t === sp.tab) ?? "now";
+  const tab = (["timeline", "releases", "chapters", "knowledge"] as const).find((t) => t === sp.tab) ?? "now";
   const [o, tracks, releases] = await Promise.all([roadmapOverview(scope), listTracks(scope), tab === "releases" ? listReleases(scope) : Promise.resolve([])]);
   const trackName = new Map(tracks.map((t) => [t.id, t]));
   const base = `/dashboard/workspaces/${ws.slug}/roadmap`;
@@ -62,6 +64,7 @@ export default async function RoadmapPage({ params, searchParams }: { params: Pr
           current={tab === "now" ? base : `${base}?tab=${tab}`}
           items={[
             { href: base, label: "Now and next" },
+            { href: `${base}?tab=timeline`, label: "Timeline" },
             { href: `${base}?tab=chapters`, label: "Chapters", count: o.chapterTotal || undefined },
             { href: `${base}?tab=releases`, label: "Releases", count: tab === "releases" ? releases.length : undefined },
             { href: `${base}?tab=knowledge`, label: "Knowledge" },
@@ -110,6 +113,8 @@ export default async function RoadmapPage({ params, searchParams }: { params: Pr
             )}
           </section>
         </div>
+      ) : tab === "timeline" ? (
+        <TimelineTab slug={ws.slug} scope={scope} tracks={tracks} />
       ) : tab === "chapters" ? (
         <ChaptersTab slug={ws.slug} scope={scope} tracks={tracks} track={sp.track} status={sp.status} base={base} />
       ) : tab === "knowledge" ? (
@@ -381,7 +386,7 @@ async function ChaptersTab({
                   {x.field === "inserted" ? `inserted ${x.newValue}` : `${x.field.replace("_", " ")}: ${x.oldValue ?? "none"} → ${x.newValue ?? "none"}`}
                 </span>
                 {x.reason ? <span className="block text-[0.75rem] text-muted-foreground">{x.reason}</span> : null}
-                <span className="block text-[0.6875rem] text-[var(--crm-faint)]">{x.createdAt.toISOString().slice(0, 10)}</span>
+                <span className="block text-[0.6875rem] text-[var(--crm-faint)]">{new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dhaka" }).format(x.createdAt)}</span>
               </li>
             ))}
           </ul>
@@ -434,5 +439,43 @@ async function KnowledgeTab({ scope, q, base }: { scope: { userId: string; works
         <EmptyState title={term ? "No notes match" : "No notes yet"} body={term ? "Try another word." : "Hermes adds lessons and decisions here with note_add."} />
       )}
     </div>
+  );
+}
+
+async function TimelineTab({ slug, scope, tracks }: { slug: string; scope: { userId: string; workspaceId: string }; tracks: { id: string; name: string; color: string }[] }) {
+  const chapters = await listChapters(scope);
+  const ids = chapters.map((c) => c.id);
+  const [tasks, counts, notes, releases] = await Promise.all([
+    listChapterTasks(scope.userId, ids),
+    chapterTaskCounts(scope.userId, ids),
+    listNotesFor(scope, "chapter", ids),
+    listReleases(scope, { limit: 200 }),
+  ]);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
+  return (
+    <Timeline
+      slug={slug}
+      today={today}
+      tracks={tracks.map((t) => ({ id: t.id, name: t.name, color: colorOf(t.color).solid }))}
+      chapters={chapters.map((c) => ({
+        id: c.id,
+        code: c.code,
+        title: c.title,
+        status: c.status,
+        trackId: c.trackId,
+        start: c.plannedStart,
+        end: c.plannedEnd ?? c.plannedStart,
+        goal: c.goal,
+        decisionLevel: c.decisionLevel,
+        ownerApproved: c.ownerApproved,
+        dependsOn: c.dependsOn,
+        dropReason: c.dropReason,
+        done: counts.get(c.id)?.done ?? 0,
+        total: counts.get(c.id)?.total ?? 0,
+        tasks: tasks.filter((t) => t.chapterId === c.id).map((t) => ({ id: t.id, title: t.title, status: t.status, doneOn: t.doneOn, assignee: t.assignee })),
+        notes: notes.filter((n) => n.attachId === c.id).map((n) => ({ title: n.title, body: n.body })),
+      }))}
+      releases={releases.map((r) => ({ id: r.id, version: r.version, env: r.env, day: r.releasedOn, trackId: r.trackId, merchantLine: r.merchantLine }))}
+    />
   );
 }

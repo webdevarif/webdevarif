@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { requireUser } from "@/lib/auth/session";
-import { RELEASE_ENVS, editTask, importChangelog, roadmapScope, setReleaseEnv } from "@/lib/crm/roadmap";
+import { RELEASE_ENVS, editChapter, editTask, importChangelog, roadmapScope, setReleaseEnv } from "@/lib/crm/roadmap";
 import { CrmError } from "@/lib/crm/service";
 
 type Result = { ok: boolean; message: string; created?: string[]; skipped?: string[] };
@@ -50,6 +50,19 @@ export async function toggleRoadmapTaskAction(slug: string, chapterId: string, t
     const r = await editTask(user.id, ws, scope, chapterId, taskId, { status: done ? "done" : "pending" }, "manual");
     revalidatePath(`/dashboard/workspaces/${ws.slug}/roadmap`);
     return { ok: true, message: done ? `Done: ${r.task.title}` : `Reopened: ${r.task.title}` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Move or resize a chapter bar on the timeline. The server asks for a reason when a passed date moves. */
+export async function moveChapterAction(slug: string, chapterId: string, start: string, end: string, reason?: string): Promise<Result> {
+  const user = await requireUser();
+  try {
+    const { ws, scope } = await roadmapScope(user.id, slug);
+    const r = await editChapter(user.id, ws, scope, chapterId, { plannedStart: start, plannedEnd: end, reason: reason?.trim() || undefined }, "manual");
+    revalidatePath(`/dashboard/workspaces/${ws.slug}/roadmap`);
+    return { ok: true, message: `${r.code ?? r.title}: ${start} to ${end}` };
   } catch (err) {
     return fail(err);
   }
