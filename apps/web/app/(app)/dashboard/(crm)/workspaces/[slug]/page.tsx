@@ -1,10 +1,12 @@
 import { notFound } from "next/navigation";
 
-import { findWorkspace, listActivity, listGoals, listWorkItems } from "@kit/database";
+import { findWorkspace, listActivity, listConnections, listGoals, listWorkItems } from "@kit/database";
 import { PlusIcon, TaskIcon, TargetIcon } from "@kit/ui/icons";
 
 import { createGoalAction, createItemAction, logNoteAction, updateGoalValueAction } from "@/app/(app)/dashboard/_crm/actions";
 import { ActionForm } from "@/components/crm/action-form";
+import { ConnectDialog } from "@/components/crm/channels";
+import { ChannelStrip } from "@/components/crm/youtube/channel-view";
 import { FormDialog } from "@/components/crm/form-dialog";
 import { ItemCard, NewItemFields } from "@/components/crm/items";
 import { Card, Chip, Field, MetricGroup, PageShell, Progress, StatTile, type ChipTone } from "@/components/crm/ui";
@@ -13,6 +15,8 @@ import { addDays, ago, fmtDay, startOfDay, today } from "@/lib/crm/dates";
 import { fmtNum, goalProgress } from "@/lib/crm/format";
 import { buildOverview, type Health } from "@/lib/crm/insights";
 import { colorOf } from "@/lib/crm/palette";
+import { toPublic } from "@/lib/crm/public";
+import { loadChannel } from "@/lib/crm/youtube";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +45,9 @@ export default async function WorkspaceOverview({ params }: { params: Promise<{ 
   if (!ws || ws.slug !== slug) notFound();
 
   const t = today();
+  const conns = await listConnections(user.id, { workspaceId: ws.id });
+  const yt = conns.find((c) => c.provider === "youtube");
+  const channel = yt ? await loadChannel(yt) : null;
   const [open, done, goals, activity, overview] = await Promise.all([
     listWorkItems(user.id, { workspaceId: ws.id, statuses: ["todo", "doing"], limit: 200 }),
     listWorkItems(user.id, { workspaceId: ws.id, statuses: ["done"], completedSince: startOfDay(addDays(t, -13)), limit: 50 }),
@@ -62,6 +69,23 @@ export default async function WorkspaceOverview({ params }: { params: Promise<{ 
 
   return (
     <PageShell>
+      {channel?.ok ? (
+        <ChannelStrip live={channel.data} href={`/dashboard/workspaces/${ws.slug}/analytics`} />
+      ) : channel ? (
+        <p className="mb-3 rounded-[var(--crm-r-card)] border border-[#f3d0cc] bg-[#fdecec] px-3.5 py-2.5 text-[0.8125rem] text-[#b42318]">
+          YouTube channel: {channel.error}
+        </p>
+      ) : ws.type === "youtube" ? (
+        <section className="crm-well mb-3 flex flex-wrap items-center justify-between gap-3 p-4">
+          <div>
+            <h2 className="text-[0.9375rem] font-semibold">Connect your YouTube channel</h2>
+            <p className="mt-0.5 text-[0.8125rem] text-muted-foreground">
+              Subscribers, total views and every video&apos;s views, live, right here. Free: it only needs the channel&apos;s @handle and a free API key.
+            </p>
+          </div>
+          <ConnectDialog workspaceId={ws.id} connections={conns.map(toPublic)} suggest={["youtube"]} label="Connect YouTube" />
+        </section>
+      ) : null}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="flex items-center gap-2 text-[0.875rem] text-muted-foreground">
           {h ? <Chip tone={HEALTH[h.health].tone}>{HEALTH[h.health].label}</Chip> : null}

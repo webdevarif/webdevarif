@@ -7,11 +7,13 @@ import { cn } from "@kit/ui/lib/utils";
 
 import { ConnectDialog, ProviderLogo } from "@/components/crm/channels";
 import { EmptyState, PageShell } from "@/components/crm/ui";
+import { ChannelAnalytics } from "@/components/crm/youtube/channel-view";
 import { requireUser } from "@/lib/auth/session";
 import { appSummary, siteSummary, type AppSummary, type SiteSummary } from "@/lib/crm/analytics";
 import { PROVIDERS } from "@/lib/crm/channels";
 import { ago } from "@/lib/crm/dates";
 import { toPublic } from "@/lib/crm/public";
+import { loadChannel } from "@/lib/crm/youtube";
 
 export const dynamic = "force-dynamic";
 
@@ -31,10 +33,27 @@ export default async function WorkspaceAnalytics({ params }: { params: Promise<{
     data.map((c) => (c.provider === "website" ? siteSummary(user.id, c.externalId ?? "") : appSummary(user.id, c.externalId ?? ""))),
   );
   const base = `/dashboard/workspaces/${ws.slug}/analytics`;
+  const yt = connections.find((c) => c.provider === "youtube");
+  const channel = yt ? await loadChannel(yt) : null;
 
   return (
     <PageShell>
-      {summaries.filter(Boolean).length === 0 ? (
+      {channel?.ok ? (
+        <div className="mb-3">
+          <ChannelAnalytics live={channel.data} />
+        </div>
+      ) : channel ? (
+        <p className="mb-3 rounded-[var(--crm-r-card)] border border-[#f3d0cc] bg-[#fdecec] px-3.5 py-2.5 text-[0.8125rem] text-[#b42318]">
+          YouTube channel: {channel.error} Open the channel button in the header to reconnect it.
+        </p>
+      ) : ws.type === "youtube" ? (
+        <EmptyState
+          title="Connect your YouTube channel"
+          body="Subscribers, total views and each video's views show up here live, with a growth line that builds up day by day. It needs the channel's @handle and a free YouTube Data API key."
+          action={<ConnectDialog workspaceId={ws.id} connections={connections.map(toPublic)} suggest={["youtube"]} label="Connect YouTube" />}
+        />
+      ) : null}
+      {summaries.filter(Boolean).length === 0 ? channel || ws.type === "youtube" ? null : (
         <EmptyState
           title="Nothing connected to measure yet"
           body="Connect a website from the tracker or a Shopify app. Its visitors, installs, MRR and churn then show up here on their own."

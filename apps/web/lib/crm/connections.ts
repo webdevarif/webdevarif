@@ -15,6 +15,7 @@ import {
 import { decryptSecret, encryptSecret, isEncryptionConfigured } from "@/lib/shopify/crypto";
 
 import { composeText, providerOf, type ProviderId } from "./channels";
+import { resolveChannel, YoutubeError } from "./youtube";
 
 /**
  * Talking to the networks: check a token, list the accounts it can post
@@ -194,24 +195,20 @@ export async function verifyAccount(
       };
     }
     case "youtube": {
-      const channelId = need(fields, "channelId", "The channel id");
+      const channel = need(fields, "channel", "The channel");
       const apiKey = need(fields, "apiKey", "The API key");
-      const q = new URLSearchParams({ part: "snippet,statistics", id: channelId, key: apiKey });
-      const { data } = await call<{
-        items?: { id: string; snippet: { title: string; customUrl?: string }; statistics: { subscriberCount?: string; videoCount?: string } }[];
-      }>(`https://www.googleapis.com/youtube/v3/channels?${q}`);
-      const ch = data.items?.[0];
-      if (!ch) throw new ChannelError("No channel with that id. It starts with UC and is 24 characters.");
-      return {
-        externalId: ch.id,
-        label: ch.snippet.title,
-        secret: seal(apiKey),
-        config: {
-          handle: ch.snippet.customUrl ?? null,
-          subscribers: Number(ch.statistics.subscriberCount ?? 0),
-          videos: Number(ch.statistics.videoCount ?? 0),
-        },
-      };
+      try {
+        const ch = await resolveChannel(apiKey, channel);
+        return {
+          externalId: ch.channelId,
+          label: ch.title,
+          secret: seal(apiKey),
+          config: { handle: ch.handle, subscribers: ch.subscribers, videos: ch.videos, views: ch.views },
+        };
+      } catch (err) {
+        if (err instanceof YoutubeError) throw new ChannelError(err.message);
+        throw err;
+      }
     }
     case "pinterest": {
       const token = need(fields, "token", "The access token");

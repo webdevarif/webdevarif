@@ -195,6 +195,14 @@ Changing this is a ~10-line edit in `app/layout.tsx` + CSS variables; reversible
   - Shopify apps still come from `/dashboard/shopify` (Partner API credentials); not moved yet.
   - Verified: typecheck, no new lint errors, E2E 14/14 (add site, bad domain refused, snippet + copy, card in Analytics, header button, setup tab, back link, old link forward, wrong-workspace forward, remove) + orphan site → pick workspace → moved; no console errors.
 
+- Stage 3e: YouTube channel workspaces get live analytics (free Data API v3, an API key):
+  - Connect -> YouTube now takes the channel's @handle, link or id (no UC id hunt) plus a free API key (stored encrypted). Uploads stay reminders.
+  - Top of the workspace Overview: channel strip (subscribers, total views, videos, avg views per video, week gain). A youtube-type workspace without a channel shows a Connect card there.
+  - Analytics tab: 7/28-day subscriber and view gains, two growth lines, and the latest 50 videos with views, likes, comments, Short labels and a bar.
+  - Growth is built from one snapshot per day (`youtube_snapshots`, migration 0043); `/api/cron/youtube` (CRON_SECRET) keeps it filling when nobody opens the dashboard.
+  - Not available with an API key alone: watch hours, impressions, traffic sources (need the channel owner's OAuth, YouTube Analytics API). Subscriber counts are rounded by YouTube above 1,000.
+  - Staging uses a local stand-in server (`YOUTUBE_API_BASE`, scratch/mock_youtube.py); the real API is untested until a key is added.
+
 ## 9. Old open decisions (answered above)
 1. Dev against a copy of live (recommended) or live itself?
 2. "Invoice checker + PDF": confirm both (a) invoices you issue to clients as PDF, and (b) uploading received/other PDF invoices to track.

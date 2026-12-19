@@ -42,6 +42,7 @@ services:
       JWT_SECRET: local-dev-jwt-secret-0123456789abcdef0123456789abcdef0123456789abcdef
       SESSION_MAX_AGE: "604800"
       CRON_SECRET: local-dev-cron-secret
+      YOUTUBE_API_BASE: http://host.docker.internal:4599
       # Staging-only key for tokens stored in workspace_connections. Live has
       # its own SHOPIFY_ENCRYPTION_KEY; tokens copied from live will not
       # decrypt here, which is expected.

@@ -153,12 +153,12 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
     group: "social",
     connect: "token",
     publish: "manual",
-    blurb: "Channel stats; uploads stay a reminder",
+    blurb: "Live subscribers, views and per-video stats; uploads stay a reminder",
     connectFields: [
-      { name: "channelId", label: "Channel id", required: true, placeholder: "UC…", hint: "YouTube Studio → Settings → Channel → Advanced settings." },
-      { name: "apiKey", label: "YouTube Data API key", type: "password", required: true, hint: "A Google Cloud API key with YouTube Data API v3 enabled." },
+      { name: "channel", label: "Channel", required: true, placeholder: "@yourchannel", hint: "The @handle, the channel link, or the id (UC…). Any public channel works." },
+      { name: "apiKey", label: "YouTube Data API key", type: "password", required: true, hint: "Free. A Google Cloud API key with YouTube Data API v3 enabled; it is stored encrypted and only used to read public numbers." },
     ],
-    help: { text: "Create an API key in Google Cloud", url: "https://console.cloud.google.com/apis/credentials" },
+    help: { text: "Create a free API key in Google Cloud", url: "https://console.cloud.google.com/apis/credentials" },
     postFields: [
       { name: "title", label: "Video title", type: "text", required: true, max: 100 },
       { name: "message", label: "Description", type: "textarea", max: 5000 },

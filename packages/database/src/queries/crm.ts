@@ -11,6 +11,8 @@ import {
   type NewConnectionRow,
   workItems,
   workspaces,
+  youtubeSnapshots,
+  type YoutubeSnapshotRow,
   type ActivityRow,
   type GoalRow,
   type NewActivityRow,
@@ -367,4 +369,37 @@ export async function claimDuePosts(limit = 10): Promise<WorkItemRow[]> {
   const ids = (Array.isArray(rows) ? rows : (rows as { rows: { id: string }[] }).rows).map((r) => r.id);
   if (!ids.length) return [];
   return db.select().from(workItems).where(inArray(workItems.id, ids));
+}
+
+// ─── YouTube snapshots ────────────────────────────────────────────────
+
+/** Keep today's totals for a channel (one row per day; later loads the same day overwrite it). */
+export async function saveYoutubeSnapshot(input: {
+  connectionId: string;
+  day: string;
+  subscribers: number;
+  views: number;
+  videos: number;
+}): Promise<void> {
+  await db
+    .insert(youtubeSnapshots)
+    .values(input)
+    .onConflictDoUpdate({
+      target: [youtubeSnapshots.connectionId, youtubeSnapshots.day],
+      set: { subscribers: input.subscribers, views: input.views, videos: input.videos },
+    });
+}
+
+/** Oldest first, the last `days` days. */
+export async function listYoutubeSnapshots(connectionId: string, sinceDay: string): Promise<YoutubeSnapshotRow[]> {
+  return db
+    .select()
+    .from(youtubeSnapshots)
+    .where(and(eq(youtubeSnapshots.connectionId, connectionId), gte(youtubeSnapshots.day, sinceDay)))
+    .orderBy(asc(youtubeSnapshots.day));
+}
+
+/** Every connection of one provider, across users (for background jobs). */
+export async function listAllConnectionsOf(provider: string): Promise<ConnectionRow[]> {
+  return db.select().from(workspaceConnections).where(eq(workspaceConnections.provider, provider));
 }

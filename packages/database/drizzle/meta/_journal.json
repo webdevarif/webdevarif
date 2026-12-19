@@ -302,6 +302,13 @@
       "when": 1797622058861,
       "tag": "0042_crm_workspace_icon",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797648046339,
+      "tag": "0043_youtube_snapshots",
+      "breakpoints": true
     }
   ]
 }

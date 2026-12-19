@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   date,
   doublePrecision,
   index,
@@ -242,3 +243,26 @@ export type ActivityRow = typeof activityLog.$inferSelect;
 export type ConnectionRow = typeof workspaceConnections.$inferSelect;
 export type NewConnectionRow = typeof workspaceConnections.$inferInsert;
 export type NewActivityRow = typeof activityLog.$inferInsert;
+
+/**
+ * One row per YouTube connection per day: the channel's public totals at that
+ * time. The Data API only returns "now", so growth (subscribers this week,
+ * views this month) is built by keeping a daily snapshot.
+ */
+export const youtubeSnapshots = pgTable(
+  "youtube_snapshots",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    connectionId: uuid("connection_id")
+      .notNull()
+      .references(() => workspaceConnections.id, { onDelete: "cascade" }),
+    day: date("day", { mode: "string" }).notNull(),
+    subscribers: integer("subscribers").notNull().default(0),
+    views: bigint("views", { mode: "number" }).notNull().default(0),
+    videos: integer("videos").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("youtube_snapshots_conn_day_idx").on(t.connectionId, t.day)],
+);
+
+export type YoutubeSnapshotRow = typeof youtubeSnapshots.$inferSelect;
