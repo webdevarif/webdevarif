@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 
-import { findWorkspace, listConnections, listWorkItems, listWorkspaces } from "@kit/database";
+import { findWorkspace, listConnections, listWorkItems, listWorkspaces, stepCounts } from "@kit/database";
 
 import { DayPanel } from "@/components/crm/calendar/day-panel";
 import { MonthGrid, itemDay, monthOf, monthRange } from "@/components/crm/calendar/month-grid";
@@ -35,6 +35,8 @@ export default async function WorkspaceCalendar({
     listConnections(user.id, { workspaceId: ws.id }),
     listWorkspaces(user.id),
   ]);
+  const overdue = selected === t ? await listWorkItems(user.id, { workspaceId: ws.id, overdueBefore: t, limit: 30 }) : [];
+  const progress = await stepCounts(user.id, [...items, ...overdue].map((i) => i.id));
   const conns = connections.map(toPublic);
   const social = conns.filter((c) => PROVIDERS[c.provider]?.group === "social");
   const color = colorOf(ws.color).solid;
@@ -66,6 +68,7 @@ export default async function WorkspaceCalendar({
           hrefFor={href}
           taskWorkspace={ws.slug}
           connectHref={`/dashboard/workspaces/${ws.slug}/settings#connections`}
+          progress={progress}
         />
         <DayPanel
           day={selected}
@@ -73,6 +76,8 @@ export default async function WorkspaceCalendar({
           items={items.filter((i) => itemDay(i) === selected)}
           workspaces={new Map(all.map((w) => [w.id, w]))}
           connectionLabel={new Map(conns.map((c) => [c.id, c.label]))}
+          progress={progress}
+          overdue={overdue}
         />
       </div>
     </PageShell>
