@@ -6,6 +6,7 @@ import { cn } from "@kit/ui/lib/utils";
 
 import { addDays, dayOf, fmtTime } from "@/lib/crm/dates";
 import { dhakaTime, displayTitle, easternTime } from "@/lib/crm/item-display";
+import { itemNetworks } from "../item-icons";
 import { PROVIDERS, type ProviderId } from "@/lib/crm/channels";
 import { colorOf } from "@/lib/crm/palette";
 
@@ -263,6 +264,7 @@ function Chip({ item: t, dot, prog }: { item: WorkItemRow; dot: string; prog?: {
   const title = displayTitle(t.title);
   const yt = video && t.channel === "youtube" && t.scheduledAt;
   const time = t.scheduledAt ? (yt ? `${dhakaTime(t.scheduledAt)} · ${easternTime(t.scheduledAt).replace(/ (EST|EDT)$/, "")} ET` : fmtTime(t.scheduledAt)) : null;
+  const nets = itemNetworks(t);
   const frac = prog ? prog.done / Math.max(1, prog.total) : 0;
   return (
     <span
@@ -274,7 +276,7 @@ function Chip({ item: t, dot, prog }: { item: WorkItemRow; dot: string; prog?: {
       title={`${title}${time ? ` · ${time}` : ""}${prog ? ` · ${prog.done}/${prog.total} steps` : ""}${published ? " · Published" : ""}`}
     >
       <span className="mt-px shrink-0">
-        {p && (video || t.channel) ? <ProviderLogo provider={p} size={12} /> : t.kind === "milestone" ? <FlagIcon className="size-3 text-[#f25812]" /> : <span className="mt-0.5 block size-1.5 rounded-full" style={{ background: dot }} />}
+        {p && (video || t.channel) ? <ProviderLogo provider={p} size={12} /> : nets.length ? <ProviderLogo provider={nets[0]!} size={12} /> : t.kind === "milestone" ? <FlagIcon className="size-3 text-[#f25812]" /> : <span className="mt-0.5 block size-1.5 rounded-full" style={{ background: dot }} />}
       </span>
       <span className="min-w-0 flex-1">
         <span className={cn("line-clamp-2 break-words", done && "line-through")}>{title}</span>

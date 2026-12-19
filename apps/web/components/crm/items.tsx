@@ -11,6 +11,7 @@ import { colorOf } from "@/lib/crm/palette";
 import { CHANNELS, ITEM_KINDS, ITEM_PRIORITIES } from "@/lib/crm/schemas";
 
 import { DragZone } from "./board-dnd";
+import { ItemIcons } from "./item-icons";
 import { ItemDrawer } from "./item-drawer";
 import { Chip, Field, type ChipTone } from "./ui";
 
@@ -75,7 +76,10 @@ export function ItemCard({ item, slug, progress }: { item: WorkItemRow; slug: st
             {KIND_LABEL[item.kind] ?? item.kind}
             {item.channel ? ` · ${CHANNEL_LABEL[item.channel] ?? item.channel}` : ""}
           </span>
-          {item.priority !== "normal" ? <Chip tone={PRIORITY_TONE[item.priority] ?? "neutral"}>{cap(item.priority)}</Chip> : null}
+          <span className="flex items-center gap-1.5">
+            <ItemIcons item={item} size={22} />
+            {item.priority !== "normal" ? <Chip tone={PRIORITY_TONE[item.priority] ?? "neutral"}>{cap(item.priority)}</Chip> : null}
+          </span>
         </div>
         <h3 className={cn("mt-2 text-[0.9375rem] font-medium leading-snug text-foreground", done && "text-muted-foreground line-through decoration-[#c8c8c3]")}>
           {item.title}
@@ -175,6 +179,7 @@ export function ItemRow({ item, workspace }: { item: WorkItemRow; workspace?: Wo
           {done ? <CheckIcon className="size-3" strokeWidth={2.5} /> : null}
         </button>
       </form>
+      <ItemIcons item={item} size={22} />
       <div className="min-w-0 flex-1">
         <p className={cn("truncate text-[0.875rem] text-foreground", done && "text-muted-foreground line-through decoration-[#c8c8c3]")}>{item.title}</p>
         <p className="mt-0.5 flex items-center gap-1.5 text-[0.75rem] text-muted-foreground">
