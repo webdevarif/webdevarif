@@ -15,6 +15,15 @@ import {
 import { decryptSecret, encryptSecret, isEncryptionConfigured } from "@/lib/shopify/crypto";
 
 import { composeText, providerOf, type ProviderId } from "./channels";
+import {
+  accessFor,
+  clearPending,
+  PinterestError,
+  pinHost,
+  readPending,
+  sealTokens,
+  type PinTokens,
+} from "./pinterest";
 import { resolveChannel, YoutubeError } from "./youtube";
 
 /**
@@ -86,6 +95,47 @@ function seal(secret: string | null): string | null {
   return encryptSecret(secret);
 }
 
+// ─── Pinterest ────────────────────────────────────────────────────────
+
+type PinAuth = { token: string; host: string; tokens: PinTokens | null };
+type PinBoard = { id: string; name: string; privacy?: string };
+
+/** A pasted token, or the tokens Pinterest just handed over ("Continue with Pinterest"), read from their cookie. */
+async function pinterestAuth(fields: Record<string, string>): Promise<PinAuth> {
+  if (fields.oauth === "pending") {
+    const t = await readPending();
+    if (!t) throw new ChannelError("The Pinterest sign-in timed out. Press Continue with Pinterest again.");
+    return { token: t.access, host: pinHost(t.env), tokens: t };
+  }
+  return { token: need(fields, "token", "The access token"), host: pinHost("production"), tokens: null };
+}
+
+/** Boards of the account. Sandbox can answer with empty pages, so follow the bookmark. */
+async function pinterestBoards(a: PinAuth): Promise<PinBoard[]> {
+  const out: PinBoard[] = [];
+  let bookmark: string | undefined;
+  for (let i = 0; i < 6; i++) {
+    const q = new URLSearchParams({ page_size: "100", ...(bookmark ? { bookmark } : {}) });
+    const { data } = await call<{ items?: PinBoard[]; bookmark?: string | null }>(`${a.host}/v5/boards?${q}`, {
+      headers: { Authorization: `Bearer ${a.token}` },
+    });
+    out.push(...(data.items ?? []));
+    if (out.length || !data.bookmark) break;
+    bookmark = data.bookmark;
+  }
+  return out;
+}
+
+async function pinterestAccess(conn: ConnectionRow): Promise<{ token: string; host: string }> {
+  if (!conn.secret) throw new ChannelError("This Pinterest connection has no token. Reconnect it.");
+  try {
+    return await accessFor(conn.secret, (sealed) => updateConnection(conn.id, { secret: sealed }));
+  } catch (err) {
+    if (err instanceof PinterestError) throw new ChannelError(err.message);
+    throw err;
+  }
+}
+
 // ─── Meta (Facebook Pages, Instagram) ─────────────────────────────────
 
 type MetaPage = {
@@ -132,13 +182,19 @@ export async function listAccounts(
       }));
     }
     case "pinterest": {
-      const token = need(fields, "token", "The access token");
-      const { data } = await call<{ items: { id: string; name: string; privacy?: string }[] }>(
-        "https://api.pinterest.com/v5/boards?page_size=100",
-        { headers: { Authorization: `Bearer ${token}` } },
-      );
-      if (!data.items?.length) throw new ChannelError("This account has no boards yet. Create one on Pinterest first.");
-      return data.items.map((b) => ({ id: b.id, label: b.name, hint: b.privacy?.toLowerCase() }));
+      const a = await pinterestAuth(fields);
+      let boards = await pinterestBoards(a);
+      if (!boards.length) {
+        if (!a.tokens) throw new ChannelError("This account has no boards yet. Create one on Pinterest first.");
+        // Signed in through Pinterest and nothing to pick (a fresh account, or an empty Sandbox): make one board to pin to.
+        const { data } = await call<PinBoard>(`${a.host}/v5/boards`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${a.token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ name: "WebDevArif CRM", description: "Pins scheduled from the WebDevArif CRM.", privacy: "PUBLIC" }),
+        });
+        boards = [data];
+      }
+      return boards.map((b) => ({ id: b.id, label: b.name, hint: b.privacy?.toLowerCase() }));
     }
     case "website": {
       // An empty list is fine: the connect dialog offers "Add a new website".
@@ -211,14 +267,24 @@ export async function verifyAccount(
       }
     }
     case "pinterest": {
-      const token = need(fields, "token", "The access token");
+      const a = await pinterestAuth(fields);
       const boards = (await listAccounts(userId, "pinterest", fields)) ?? [];
       const board = boards.find((b) => b.id === selectedId);
       if (!board) throw new ChannelError("Pick a board.");
-      const { data } = await call<{ username: string }>("https://api.pinterest.com/v5/user_account", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      return { externalId: board.id, label: `${board.label} · @${data.username}`, secret: seal(token), config: { board: board.label, username: data.username } };
+      const username =
+        a.tokens?.username ??
+        (await call<{ username: string }>(`${a.host}/v5/user_account`, { headers: { Authorization: `Bearer ${a.token}` } })).data.username;
+      const sandbox = a.tokens?.env === "sandbox";
+      if (a.tokens) {
+        if (!isEncryptionConfigured()) throw new ChannelError("This server has no SHOPIFY_ENCRYPTION_KEY, so tokens cannot be stored safely. Set it first.");
+        await clearPending();
+      }
+      return {
+        externalId: board.id,
+        label: `${board.label} · @${username}${sandbox ? " (sandbox)" : ""}`,
+        secret: a.tokens ? sealTokens(a.tokens) : seal(a.token),
+        config: { board: board.label, username, env: a.tokens?.env ?? "production", oauth: Boolean(a.tokens) },
+      };
     }
     case "x":
     case "tiktok": {
@@ -253,9 +319,11 @@ export async function recheckConnection(conn: ConnectionRow): Promise<{ ok: bool
       case "youtube":
         await call(`https://www.googleapis.com/youtube/v3/channels?part=id&id=${conn.externalId}&key=${token}`);
         break;
-      case "pinterest":
-        await call("https://api.pinterest.com/v5/user_account", { headers: { Authorization: `Bearer ${token}` } });
+      case "pinterest": {
+        const a = await pinterestAccess(conn);
+        await call(`${a.host}/v5/user_account`, { headers: { Authorization: `Bearer ${a.token}` } });
         break;
+      }
       default:
         break;
     }
@@ -326,9 +394,10 @@ async function publishTo(conn: ConnectionRow, payload: Record<string, unknown>):
     }
     case "pinterest": {
       if (!imageUrl) throw new ChannelError("A pin needs an image URL.");
-      const { data } = await call<{ id: string }>("https://api.pinterest.com/v5/pins", {
+      const a = await pinterestAccess(conn);
+      const { data } = await call<{ id: string }>(`${a.host}/v5/pins`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${a.token}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           board_id: conn.externalId,
           title: typeof payload.title === "string" ? payload.title.slice(0, 100) : undefined,

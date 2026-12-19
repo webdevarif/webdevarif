@@ -203,6 +203,14 @@ Changing this is a ~10-line edit in `app/layout.tsx` + CSS variables; reversible
   - Not available with an API key alone: watch hours, impressions, traffic sources (need the channel owner's OAuth, YouTube Analytics API). Subscriber counts are rounded by YouTube above 1,000.
   - Staging uses a local stand-in server (`YOUTUBE_API_BASE`, scratch/mock_youtube.py); the real API is untested until a key is added.
 
+- Stage 3f: "Continue with Pinterest" (OAuth) replaces pasting a token:
+  - Connect -> Pinterest -> Continue with Pinterest -> Pinterest's own page (Allow) -> back in the workspace the dialog opens by itself and asks which board to pin to. Each workspace can sign in as a different Pinterest account. Token paste stays as a fallback.
+  - Tokens: access 30 days, refresh 60 days; the app refreshes a day before expiry (verified by forcing expiry). Stored AES-GCM encrypted, never sent to the browser; between Allow and the board choice they wait in an encrypted httpOnly cookie.
+  - Env: PINTEREST_APP_ID, PINTEREST_APP_SECRET, PINTEREST_ENV (sandbox while the app has Trial access; production once Standard is approved). Pinterest app 1658044, redirect links https://webdevarif.com/api/connect/pinterest/callback and http://localhost:3000/...
+  - Trial = Sandbox: boards and pins are visible only to their creator, so nothing posts publicly yet. Switching PINTEREST_ENV to production after Standard access needs each workspace to reconnect (sandbox tokens do not work in production).
+  - Redirects are built from the browser's address (x-forwarded-*), never `req.url`, which shows the server's 0.0.0.0:3000 behind the proxy.
+  - Verified on staging in the owner's Chrome with the real Pinterest consent: connect, board list (empty sandbox gets a "WebDevArif CRM" board), scheduled pin posted, token refresh.
+
 ## 9. Old open decisions (answered above)
 1. Dev against a copy of live (recommended) or live itself?
 2. "Invoice checker + PDF": confirm both (a) invoices you issue to clients as PDF, and (b) uploading received/other PDF invoices to track.

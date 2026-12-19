@@ -91,6 +91,23 @@ const EnvSchema = z.object({
   // unconfigured deployment fails closed. Kept in env because cron
   // auth is infra-level — the agent-facing /api/track/summary endpoint
   // uses DB-managed api_keys instead.
+  // Pinterest app (developers.pinterest.com/apps) for the one-click
+  // "Continue with Pinterest" connect. PINTEREST_ENV is "sandbox" while the
+  // app has Trial access (pins are visible only to their creator) and
+  // "production" once Standard access is approved.
+  PINTEREST_APP_ID: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
+  PINTEREST_APP_SECRET: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
+  PINTEREST_ENV: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
+
   CRON_SECRET: z
     .string()
     .optional()
@@ -134,6 +151,9 @@ function parseEnv(): Env {
       CF_ACCOUNT_ID: undefined,
       CF_API_TOKEN: undefined,
       CRON_SECRET: undefined,
+      PINTEREST_APP_ID: undefined,
+      PINTEREST_APP_SECRET: undefined,
+      PINTEREST_ENV: undefined,
       AUTHPASS_CLIENT_ID: undefined,
       AUTHPASS_CLIENT_SECRET: undefined,
       AUTHPASS_ISSUER: "https://authpass.site",

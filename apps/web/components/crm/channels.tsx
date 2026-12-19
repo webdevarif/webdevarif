@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@kit/ui/dialog";
@@ -21,6 +21,7 @@ import {
   listAccountsAction,
   testConnectionAction,
 } from "@/app/(app)/dashboard/_crm/channel-actions";
+import { PinterestConnect } from "./pinterest-connect";
 import { WebsiteConnect } from "./sites/website-connect";
 import { PROVIDERS, type Provider, type ProviderId, type PublicConnection } from "@/lib/crm/channels";
 
@@ -166,7 +167,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-type Step = { kind: "pick" } | { kind: "form"; provider: ProviderId };
+type Step = { kind: "pick" } | { kind: "form"; provider: ProviderId; manual?: boolean };
 
 export function ConnectDialog({
   workspaceId,
@@ -179,8 +180,17 @@ export function ConnectDialog({
   suggest?: ProviderId[];
   label?: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const [step, setStep] = useState<Step>({ kind: "pick" });
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  // Pinterest sends the user back here (?connect=pinterest) once they have pressed Allow.
+  const resume = params.get("connect") === "pinterest";
+  const [open, setOpen] = useState(resume);
+  const [step, setStep] = useState<Step>(resume ? { kind: "form", provider: "pinterest" } : { kind: "pick" });
+  const close = () => {
+    setOpen(false);
+    if (params.get("connect")) router.replace(pathname);
+  };
   const all = Object.values(PROVIDERS);
   const ordered = [...all].sort((a, b) => Number(suggest.includes(b.id)) - Number(suggest.includes(a.id)));
   const connectedCount = (id: ProviderId) => connections.filter((c) => c.provider === id).length;
@@ -190,7 +200,7 @@ export function ConnectDialog({
       <button type="button" onClick={() => { setStep({ kind: "pick" }); setOpen(true); }} className="crm-btn crm-btn-ghost border border-dashed border-[#cfcfc8] text-muted-foreground hover:text-foreground">
         <PlusIcon /> {label}
       </button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={(o) => (o ? setOpen(true) : close())}>
         <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
           {step.kind === "pick" ? (
             <>
@@ -233,19 +243,29 @@ export function ConnectDialog({
                 </section>
               ))}
             </>
+          ) : step.provider === "pinterest" && !step.manual ? (
+            <PinterestConnect
+              workspaceId={workspaceId}
+              provider={PROVIDERS.pinterest}
+              resume={resume}
+              error={params.get("pinterest_error")}
+              onBack={() => setStep({ kind: "pick" })}
+              onDone={close}
+              onManual={() => setStep({ kind: "form", provider: "pinterest", manual: true })}
+            />
           ) : step.provider === "website" ? (
             <WebsiteConnect
               workspaceId={workspaceId}
               provider={PROVIDERS.website}
               onBack={() => setStep({ kind: "pick" })}
-              onDone={() => setOpen(false)}
+              onDone={close}
             />
           ) : (
             <ConnectForm
               workspaceId={workspaceId}
               provider={PROVIDERS[step.provider]}
               onBack={() => setStep({ kind: "pick" })}
-              onDone={() => setOpen(false)}
+              onDone={close}
             />
           )}
         </DialogContent>
