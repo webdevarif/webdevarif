@@ -1,0 +1,97 @@
+/**
+ * Step templates for work items. Client-safe (no server code).
+ *
+ * A template is a registry entry: add one here and it shows up in "Add item"
+ * (for the workspace types it lists) and in the MCP tools, no migration. The
+ * step keys are stable ids: Hermes ticks steps by key, so never rename one.
+ */
+
+export type TemplateStep = { key: string; phase: string; label: string };
+
+export type ItemTemplate = {
+  key: string;
+  label: string;
+  kind: "task" | "post" | "video" | "outreach" | "milestone";
+  channel: string | null;
+  /** Workspace types that offer it in "Add item". */
+  workspaceTypes: string[];
+  steps: TemplateStep[];
+};
+
+const step = ([key, phase, label]: [string, string, string]): TemplateStep => ({ key, phase, label });
+
+const YOUTUBE_VIDEO: [string, string, string][] = [
+    ["A1", "A. Idea and script", "Idea logged in qa/IDEAS.md (own question, primary source, filters: no advice, halal-safe, no kids)"],
+    ["A2", "A. Idea and script", "Script + claim table + sources written"],
+    ["A3", "A. Idea and script", "Argus script check PASS (G6)"],
+    ["B1", "B. Voice and timing", "Narration text final (hard names spelled phonetically in the TTS text only)"],
+    ["B2", "B. Voice and timing", "Voice rendered (Kokoro am_michael) and loudness checked"],
+    ["B3", "B. Voice and timing", "Word timing and timing.json made"],
+    ["C1", "C. Picture and build", "Scene table / shot list"],
+    ["C2", "C. Picture and build", "Assets ready (sprites, graphics, SFX; no stock, no music)"],
+    ["C3", "C. Picture and build", "Assembly rendered"],
+    ["C4", "C. Picture and build", "preflight: video 6 Mbps or more, keyframe gap 1 s or less, bt709, faststart, keep source file name"],
+    ["C5", "C. Picture and build", "Argus video QA PASS (G1-G5, G9)"],
+    ["D1", "D. Copyright, rights and policy", "Voice licence checked (Kokoro Apache-2.0 evidence in research/28-data)"],
+    ["D2", "D. Copyright, rights and policy", "Images, fonts, libraries, SFX, room tone checked (no stock photo, no third-party music)"],
+    ["D3", "D. Copyright, rights and policy", "Third-party claims: sources are public data, made-up brand names searched, no logos"],
+    ["D4", "D. Copyright, rights and policy", "YouTube policy: AI label, made-for-kids answer, no advice, human-input log updated"],
+    ["D5", "D. Copyright, rights and policy", "Argus rights audit PASS (G7)"],
+    ["E1", "E. Title, description, keywords", "Keywords researched (vidIQ or reused data)"],
+    ["E2", "E. Title, description, keywords", "Title chosen and scored"],
+    ["E3", "E. Title, description, keywords", "Description written (keyword in first 2 lines, chapters, sources, disclosure, 3 hashtags)"],
+    ["E4", "E. Title, description, keywords", "Tags written"],
+    ["E5", "E. Title, description, keywords", "Chapters match timing.json (first at 0:00, each 10 s or longer)"],
+    ["E6", "E. Title, description, keywords", "Captions (SRT) built and checked"],
+    ["E7", "E. Title, description, keywords", "Argus metadata check PASS (G8)"],
+    ["F1", "F. Thumbnail", "2-3 thumbnails designed (1280x720, under 2 MB, EXAMPLE label where numbers are made up)"],
+    ["F2", "F. Thumbnail", "Thumbnail SEO and readability checked (4 words or fewer, legible at 168 px, matches title, honest)"],
+    ["F3", "F. Thumbnail", "Argus thumbnail check"],
+    ["F4", "F. Thumbnail", "Owner picked one"],
+    ["G1", "G. Upload as PRIVATE and read-back", "Owner approved the final cut"],
+    ["G2", "G. Upload as PRIVATE and read-back", "Video uploaded as private"],
+    ["G3", "G. Upload as PRIVATE and read-back", "Title read back from Studio"],
+    ["G4", "G. Upload as PRIVATE and read-back", "Description read back"],
+    ["G5", "G. Upload as PRIVATE and read-back", "Tags read back"],
+    ["G6", "G. Upload as PRIVATE and read-back", "Thumbnail verified in Studio"],
+    ["G7", "G. Upload as PRIVATE and read-back", "SRT uploaded and shown as Published"],
+    ["G8", "G. Upload as PRIVATE and read-back", "Audience, AI label, paid promotion, category, language, comments read back"],
+    ["G9", "G. Upload as PRIVATE and read-back", "Added to the right playlist"],
+    ["G10", "G. Upload as PRIVATE and read-back", "End screen added"],
+    ["G11", "G. Upload as PRIVATE and read-back", "Argus upload QA PASS"],
+    ["H1", "H. Schedule and publish", "Publish slot chosen (day, time, reason)"],
+    ["H2", "H. Schedule and publish", "Scheduled in Studio (Visibility shows Scheduled)"],
+    ["H3", "H. Schedule and publish", "Calendar item in webdevarif set"],
+    ["H4", "H. Schedule and publish", "Went public (auto-checked from the public feed)"],
+    ["H5", "H. Schedule and publish", "Pinned comment posted"],
+    ["H6", "H. Schedule and publish", "After going live: thumbnail, captions, playlist re-read"],
+    ["I1", "I. After publish", "Day-3 analytics logged"],
+    ["I2", "I. After publish", "Day-7 analytics logged and fixes decided"],
+    ["I3", "I. After publish", "Goals updated"],
+    ["I4", "I. After publish", "Feedback (Argus, owner) logged below and lessons added to qa/LESSONS.md"],
+    ["I5", "I. After publish", "Idea scan from reference channels updated"],
+];
+
+export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
+  youtube_video: {
+    key: "youtube_video",
+    label: "YouTube video",
+    kind: "video",
+    channel: "youtube",
+    workspaceTypes: ["youtube"],
+    steps: YOUTUBE_VIDEO.map(step),
+  },
+};
+
+export const TEMPLATE_KEYS = Object.keys(ITEM_TEMPLATES);
+
+export function templateOf(key: string | null | undefined): ItemTemplate | null {
+  return key && key in ITEM_TEMPLATES ? ITEM_TEMPLATES[key]! : null;
+}
+
+export function templatesFor(workspaceType: string | null | undefined): ItemTemplate[] {
+  return Object.values(ITEM_TEMPLATES).filter((t) => !!workspaceType && t.workspaceTypes.includes(workspaceType));
+}
+
+/** Steps whose ticking is worth a line in the diary (the rest would flood it). */
+export const MILESTONE_STEPS = new Set(["C5", "D5", "E7", "G2", "H2", "H4"]);

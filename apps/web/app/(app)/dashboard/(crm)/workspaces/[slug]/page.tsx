@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 
-import { findWorkspace, listActivity, listConnections, listGoals, listWorkItems } from "@kit/database";
+import { findWorkspace, listActivity, listConnections, listGoals, listWorkItems, stepCounts } from "@kit/database";
 import { PlusIcon, TaskIcon, TargetIcon } from "@kit/ui/icons";
 
 import { createGoalAction, createItemAction, logNoteAction, updateGoalValueAction } from "@/app/(app)/dashboard/_crm/actions";
@@ -57,6 +57,7 @@ export default async function WorkspaceOverview({ params }: { params: Promise<{ 
     listActivity(user.id, { workspaceId: ws.id, limit: 12 }),
     buildOverview(user.id),
   ]);
+  const progress = await stepCounts(user.id, [...open, ...done].map((i) => i.id));
   const h = overview.workspaces.find((w) => w.ws.id === ws.id);
   const c = colorOf(ws.color);
   const activeGoals = goals.filter((g) => g.status === "active");
@@ -133,7 +134,7 @@ export default async function WorkspaceOverview({ params }: { params: Promise<{ 
             submitLabel="Add item"
             wide
           >
-            <NewItemFields slug={ws.slug} />
+            <NewItemFields slug={ws.slug} workspaceType={ws.type} />
           </FormDialog>
         </div>
       </div>
@@ -168,7 +169,7 @@ export default async function WorkspaceOverview({ params }: { params: Promise<{ 
                 </header>
                 <div className="flex flex-1 flex-col gap-2">
                   {items.length ? (
-                    <PagedList>{items.map((it) => <ItemCard key={it.id} item={it} slug={ws.slug} />)}</PagedList>
+                    <PagedList>{items.map((it) => <ItemCard key={it.id} item={it} slug={ws.slug} progress={progress.get(it.id)} />)}</PagedList>
                   ) : (
                     <p className="m-auto px-4 py-8 text-center text-[0.8125rem] text-muted-foreground">
                       {col.status === "todo" ? "Nothing queued. Add an item." : col.status === "doing" ? "Start something from To do." : "Finished work lands here."}

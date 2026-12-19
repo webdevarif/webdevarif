@@ -10,6 +10,7 @@ import {
   type ConnectionRow,
   type NewConnectionRow,
   workItems,
+  workItemSteps,
   workspaces,
   youtubeSnapshots,
   type YoutubeSnapshotRow,
@@ -20,6 +21,8 @@ import {
   type NewWorkItemRow,
   type NewWorkspaceRow,
   type WorkItemRow,
+  type WorkItemStepRow,
+  type NewWorkItemStepRow,
   type WorkspaceRow,
 } from "../schema/crm";
 
@@ -402,4 +405,69 @@ export async function listYoutubeSnapshots(connectionId: string, sinceDay: strin
 /** Every connection of one provider, across users (for background jobs). */
 export async function listAllConnectionsOf(provider: string): Promise<ConnectionRow[]> {
   return db.select().from(workspaceConnections).where(eq(workspaceConnections.provider, provider));
+}
+
+// ─── Item steps ───────────────────────────────────────────────────────
+
+export async function listSteps(userId: string, itemId: string): Promise<WorkItemStepRow[]> {
+  return db
+    .select()
+    .from(workItemSteps)
+    .where(and(eq(workItemSteps.userId, userId), eq(workItemSteps.itemId, itemId)))
+    .orderBy(asc(workItemSteps.position));
+}
+
+/** Insert steps, skipping keys the item already has. Returns how many were new. */
+export async function insertSteps(rows: NewWorkItemStepRow[]): Promise<number> {
+  if (!rows.length) return 0;
+  const made = await db.insert(workItemSteps).values(rows).onConflictDoNothing().returning({ id: workItemSteps.id });
+  return made.length;
+}
+
+export async function nextStepPosition(itemId: string): Promise<number> {
+  const [r] = await db
+    .select({ max: sql<number>`coalesce(max(${workItemSteps.position}), 0)` })
+    .from(workItemSteps)
+    .where(eq(workItemSteps.itemId, itemId));
+  return (r?.max ?? 0) + 1;
+}
+
+export async function updateStep(
+  userId: string,
+  itemId: string,
+  stepKey: string,
+  patch: Partial<Pick<WorkItemStepRow, "done" | "doneAt" | "doneBy" | "note" | "evidenceUrl">>,
+): Promise<WorkItemStepRow | null> {
+  const [row] = await db
+    .update(workItemSteps)
+    .set(patch)
+    .where(and(eq(workItemSteps.userId, userId), eq(workItemSteps.itemId, itemId), eq(workItemSteps.stepKey, stepKey)))
+    .returning();
+  return row ?? null;
+}
+
+/** done / total per item, for the items that have steps. */
+export async function stepCounts(userId: string, itemIds: string[]): Promise<Map<string, { done: number; total: number }>> {
+  const out = new Map<string, { done: number; total: number }>();
+  if (!itemIds.length) return out;
+  const rows = await db
+    .select({
+      itemId: workItemSteps.itemId,
+      total: sql<number>`count(*)::int`,
+      done: sql<number>`count(*) filter (where ${workItemSteps.done})::int`,
+    })
+    .from(workItemSteps)
+    .where(and(eq(workItemSteps.userId, userId), inArray(workItemSteps.itemId, itemIds)))
+    .groupBy(workItemSteps.itemId);
+  for (const r of rows) out.set(r.itemId, { done: r.done, total: r.total });
+  return out;
+}
+
+/** Items in a workspace that carry a template, newest schedule first. */
+export async function listTemplatedItems(userId: string, workspaceId: string, template: string): Promise<WorkItemRow[]> {
+  return db
+    .select()
+    .from(workItems)
+    .where(and(eq(workItems.userId, userId), eq(workItems.workspaceId, workspaceId), eq(workItems.template, template)))
+    .orderBy(desc(workItems.scheduledAt), desc(workItems.createdAt));
 }

@@ -6,10 +6,12 @@ import { cn } from "@kit/ui/lib/utils";
 
 import { setItemStatusAction } from "@/app/(app)/dashboard/_crm/actions";
 import { dayOf, fmtDay, fmtTime, relDay, today } from "@/lib/crm/dates";
+import { templatesFor } from "@/lib/crm/item-templates";
 import { colorOf } from "@/lib/crm/palette";
 import { CHANNELS, ITEM_KINDS, ITEM_PRIORITIES } from "@/lib/crm/schemas";
 
 import { DragZone } from "./board-dnd";
+import { ItemDrawer } from "./item-drawer";
 import { Chip, Field, type ChipTone } from "./ui";
 
 const KIND_LABEL: Record<string, string> = {
@@ -56,7 +58,7 @@ function whenText(it: WorkItemRow): { text: string; late: boolean } {
 }
 
 /** Pipeline-style card for the workspace board. */
-export function ItemCard({ item, slug }: { item: WorkItemRow; slug: string }) {
+export function ItemCard({ item, slug, progress }: { item: WorkItemRow; slug: string; progress?: { done: number; total: number } }) {
   const w = whenText(item);
   const done = item.status === "done";
   return (
@@ -79,6 +81,14 @@ export function ItemCard({ item, slug }: { item: WorkItemRow; slug: string }) {
           {item.title}
         </h3>
       </DragZone>
+      {progress ? (
+        <ItemDrawer itemId={item.id} className="mt-2.5 flex w-full items-center gap-2 rounded-[7px] text-left text-[0.75rem] text-muted-foreground hover:text-foreground">
+          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#eceae6]" aria-hidden>
+            <span className="block h-full rounded-full bg-[#f25812]" style={{ width: `${Math.round((progress.done / Math.max(1, progress.total)) * 100)}%` }} />
+          </span>
+          <span className="num shrink-0 font-medium">{progress.done}/{progress.total} steps</span>
+        </ItemDrawer>
+      ) : null}
       {item.notes ? <p className="mt-1 line-clamp-2 text-[0.8125rem] text-muted-foreground">{item.notes}</p> : null}
       <dl className="mt-3 space-y-1 text-[0.8125rem]">
         <div className="flex justify-between gap-3">
@@ -186,7 +196,8 @@ export function ItemRow({ item, workspace }: { item: WorkItemRow; workspace?: Wo
 }
 
 /** Inputs for a new item. `workspaces` adds a picker; `slug` pins it. */
-export function NewItemFields({ workspaces, slug, defaultDay }: { workspaces?: WorkspaceRow[]; slug?: string; defaultDay?: string }) {
+export function NewItemFields({ workspaces, slug, defaultDay, workspaceType }: { workspaces?: WorkspaceRow[]; slug?: string; defaultDay?: string; workspaceType?: string }) {
+  const templates = templatesFor(workspaceType);
   return (
     <>
       {slug ? <input type="hidden" name="workspace" value={slug} /> : null}
@@ -196,6 +207,9 @@ export function NewItemFields({ workspaces, slug, defaultDay }: { workspaces?: W
       <div className="grid gap-3 @lg:grid-cols-3">
         <Field label="Type">
           <select name="kind" className="crm-field" defaultValue="task">
+            {templates.map((t) => (
+              <option key={t.key} value={t.key}>{t.label} ({t.steps.length} steps)</option>
+            ))}
             {ITEM_KINDS.map((k) => (
               <option key={k} value={k}>{KIND_LABEL[k]}</option>
             ))}

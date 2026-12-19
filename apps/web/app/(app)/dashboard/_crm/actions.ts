@@ -6,7 +6,9 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth/session";
 import { goalInput, goalPatch, itemInput, itemPatch, ITEM_STATUSES, workspaceInput, workspacePatch } from "@/lib/crm/schemas";
-import { CrmError, addGoal, addItem, addNote, addWorkspace, editGoal, editItem, editWorkspace } from "@/lib/crm/service";
+import { findWorkItem, listSteps, type WorkItemStepRow } from "@kit/database";
+import { templateOf } from "@/lib/crm/item-templates";
+import { CrmError, addGoal, addItem, addNote, addWorkspace, editGoal, editItem, editWorkspace, tickStep } from "@/lib/crm/service";
 
 /**
  * Dashboard form actions. Plain <form action> posts — they work before any
@@ -63,9 +65,48 @@ export async function createItemAction(_: FormState, fd: FormData): Promise<Form
   const user = await requireUser();
   try {
     const { workspace, ...rest } = fields(fd);
+    // A template shows up in the Type menu by its key: it fixes the kind and brings its steps.
+    const tpl = templateOf(rest.kind);
+    if (tpl) {
+      rest.template = tpl.key;
+      rest.kind = tpl.kind;
+    }
     const it = await addItem(user.id, workspace || null, itemInput.parse(rest), "manual");
     refresh(workspace);
     return { ok: true, message: `Added “${it.title}”.` };
+  } catch (err) {
+    return { ok: false, message: errorText(err) };
+  }
+}
+
+export type StepView = Pick<WorkItemStepRow, "stepKey" | "phase" | "label" | "done" | "doneBy" | "note" | "evidenceUrl"> & { doneAt: string | null };
+export type ItemDetail = { id: string; title: string; status: string; notes: string | null; externalUrl: string | null; scheduledAt: string | null; template: string | null; steps: StepView[] };
+
+/** One item with its checklist, for the detail drawer. */
+export async function getItemDetailAction(id: string): Promise<ItemDetail | null> {
+  const user = await requireUser();
+  const it = await findWorkItem(user.id, id);
+  if (!it) return null;
+  const steps = await listSteps(user.id, id);
+  return {
+    id: it.id,
+    title: it.title,
+    status: it.status,
+    notes: it.notes,
+    externalUrl: it.externalUrl,
+    scheduledAt: it.scheduledAt ? it.scheduledAt.toISOString() : null,
+    template: it.template,
+    steps: steps.map((s) => ({ stepKey: s.stepKey, phase: s.phase, label: s.label, done: s.done, doneBy: s.doneBy, note: s.note, evidenceUrl: s.evidenceUrl, doneAt: s.doneAt ? s.doneAt.toISOString() : null })),
+  };
+}
+
+/** Tick a step from the dashboard: the same code path as the MCP tool, marked as manual. */
+export async function tickStepAction(id: string, stepKey: string, done: boolean, note?: string): Promise<{ ok: boolean; message: string }> {
+  const user = await requireUser();
+  try {
+    const r = await tickStep(user.id, id, stepKey, { done, note }, "manual");
+    refresh(null);
+    return { ok: true, message: `${r.done} of ${r.total} steps done.` };
   } catch (err) {
     return { ok: false, message: errorText(err) };
   }

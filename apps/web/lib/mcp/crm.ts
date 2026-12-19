@@ -3,7 +3,7 @@ import "server-only";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-import { listActivity, listGoals, listWorkItems, listWorkspaces, type ApiKeyRow, type WorkItemRow } from "@kit/database";
+import { findWorkItem, listActivity, listGoals, listSteps, listWorkItems, listWorkspaces, stepCounts, type ApiKeyRow, type WorkItemRow } from "@kit/database";
 
 import { fmtDay, fmtTime, relDay } from "@/lib/crm/dates";
 import { fmtNum, goalProgress } from "@/lib/crm/format";
@@ -18,7 +18,8 @@ import {
   workspaceInput,
   workspacePatch,
 } from "@/lib/crm/schemas";
-import { CrmError, addGoal, addItem, addNote, addWorkspace, editGoal, editItem, editWorkspace, requireWorkspace } from "@/lib/crm/service";
+import { ITEM_TEMPLATES, TEMPLATE_KEYS } from "@/lib/crm/item-templates";
+import { CrmError, addGoal, addItem, addNote, addStep, addWorkspace, applyTemplate, editGoal, editItem, editWorkspace, requireWorkspace, tickStep } from "@/lib/crm/service";
 
 /**
  * The CRM over MCP: Hermes (or any agent) reads where things stand and
@@ -47,7 +48,7 @@ async function run(fn: () => Promise<ReturnType<typeof text>>) {
   }
 }
 
-function itemLine(it: WorkItemRow, wsName?: string): string {
+function itemLine(it: WorkItemRow, wsName?: string, prog?: { done: number; total: number }): string {
   const when = it.scheduledAt
     ? `${fmtDay(dayKey(it))} ${fmtTime(it.scheduledAt)}`
     : it.dueDate
@@ -56,6 +57,7 @@ function itemLine(it: WorkItemRow, wsName?: string): string {
   const bits = [
     `[${it.status}]`,
     it.title,
+    prog ? `[${prog.done}/${prog.total}]` : "",
     `· ${it.kind}${it.channel ? `/${it.channel}` : ""}`,
     `· ${when}`,
     it.priority !== "normal" ? `· ${it.priority}` : "",
@@ -187,7 +189,8 @@ export function registerCrmTools(server: Pick<McpServer, "registerTool">, key: A
           limit: f.limit,
         });
         const names = new Map((await listWorkspaces(userId, { includeArchived: true })).map((w) => [w.id, w.name]));
-        return text(rows.length ? `${rows.length} item(s):\n${rows.map((r) => itemLine(r, names.get(r.workspaceId ?? ""))).join("\n")}` : "No items match.");
+        const prog = await stepCounts(userId, rows.map((r) => r.id));
+        return text(rows.length ? `${rows.length} item(s):\n${rows.map((r) => itemLine(r, names.get(r.workspaceId ?? ""), prog.get(r.id))).join("\n")}` : "No items match.");
       }),
   );
 
@@ -205,7 +208,8 @@ export function registerCrmTools(server: Pick<McpServer, "registerTool">, key: A
       run(async () => {
         const { workspace, ...input } = addItemSchema.parse(args);
         const it = await addItem(userId, workspace ?? null, input, source);
-        return text(`Added ${it.kind}: ${it.title} [${it.status}]\nid: ${it.id}`);
+        const n = it.template ? (await listSteps(userId, it.id)).length : 0;
+        return text(`Added ${it.kind}: ${it.title} [${it.status}]${n ? `\n${n} steps created (${it.template})` : ""}\nid: ${it.id}`);
       }),
   );
 
@@ -320,6 +324,104 @@ export function registerCrmTools(server: Pick<McpServer, "registerTool">, key: A
       }),
   );
 
+  const tick = z.object({
+    item: z.string().uuid().describe("Item id."),
+    step: z.string().trim().min(1).max(16).describe("Step key, e.g. C5 (see get_item)."),
+    done: z.boolean().default(true),
+    note: z.string().trim().max(500).optional().describe("What was done or the result, one line."),
+    evidenceUrl: z.string().trim().url().max(2000).optional(),
+  });
+  server.registerTool(
+    "tick_step",
+    {
+      title: "Tick a step",
+      description: "Mark one checklist step of an item done (or not done) with an optional note and evidence link. Safe to repeat. The first tick moves a to-do item to in progress.",
+      inputSchema: tick,
+    },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = tick.parse(args);
+        const r = await tickStep(userId, f.item, f.step, { done: f.done, note: f.note, evidenceUrl: f.evidenceUrl }, "mcp");
+        return text(`${f.step} ${f.done ? "done" : "not done"}: ${r.step.label}\n${r.item.title} [${r.item.status}] ${r.done}/${r.total}\nid: ${r.item.id}`);
+      }),
+  );
+
+  const addStepSchema = z.object({
+    item: z.string().uuid(),
+    phase: z.string().trim().min(1).max(60).describe("Group the step belongs to, e.g. \"B. Voice and timing\"."),
+    label: z.string().trim().min(2).max(500),
+    key: z.string().trim().min(1).max(16).optional().describe("Optional short id; generated when omitted."),
+  });
+  server.registerTool(
+    "add_step",
+    { title: "Add a step", description: "Add one custom step to an item's checklist.", inputSchema: addStepSchema },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = addStepSchema.parse(args);
+        const s = await addStep(userId, f.item, { phase: f.phase, label: f.label, key: f.key });
+        return text(`Added step ${s.stepKey}: ${s.label}`);
+      }),
+  );
+
+  server.registerTool(
+    "list_templates",
+    { title: "List templates", description: "The step templates an item can be created from (add_item template=...).", inputSchema: z.object({}), annotations: { readOnlyHint: true } },
+    async () =>
+      guard(key, "crm:read") ??
+      run(async () =>
+        text(
+          Object.values(ITEM_TEMPLATES)
+            .map((t) => `- ${t.key}: ${t.label} (${t.kind}${t.channel ? `/${t.channel}` : ""}, ${t.steps.length} steps, for ${t.workspaceTypes.join(", ")} workspaces)`)
+            .join("\n"),
+        ),
+      ),
+  );
+
+  const applySchema = z.object({ item: z.string().uuid(), template: z.enum(TEMPLATE_KEYS as [string, ...string[]]) });
+  server.registerTool(
+    "apply_template",
+    { title: "Apply a template", description: "Add a template's steps to an existing item. Only missing steps are added; nothing is removed or reset.", inputSchema: applySchema },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = applySchema.parse(args);
+        const r = await applyTemplate(userId, f.item, f.template, source);
+        return text(`${r.added} step(s) added to: ${r.item.title}\nid: ${r.item.id}`);
+      }),
+  );
+
+  const getSchema = z.object({ id: z.string().uuid().describe("Item id.") });
+  server.registerTool(
+    "get_item",
+    { title: "Get item", description: "One item in full: notes, publish state and its checklist steps with who ticked them and when.", inputSchema: getSchema, annotations: { readOnlyHint: true } },
+    async (args: unknown) =>
+      guard(key, "crm:read") ??
+      run(async () => {
+        const { id } = getSchema.parse(args);
+        const it = await findWorkItem(userId, id);
+        if (!it) throw new CrmError("No item with that id.");
+        const steps = await listSteps(userId, id);
+        const done = steps.filter((s) => s.done).length;
+        const L = [itemLine(it, undefined, steps.length ? { done, total: steps.length } : undefined)];
+        if (it.publishStatus) L.push(`publish: ${it.publishStatus}${it.publishedAt ? ` at ${it.publishedAt.toISOString()}` : ""}`);
+        if (it.externalId) L.push(`external id: ${it.externalId}`);
+        if (it.externalUrl) L.push(`link: ${it.externalUrl}`);
+        if (it.template) L.push(`template: ${it.template}`);
+        if (it.notes) L.push(`notes: ${it.notes}`);
+        let phase = "";
+        for (const s of steps) {
+          if (s.phase !== phase) {
+            phase = s.phase;
+            L.push(`\n${phase}`);
+          }
+          const by = s.doneBy ? ` (${s.doneBy}${s.doneAt ? ` ${s.doneAt.toISOString().slice(0, 16)}` : ""})` : "";
+          L.push(`  [${s.done ? "x" : " "}] ${s.stepKey} ${s.label}${by}${s.note ? ` — ${s.note}` : ""}${s.evidenceUrl ? ` <${s.evidenceUrl}>` : ""}`);
+        }
+        return text(L.join("\n"));
+      }),
+  );
 }
 
 export const CRM_TOOL_SCOPES: Record<string, string> = {
@@ -335,4 +437,9 @@ export const CRM_TOOL_SCOPES: Record<string, string> = {
   list_goals: "crm:read",
   set_goal: "crm:write",
   update_goal: "crm:write",
+  tick_step: "crm:write",
+  add_step: "crm:write",
+  apply_template: "crm:write",
+  list_templates: "crm:read",
+  get_item: "crm:read",
 };

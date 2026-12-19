@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   date,
   doublePrecision,
   index,
@@ -196,6 +197,8 @@ export const workItems = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
     /** "manual" | "hermes" | "mcp" | "api" */
     source: text("source").notNull().default("manual"),
+    /** Key of the step template this item was made from (lib/crm/item-templates.ts), e.g. "youtube_video". */
+    template: varchar("template", { length: 32 }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -205,6 +208,34 @@ export const workItems = pgTable(
     index("work_items_user_due_idx").on(t.userId, t.dueDate),
     index("work_items_user_scheduled_idx").on(t.userId, t.scheduledAt),
     index("work_items_publish_due_idx").on(t.publishStatus, t.scheduledAt),
+  ],
+);
+
+/** One checklist step of a work item (a template's steps, or custom ones). */
+export const workItemSteps = pgTable(
+  "work_item_steps",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => workItems.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    phase: varchar("phase", { length: 60 }).notNull(),
+    stepKey: varchar("step_key", { length: 16 }).notNull(),
+    label: text("label").notNull(),
+    done: boolean("done").notNull().default(false),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    /** "manual" | "hermes" | "mcp" | "auto" */
+    doneBy: varchar("done_by", { length: 12 }),
+    note: text("note"),
+    evidenceUrl: text("evidence_url"),
+  },
+  (t) => [
+    uniqueIndex("work_item_steps_item_key_idx").on(t.itemId, t.stepKey),
+    index("work_item_steps_item_pos_idx").on(t.itemId, t.position),
   ],
 );
 
@@ -238,6 +269,8 @@ export type NewWorkspaceRow = typeof workspaces.$inferInsert;
 export type GoalRow = typeof goals.$inferSelect;
 export type NewGoalRow = typeof goals.$inferInsert;
 export type WorkItemRow = typeof workItems.$inferSelect;
+export type WorkItemStepRow = typeof workItemSteps.$inferSelect;
+export type NewWorkItemStepRow = typeof workItemSteps.$inferInsert;
 export type NewWorkItemRow = typeof workItems.$inferInsert;
 export type ActivityRow = typeof activityLog.$inferSelect;
 export type ConnectionRow = typeof workspaceConnections.$inferSelect;

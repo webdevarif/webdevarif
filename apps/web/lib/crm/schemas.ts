@@ -80,6 +80,7 @@ const itemFields = {
 
 export const itemInput = z.object({
   ...itemFields,
+  template: z.preprocess(emptyToUndef, z.string().trim().max(32).optional()).describe("Step template key (see list_templates), e.g. youtube_video. Creates its checklist."),
   kind: itemFields.kind.default("task"),
   status: itemFields.status.default("todo"),
   priority: itemFields.priority.default("normal"),
@@ -87,6 +88,9 @@ export const itemInput = z.object({
 
 export const itemPatch = z.object({
   ...itemFields,
+  publishStatus: z.preprocess(emptyToUndef, z.enum(["scheduled", "publishing", "published", "failed", "manual"]).optional()).describe("scheduled, published, failed or manual (posts and videos)."),
+  publishedAt: z.preprocess(emptyToUndef, z.coerce.date().optional()).describe("When it went public (ISO time)."),
+  externalId: z.preprocess(emptyToUndef, z.string().trim().max(200).optional()).describe("The provider id, e.g. the YouTube video id."),
   title: itemFields.title.optional(),
   kind: itemFields.kind.optional(),
   status: itemFields.status.optional(),

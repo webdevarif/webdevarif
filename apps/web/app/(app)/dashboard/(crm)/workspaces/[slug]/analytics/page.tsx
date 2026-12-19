@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { findWorkspace, listConnections } from "@kit/database";
+import { findWorkspace, listConnections, listSteps, listTemplatedItems } from "@kit/database";
 import { ArrowUpRightIcon, PlugIcon } from "@kit/ui/icons";
 import { cn } from "@kit/ui/lib/utils";
 
@@ -15,6 +15,7 @@ import { PROVIDERS } from "@/lib/crm/channels";
 import { ago } from "@/lib/crm/dates";
 import { toPublic } from "@/lib/crm/public";
 import { GoogleAnalytics } from "@/components/crm/google-view";
+import { VideosInProduction } from "@/components/crm/youtube/videos-in-production";
 import { loadGoogle } from "@/lib/crm/google-data";
 import { loadChannel } from "@/lib/crm/youtube";
 
@@ -38,6 +39,9 @@ export default async function WorkspaceAnalytics({ params }: { params: Promise<{
   const base = `/dashboard/workspaces/${ws.slug}/analytics`;
   const yt = connections.find((c) => c.provider === "youtube");
   const channel = yt ? await loadChannel(yt) : null;
+  const production = await Promise.all(
+    (await listTemplatedItems(user.id, ws.id, "youtube_video")).map(async (item) => ({ item, steps: await listSteps(user.id, item.id) })),
+  );
   const googleConn = connections.find((c) => c.provider === "google");
   const google = googleConn ? await loadGoogle(googleConn) : null;
 
@@ -58,12 +62,17 @@ export default async function WorkspaceAnalytics({ params }: { params: Promise<{
           action={<ConnectDialog workspaceId={ws.id} connections={connections.map(toPublic)} suggest={["youtube"]} label="Connect YouTube" />}
         />
       ) : null}
+      {production.length ? (
+        <div className="mb-3">
+          <VideosInProduction rows={production} />
+        </div>
+      ) : null}
       {google ? (
         <div className="mb-3">
           <GoogleAnalytics live={google} />
         </div>
       ) : null}
-      {summaries.filter(Boolean).length === 0 ? channel || google || ws.type === "youtube" ? null : (
+      {summaries.filter(Boolean).length === 0 ? channel || google || production.length || ws.type === "youtube" ? null : (
         <EmptyState
           title="Nothing connected to measure yet"
           body="Connect a website from the tracker or a Shopify app. Its visitors, installs, MRR and churn then show up here on their own."
