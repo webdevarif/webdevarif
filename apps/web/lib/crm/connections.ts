@@ -25,6 +25,16 @@ import {
   sealTokens,
   type PinTokens,
 } from "./pinterest";
+import {
+  accessTokenFor,
+  clearGooglePending,
+  GoogleError,
+  listGa4Properties,
+  listSearchConsoleSites,
+  openGrant,
+  readGooglePending,
+  sealGrant,
+} from "./google";
 import { resolveChannel, YoutubeError } from "./youtube";
 
 /**
@@ -197,6 +207,25 @@ export async function listAccounts(
       }
       return boards.map((b) => ({ id: b.id, label: b.name, hint: b.privacy?.toLowerCase() }));
     }
+    case "google": {
+      const grant = await readGooglePending();
+      if (!grant) throw new ChannelError("The Google sign-in timed out. Press Continue with Google again.");
+      try {
+        const token = await accessTokenFor(grant);
+        const [ga4, gsc] = await Promise.all([
+          grant.scopes.includes("analytics.readonly") ? listGa4Properties(token) : [],
+          grant.scopes.includes("webmasters.readonly") ? listSearchConsoleSites(token).catch(() => []) : [],
+        ]);
+        if (!ga4.length && !gsc.length) throw new ChannelError("This Google account has no Analytics properties or Search Console sites.");
+        return [
+          ...ga4.map((o) => ({ id: `ga4:${o.id}`, label: o.label, hint: `GA4 · ${o.hint ?? ""}`.trim() })),
+          ...gsc.map((o) => ({ id: `gsc:${o.id}`, label: o.label, hint: `Search Console · ${o.hint ?? ""}`.trim() })),
+        ];
+      } catch (err) {
+        if (err instanceof GoogleError) throw new ChannelError(err.message);
+        throw err;
+      }
+    }
     case "website": {
       // An empty list is fine: the connect dialog offers "Add a new website".
       const projects = await listTrackedProjects(userId);
@@ -287,6 +316,20 @@ export async function verifyAccount(
         config: { board: board.label, username, env: a.tokens?.env ?? "production", oauth: Boolean(a.tokens) },
       };
     }
+    case "google": {
+      const grant = await readGooglePending();
+      if (!grant) throw new ChannelError("The Google sign-in timed out. Press Continue with Google again.");
+      if (!isEncryptionConfigured()) throw new ChannelError("This server has no SHOPIFY_ENCRYPTION_KEY, so tokens cannot be stored safely.");
+      const picks = String(selectedId ?? "").split("|").filter(Boolean);
+      const ga4 = picks.find((p) => p.startsWith("ga4:"))?.slice(4) ?? null;
+      const gsc = picks.find((p) => p.startsWith("gsc:"))?.slice(4) ?? null;
+      if (!ga4 && !gsc) throw new ChannelError("Pick a Google Analytics property, a Search Console site, or both.");
+      const options = (await listAccounts(userId, "google", fields)) ?? [];
+      const name = (k: string, id: string | null) => options.find((o) => o.id === `${k}:${id}`)?.label ?? id;
+      await clearGooglePending();
+      const parts = [ga4 ? `GA4 ${name("ga4", ga4)}` : null, gsc ? `Search Console ${name("gsc", gsc)}` : null].filter(Boolean);
+      return { externalId: `${ga4 ?? ""}|${gsc ?? ""}`, label: parts.join(" + "), secret: sealGrant(grant), config: { ga4, gsc, email: grant.email } };
+    }
     case "x":
     case "tiktok": {
       const handle = `@${need(fields, "handle", "Your handle").replace(/^@/, "")}`;
@@ -320,6 +363,16 @@ export async function recheckConnection(conn: ConnectionRow): Promise<{ ok: bool
       case "youtube":
         await call(`https://www.googleapis.com/youtube/v3/channels?part=id&id=${conn.externalId}&key=${token}`);
         break;
+      case "google": {
+        if (!conn.secret) throw new ChannelError("This connection has no Google access. Reconnect it.");
+        try {
+          await accessTokenFor(openGrant(conn.secret));
+        } catch (err) {
+          if (err instanceof GoogleError) throw new ChannelError(err.message);
+          throw err;
+        }
+        break;
+      }
       case "pinterest": {
         const a = await pinterestAccess(conn);
         await call(`${a.host}/v5/user_account`, { headers: { Authorization: `Bearer ${a.token}` } });

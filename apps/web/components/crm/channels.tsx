@@ -21,6 +21,7 @@ import {
   listAccountsAction,
   testConnectionAction,
 } from "@/app/(app)/dashboard/_crm/channel-actions";
+import { GoogleConnect } from "./google-connect";
 import { PinterestConnect } from "./pinterest-connect";
 import { WebsiteConnect } from "./sites/website-connect";
 import { PROVIDERS, type Provider, type ProviderId, type PublicConnection } from "@/lib/crm/channels";
@@ -184,9 +185,11 @@ export function ConnectDialog({
   const pathname = usePathname();
   const params = useSearchParams();
   // Pinterest sends the user back here (?connect=pinterest) once they have pressed Allow.
-  const resume = params.get("connect") === "pinterest";
+  // Only the header button reopens the dialog (the empty-state button would open a second one).
+  const target = label === "Connect" ? params.get("connect") : null;
+  const resume = target === "pinterest" || target === "google";
   const [open, setOpen] = useState(resume);
-  const [step, setStep] = useState<Step>(resume ? { kind: "form", provider: "pinterest" } : { kind: "pick" });
+  const [step, setStep] = useState<Step>(resume ? { kind: "form", provider: target as ProviderId } : { kind: "pick" });
   const close = () => {
     setOpen(false);
     if (params.get("connect")) router.replace(pathname);
@@ -252,6 +255,15 @@ export function ConnectDialog({
               onBack={() => setStep({ kind: "pick" })}
               onDone={close}
               onManual={() => setStep({ kind: "form", provider: "pinterest", manual: true })}
+            />
+          ) : step.provider === "google" ? (
+            <GoogleConnect
+              workspaceId={workspaceId}
+              provider={PROVIDERS.google}
+              resume={resume}
+              error={params.get("google_error")}
+              onBack={() => setStep({ kind: "pick" })}
+              onDone={close}
             />
           ) : step.provider === "website" ? (
             <WebsiteConnect

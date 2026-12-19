@@ -18,6 +18,7 @@ export type ProviderId =
   | "linkedin"
   | "youtube"
   | "pinterest"
+  | "google"
   | "x"
   | "tiktok"
   | "website"
@@ -50,7 +51,7 @@ export type Provider = {
   logo: string | null;
   color: string;
   group: "social" | "data";
-  connect: "meta" | "token" | "handle" | "internal";
+  connect: "meta" | "token" | "handle" | "internal" | "oauth";
   publish: "api" | "manual" | "none";
   /** One line under the name in the connect menu. */
   blurb: string;
@@ -242,6 +243,19 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
     connect: "internal",
     publish: "none",
     blurb: "Visitors, pages and sessions from the tracker",
+    connectFields: [],
+    postFields: [],
+    itemKind: "post",
+  },
+  google: {
+    id: "google",
+    name: "Google Analytics & Search Console",
+    logo: "/brand/google.svg",
+    color: "#4285F4",
+    group: "data",
+    connect: "oauth",
+    publish: "none",
+    blurb: "Visitors from GA4 and search clicks from Search Console, read only",
     connectFields: [],
     postFields: [],
     itemKind: "post",

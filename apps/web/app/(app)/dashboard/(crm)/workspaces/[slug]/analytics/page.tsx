@@ -14,6 +14,8 @@ import { appSummary, siteSummary, type AppSummary, type SiteSummary } from "@/li
 import { PROVIDERS } from "@/lib/crm/channels";
 import { ago } from "@/lib/crm/dates";
 import { toPublic } from "@/lib/crm/public";
+import { GoogleAnalytics } from "@/components/crm/google-view";
+import { loadGoogle } from "@/lib/crm/google-data";
 import { loadChannel } from "@/lib/crm/youtube";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +38,8 @@ export default async function WorkspaceAnalytics({ params }: { params: Promise<{
   const base = `/dashboard/workspaces/${ws.slug}/analytics`;
   const yt = connections.find((c) => c.provider === "youtube");
   const channel = yt ? await loadChannel(yt) : null;
+  const googleConn = connections.find((c) => c.provider === "google");
+  const google = googleConn ? await loadGoogle(googleConn) : null;
 
   return (
     <PageShell>
@@ -54,11 +58,16 @@ export default async function WorkspaceAnalytics({ params }: { params: Promise<{
           action={<ConnectDialog workspaceId={ws.id} connections={connections.map(toPublic)} suggest={["youtube"]} label="Connect YouTube" />}
         />
       ) : null}
-      {summaries.filter(Boolean).length === 0 ? channel || ws.type === "youtube" ? null : (
+      {google ? (
+        <div className="mb-3">
+          <GoogleAnalytics live={google} />
+        </div>
+      ) : null}
+      {summaries.filter(Boolean).length === 0 ? channel || google || ws.type === "youtube" ? null : (
         <EmptyState
           title="Nothing connected to measure yet"
           body="Connect a website from the tracker or a Shopify app. Its visitors, installs, MRR and churn then show up here on their own."
-          action={<ConnectDialog workspaceId={ws.id} connections={connections.map(toPublic)} suggest={["website", "shopify_app"]} label="Connect a source" />}
+          action={<ConnectDialog workspaceId={ws.id} connections={connections.map(toPublic)} suggest={["website", "shopify_app", "google"]} label="Connect a source" />}
         />
       ) : (
         <div className="grid grid-cols-1 gap-3">

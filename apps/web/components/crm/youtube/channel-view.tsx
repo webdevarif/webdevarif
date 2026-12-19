@@ -97,8 +97,8 @@ export function ChannelStrip({ live, href }: { live: ChannelLive; href?: string 
 
 // ─── Growth chart ─────────────────────────────────────────────────────
 
-function Growth({ title, points, field }: { title: string; points: { day: string; v: number }[]; field: string }) {
-  const W = 560;
+export function Growth({ title, points, field }: { title: string; points: { day: string; v: number }[]; field: string }) {
+  const W = 1000;
   const H = 150;
   const pad = { l: 8, r: 8, t: 12, b: 8 };
   const enough = points.length >= 2;
