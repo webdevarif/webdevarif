@@ -48,9 +48,9 @@ export async function checkWentPublic(now = new Date()): Promise<PublicCheck> {
         continue;
       }
       const at = v.publishedAt ?? now;
-      await editItem(it.userId, it.id, { publishStatus: "published", publishedAt: at, externalId: vid, status: "done" }, "api");
+      await editItem(it.userId, it.id, { publishStatus: "published", publishedAt: at.toISOString(), externalId: vid }, "api");
       if (it.template) {
-        await tickStep(it.userId, it.id, "H4", { done: true, note: `public per YouTube Data API ${at.toISOString().slice(0, 16)}Z` }, "auto").catch(() => null);
+        await tickStep(it.userId, it.id, "H4", { done: true, note: `public per YouTube Data API ${at.toISOString().slice(0, 16)}Z` }, "auto").catch((e) => console.error("[auto-public] H4", e instanceof Error ? e.message : e));
       }
       await logActivity({ userId: it.userId, workspaceId: it.workspaceId, itemId: it.id, kind: "video_public", summary: `Went public: ${it.title}`, source: "system" });
       out.wentPublic += 1;

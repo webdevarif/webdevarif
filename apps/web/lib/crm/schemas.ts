@@ -76,6 +76,7 @@ const itemFields = {
   channel: z.preprocess(emptyToUndef, z.enum(CHANNELS).optional()).describe("Where it goes (posts/videos)."),
   notes: z.preprocess(emptyToUndef, z.string().trim().max(5000).optional()),
   externalUrl: z.preprocess(emptyToUndef, z.string().trim().url().max(2000).optional()).describe("Link to the result."),
+  scheduledAt: z.preprocess(emptyToUndef, z.string().datetime({ offset: true }).optional()).describe("Exact time as an ISO time with offset, e.g. 2026-12-20T22:00:00+06:00. Wins over scheduledDay + scheduledTime."),
 };
 
 export const itemInput = z.object({
@@ -89,7 +90,8 @@ export const itemInput = z.object({
 export const itemPatch = z.object({
   ...itemFields,
   publishStatus: z.preprocess(emptyToUndef, z.enum(["scheduled", "publishing", "published", "failed", "manual"]).optional()).describe("scheduled, published, failed or manual (posts and videos)."),
-  publishedAt: z.preprocess(emptyToUndef, z.coerce.date().optional()).describe("When it went public (ISO time)."),
+  publishedAt: z.preprocess(emptyToUndef, z.string().datetime({ offset: true }).optional()).describe("When it went public: an ISO time with offset, e.g. 2026-12-20T22:00:00+06:00."),
+  appendNote: z.preprocess(emptyToUndef, z.string().trim().max(1000).optional()).describe("Adds a dated line to the notes without replacing them."),
   externalId: z.preprocess(emptyToUndef, z.string().trim().max(200).optional()).describe("The provider id, e.g. the YouTube video id."),
   title: itemFields.title.optional(),
   kind: itemFields.kind.optional(),

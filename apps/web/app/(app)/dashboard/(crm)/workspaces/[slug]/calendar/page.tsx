@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 
-import { findWorkspace, listConnections, listWorkItems, listWorkspaces, stepCounts } from "@kit/database";
+import { findWorkspace, listConnections, listOpenSteps, listWorkItems, listWorkspaces, stepCounts } from "@kit/database";
 
 import { DayPanel } from "@/components/crm/calendar/day-panel";
 import { MonthGrid, itemDay, monthOf, monthRange } from "@/components/crm/calendar/month-grid";
@@ -37,6 +37,11 @@ export default async function WorkspaceCalendar({
   ]);
   const overdue = selected === t ? await listWorkItems(user.id, { workspaceId: ws.id, overdueBefore: t, limit: 30 }) : [];
   const progress = await stepCounts(user.id, [...items, ...overdue].map((i) => i.id));
+  const dueSteps = (await listOpenSteps(user.id, { workspaceId: ws.id, to: end, withDueOnly: true })).filter((s) => s.dueDate);
+  const ghosts = dueSteps.filter((s) => s.dueDate! >= start).map((s) => ({ itemId: s.itemId, title: s.title, stepKey: s.stepKey, label: s.label, owner: s.owner, dueDate: s.dueDate! }));
+  const panelSteps = dueSteps
+    .filter((s) => s.dueDate === selected || (selected === t && s.dueDate! < t))
+    .map((s) => ({ itemId: s.itemId, title: s.title, stepKey: s.stepKey, label: s.label, owner: s.owner, dueDate: s.dueDate!, late: s.dueDate! < t }));
   const conns = connections.map(toPublic);
   const social = conns.filter((c) => PROVIDERS[c.provider]?.group === "social");
   const color = colorOf(ws.color).solid;
@@ -69,6 +74,7 @@ export default async function WorkspaceCalendar({
           taskWorkspace={ws.slug}
           connectHref={`/dashboard/workspaces/${ws.slug}/settings#connections`}
           progress={progress}
+          ghosts={ghosts}
         />
         <DayPanel
           day={selected}
@@ -78,6 +84,7 @@ export default async function WorkspaceCalendar({
           connectionLabel={new Map(conns.map((c) => [c.id, c.label]))}
           progress={progress}
           overdue={overdue}
+          steps={panelSteps}
         />
       </div>
     </PageShell>

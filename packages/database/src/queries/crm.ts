@@ -436,7 +436,7 @@ export async function updateStep(
   userId: string,
   itemId: string,
   stepKey: string,
-  patch: Partial<Pick<WorkItemStepRow, "done" | "doneAt" | "doneBy" | "note" | "evidenceUrl">>,
+  patch: Partial<Pick<WorkItemStepRow, "done" | "doneAt" | "doneBy" | "note" | "evidenceUrl" | "na" | "owner" | "dueDate">>,
 ): Promise<WorkItemStepRow | null> {
   const [row] = await db
     .update(workItemSteps)
@@ -454,7 +454,7 @@ export async function stepCounts(userId: string, itemIds: string[]): Promise<Map
     .select({
       itemId: workItemSteps.itemId,
       total: sql<number>`count(*)::int`,
-      done: sql<number>`count(*) filter (where ${workItemSteps.done})::int`,
+      done: sql<number>`count(*) filter (where ${workItemSteps.done} or ${workItemSteps.na})::int`,
     })
     .from(workItemSteps)
     .where(and(eq(workItemSteps.userId, userId), inArray(workItemSteps.itemId, itemIds)))
@@ -483,10 +483,89 @@ export async function listVideosAwaitingPublic(now: Date, limit = 50): Promise<W
         eq(workItems.channel, "youtube"),
         inArray(workItems.status, ["todo", "doing"]),
         or(sql`${workItems.publishStatus} is null`, eq(workItems.publishStatus, "scheduled")),
+        sql`(${workItems.externalId} is not null or ${workItems.externalUrl} is not null)`,
         isNotNull(workItems.scheduledAt),
         lte(workItems.scheduledAt, now),
       ),
     )
     .orderBy(asc(workItems.scheduledAt))
     .limit(limit);
+}
+
+/** Several step updates in one transaction (all or nothing). */
+export async function updateStepsTx(
+  userId: string,
+  itemId: string,
+  updates: { stepKey: string; patch: Partial<Pick<WorkItemStepRow, "done" | "doneAt" | "doneBy" | "note" | "evidenceUrl" | "na" | "owner" | "dueDate">> }[],
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    for (const u of updates) {
+      await tx
+        .update(workItemSteps)
+        .set(u.patch)
+        .where(and(eq(workItemSteps.userId, userId), eq(workItemSteps.itemId, itemId), eq(workItemSteps.stepKey, u.stepKey)));
+    }
+  });
+}
+
+export type OpenStepRow = {
+  itemId: string;
+  title: string;
+  workspaceId: string | null;
+  itemStatus: string;
+  scheduledAt: Date | null;
+  stepKey: string;
+  label: string;
+  owner: string;
+  dueDate: string | null;
+};
+
+/** Steps still to do (not done, not n/a) on live items, with the item they belong to. */
+export async function listOpenSteps(
+  userId: string,
+  f: { workspaceId?: string; owner?: string; dueBefore?: string; from?: string; to?: string; withDueOnly?: boolean; limit?: number } = {},
+): Promise<OpenStepRow[]> {
+  const parts = [
+    eq(workItemSteps.userId, userId),
+    eq(workItemSteps.done, false),
+    eq(workItemSteps.na, false),
+    inArray(workItems.status, ["todo", "doing"]),
+  ];
+  if (f.workspaceId) parts.push(eq(workItems.workspaceId, f.workspaceId));
+  if (f.owner) parts.push(eq(workItemSteps.owner, f.owner));
+  if (f.dueBefore) parts.push(sql`${workItemSteps.dueDate} is not null and ${workItemSteps.dueDate} <= ${f.dueBefore}::date`);
+  if (f.from) parts.push(sql`${workItemSteps.dueDate} >= ${f.from}::date`);
+  if (f.to) parts.push(sql`${workItemSteps.dueDate} <= ${f.to}::date`);
+  if (f.withDueOnly) parts.push(sql`${workItemSteps.dueDate} is not null`);
+  return db
+    .select({
+      itemId: workItems.id,
+      title: workItems.title,
+      workspaceId: workItems.workspaceId,
+      itemStatus: workItems.status,
+      scheduledAt: workItems.scheduledAt,
+      stepKey: workItemSteps.stepKey,
+      label: workItemSteps.label,
+      owner: workItemSteps.owner,
+      dueDate: workItemSteps.dueDate,
+    })
+    .from(workItemSteps)
+    .innerJoin(workItems, eq(workItems.id, workItemSteps.itemId))
+    .where(and(...parts))
+    .orderBy(sql`${workItemSteps.dueDate} asc nulls last`, asc(workItems.scheduledAt), asc(workItemSteps.position))
+    .limit(f.limit ?? 300);
+}
+
+/** Every item that carries a step template and is still open (any workspace). */
+export async function listActiveTemplatedItems(userId: string): Promise<WorkItemRow[]> {
+  return db
+    .select()
+    .from(workItems)
+    .where(and(eq(workItems.userId, userId), isNotNull(workItems.template), inArray(workItems.status, ["todo", "doing"])))
+    .orderBy(asc(workItems.scheduledAt));
+}
+
+export async function deleteWorkItem(userId: string, id: string): Promise<boolean> {
+  const gone = await db.delete(workItems).where(and(eq(workItems.userId, userId), eq(workItems.id, id))).returning({ id: workItems.id });
+  return gone.length > 0;
 }

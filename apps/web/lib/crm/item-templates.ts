@@ -6,7 +6,11 @@
  * step keys are stable ids: Hermes ticks steps by key, so never rename one.
  */
 
-export type TemplateStep = { key: string; phase: string; label: string };
+export type StepOwner = "hermes" | "argus" | "arif";
+export const STEP_OWNERS: StepOwner[] = ["hermes", "argus", "arif"];
+
+/** dueOffsetDays counts from the item's scheduled day (0 = that day, 7 = a week later). */
+export type TemplateStep = { key: string; phase: string; label: string; owner: StepOwner; dueOffsetDays?: number };
 
 export type ItemTemplate = {
   key: string;
@@ -18,7 +22,17 @@ export type ItemTemplate = {
   steps: TemplateStep[];
 };
 
-const step = ([key, phase, label]: [string, string, string]): TemplateStep => ({ key, phase, label });
+const ARGUS = new Set(["A3", "C5", "D5", "E7", "F3", "G11"]);
+const ARIF = new Set(["G1", "F4", "G2", "D4", "G10", "H5"]);
+const OFFSET: Record<string, number> = { H5: 0, I1: 3, I2: 7, I3: 7 };
+
+const step = ([key, phase, label]: [string, string, string]): TemplateStep => ({
+  key,
+  phase,
+  label,
+  owner: ARGUS.has(key) ? "argus" : ARIF.has(key) ? "arif" : "hermes",
+  ...(key in OFFSET ? { dueOffsetDays: OFFSET[key] } : {}),
+});
 
 const YOUTUBE_VIDEO: [string, string, string][] = [
     ["A1", "A. Idea and script", "Idea logged in qa/IDEAS.md (own question, primary source, filters: no advice, halal-safe, no kids)"],

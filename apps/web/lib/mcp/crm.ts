@@ -3,7 +3,7 @@ import "server-only";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-import { findWorkItem, listActivity, listGoals, listSteps, listWorkItems, listWorkspaces, stepCounts, type ApiKeyRow, type WorkItemRow } from "@kit/database";
+import { findWorkItem, listActiveTemplatedItems, listActivity, listGoals, listOpenSteps, listSteps, listWorkItems, listWorkspaces, stepCounts, type ApiKeyRow, type WorkItemRow } from "@kit/database";
 
 import { fmtDay, fmtTime, relDay } from "@/lib/crm/dates";
 import { fmtNum, goalProgress } from "@/lib/crm/format";
@@ -19,7 +19,7 @@ import {
   workspacePatch,
 } from "@/lib/crm/schemas";
 import { ITEM_TEMPLATES, TEMPLATE_KEYS } from "@/lib/crm/item-templates";
-import { CrmError, addGoal, addItem, addNote, addStep, addWorkspace, applyTemplate, editGoal, editItem, editWorkspace, requireWorkspace, tickStep } from "@/lib/crm/service";
+import { CrmError, STEP_BY, addGoal, addItem, addNote, addStep, addWorkspace, applyTemplate, editGoal, editItem, editWorkspace, removeItem, requireWorkspace, tickSteps } from "@/lib/crm/service";
 
 /**
  * The CRM over MCP: Hermes (or any agent) reads where things stand and
@@ -96,6 +96,17 @@ export function registerCrmTools(server: Pick<McpServer, "registerTool">, key: A
           );
         }
         L.push("", `Today (${o.todayItems.length}):`, ...(o.todayItems.length ? o.todayItems.map((i) => itemLine(i, wsName.get(i.workspaceId ?? ""))) : ["- nothing planned"]));
+        const vids = await listActiveTemplatedItems(userId);
+        if (vids.length) {
+          const prog = await stepCounts(userId, vids.map((v) => v.id));
+          L.push("", `Videos in production (${vids.length}):`);
+          for (const v of vids) {
+            const p = prog.get(v.id);
+            const nx = (await listSteps(userId, v.id)).find((x) => !x.done && !x.na);
+            const at = v.scheduledAt ? ` · goes out ${new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dhaka" }).format(v.scheduledAt)} Dhaka${v.publishStatus === "published" ? " (public)" : ""}` : "";
+            L.push(`- ${v.title.replace(/^YT\s*·\s*/i, "")} [${p?.done ?? 0}/${p?.total ?? 0}]${at}${nx ? ` · next ${nx.stepKey} ${nx.label} (${nx.owner})` : ""}`);
+          }
+        }
         L.push("", `Overdue (${o.overdue.length}):`, ...(o.overdue.length ? o.overdue.map((i) => itemLine(i, wsName.get(i.workspaceId ?? ""))) : ["- none"]));
         L.push("", `Next 7 days (${o.upcoming.length}):`, ...(o.upcoming.length ? o.upcoming.map((i) => itemLine(i, wsName.get(i.workspaceId ?? ""))) : ["- nothing scheduled"]));
         L.push("", `Goals (${o.goals.length}):`);
@@ -324,10 +335,14 @@ export function registerCrmTools(server: Pick<McpServer, "registerTool">, key: A
       }),
   );
 
+  const stepBy = z.enum(STEP_BY as [string, ...string[]]).optional().describe("Who did it: hermes, argus, arif, auto, manual. Defaults to mcp.");
+  const stepState = z.enum(["done", "todo", "na"]).optional().describe("done, todo (un-tick) or na (not applicable, needs a note). Overrides done.");
   const tick = z.object({
     item: z.string().uuid().describe("Item id."),
     step: z.string().trim().min(1).max(16).describe("Step key, e.g. C5 (see get_item)."),
     done: z.boolean().default(true),
+    state: stepState,
+    by: stepBy,
     note: z.string().trim().max(500).optional().describe("What was done or the result, one line."),
     evidenceUrl: z.string().trim().url().max(2000).optional(),
   });
@@ -335,15 +350,78 @@ export function registerCrmTools(server: Pick<McpServer, "registerTool">, key: A
     "tick_step",
     {
       title: "Tick a step",
-      description: "Mark one checklist step of an item done (or not done) with an optional note and evidence link. Safe to repeat. The first tick moves a to-do item to in progress.",
+      description: "Mark one checklist step done, not done, or n/a with an optional note and evidence link. Safe to repeat. The first tick moves a to-do item to in progress; when every step is done or n/a the item is done.",
       inputSchema: tick,
     },
     async (args: unknown) =>
       guard(key, "crm:write") ??
       run(async () => {
         const f = tick.parse(args);
-        const r = await tickStep(userId, f.item, f.step, { done: f.done, note: f.note, evidenceUrl: f.evidenceUrl }, "mcp");
-        return text(`${f.step} ${f.done ? "done" : "not done"}: ${r.step.label}\n${r.item.title} [${r.item.status}] ${r.done}/${r.total}\nid: ${r.item.id}`);
+        const r = await tickSteps(userId, f.item, [{ step: f.step, done: f.done, state: f.state, note: f.note, evidenceUrl: f.evidenceUrl, by: f.by as never }], "mcp");
+        return text(`${r.lines.join("\n")}\n${r.item.title} [${r.item.status}] ${r.done}/${r.total}\nid: ${r.item.id}`);
+      }),
+  );
+
+  const ticks = z.object({
+    item: z.string().uuid().describe("Item id."),
+    steps: z
+      .array(
+        z.object({
+          step: z.string().trim().min(1).max(16),
+          done: z.boolean().default(true),
+          state: stepState,
+          by: stepBy,
+          note: z.string().trim().max(500).optional(),
+          evidenceUrl: z.string().trim().url().max(2000).optional(),
+        }),
+      )
+      .min(1)
+      .max(60),
+    by: stepBy,
+  });
+  server.registerTool(
+    "tick_steps",
+    {
+      title: "Tick many steps",
+      description: "Several steps of one item in one call and one transaction (all or nothing). Each: step, state done|todo|na (or done boolean), optional note, evidenceUrl, by. Returns one line per step and the new done/total.",
+      inputSchema: ticks,
+    },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = ticks.parse(args);
+        const r = await tickSteps(userId, f.item, f.steps.map((x) => ({ ...x, by: (x.by ?? f.by) as never })), "mcp");
+        return text(`${r.lines.join("\n")}\n${r.item.title} [${r.item.status}] ${r.done}/${r.total}\nid: ${r.item.id}`);
+      }),
+  );
+
+  const openSchema = z.object({
+    workspace: z.string().trim().optional().describe("Workspace name, slug or id."),
+    owner: z.enum(["hermes", "argus", "arif"]).optional(),
+    dueBefore: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("YYYY-MM-DD: only steps due on or before this day."),
+  });
+  server.registerTool(
+    "list_open_steps",
+    { title: "Open steps", description: "Checklist steps still to do on live items. Filter by workspace, owner (who is waited on) and dueBefore. This answers \"what is waiting for Arif?\".", inputSchema: openSchema, annotations: { readOnlyHint: true } },
+    async (args: unknown) =>
+      guard(key, "crm:read") ??
+      run(async () => {
+        const f = openSchema.parse(args);
+        const ws = f.workspace ? await requireWorkspace(userId, f.workspace) : null;
+        const rows = await listOpenSteps(userId, { workspaceId: ws?.id, owner: f.owner, dueBefore: f.dueBefore });
+        return text(rows.length ? `${rows.length} open step(s):\n${rows.map((r) => `- ${r.title.replace(/^YT\s*·\s*/i, "")} · ${r.stepKey} ${r.label} · owner ${r.owner}${r.dueDate ? ` · due ${r.dueDate}` : ""}\n  item: ${r.itemId}`).join("\n")}` : "No open steps match.");
+      }),
+  );
+
+  const delSchema = z.object({ id: z.string().uuid(), confirm: z.boolean().default(false).describe("Must be true.") });
+  server.registerTool(
+    "delete_item",
+    { title: "Delete item", description: "Permanently delete an item that is already dropped (and its steps). Needs confirm: true.", inputSchema: delSchema, annotations: { destructiveHint: true } },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = delSchema.parse(args);
+        return text(`Deleted: ${await removeItem(userId, f.id, f.confirm)}`);
       }),
   );
 
@@ -352,6 +430,8 @@ export function registerCrmTools(server: Pick<McpServer, "registerTool">, key: A
     phase: z.string().trim().min(1).max(60).describe("Group the step belongs to, e.g. \"B. Voice and timing\"."),
     label: z.string().trim().min(2).max(500),
     key: z.string().trim().min(1).max(16).optional().describe("Optional short id; generated when omitted."),
+    owner: z.enum(["hermes", "argus", "arif"]).optional(),
+    dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   });
   server.registerTool(
     "add_step",
@@ -360,7 +440,7 @@ export function registerCrmTools(server: Pick<McpServer, "registerTool">, key: A
       guard(key, "crm:write") ??
       run(async () => {
         const f = addStepSchema.parse(args);
-        const s = await addStep(userId, f.item, { phase: f.phase, label: f.label, key: f.key });
+        const s = await addStep(userId, f.item, { phase: f.phase, label: f.label, key: f.key, owner: f.owner, dueDate: f.dueDate });
         return text(`Added step ${s.stepKey}: ${s.label}`);
       }),
   );
@@ -392,24 +472,34 @@ export function registerCrmTools(server: Pick<McpServer, "registerTool">, key: A
       }),
   );
 
-  const getSchema = z.object({ id: z.string().uuid().describe("Item id.") });
+  const getSchema = z.object({ id: z.string().uuid().describe("Item id."), compact: z.boolean().default(false).describe("Only a progress line per phase and the open steps.") });
   server.registerTool(
     "get_item",
     { title: "Get item", description: "One item in full: notes, publish state and its checklist steps with who ticked them and when.", inputSchema: getSchema, annotations: { readOnlyHint: true } },
     async (args: unknown) =>
       guard(key, "crm:read") ??
       run(async () => {
-        const { id } = getSchema.parse(args);
+        const { id, compact } = getSchema.parse(args);
         const it = await findWorkItem(userId, id);
         if (!it) throw new CrmError("No item with that id.");
         const steps = await listSteps(userId, id);
-        const done = steps.filter((s) => s.done).length;
+        const done = steps.filter((s) => s.done || s.na).length;
         const L = [itemLine(it, undefined, steps.length ? { done, total: steps.length } : undefined)];
         if (it.publishStatus) L.push(`publish: ${it.publishStatus}${it.publishedAt ? ` at ${it.publishedAt.toISOString()}` : ""}`);
         if (it.externalId) L.push(`external id: ${it.externalId}`);
         if (it.externalUrl) L.push(`link: ${it.externalUrl}`);
         if (it.template) L.push(`template: ${it.template}`);
         if (it.notes) L.push(`notes: ${it.notes}`);
+        if (compact) {
+          for (const ph of [...new Set(steps.map((s) => s.phase))]) {
+            const l = steps.filter((s) => s.phase === ph);
+            L.push(`${ph}: ${l.filter((s) => s.done || s.na).length}/${l.length}`);
+          }
+          const open = steps.filter((s) => !s.done && !s.na);
+          L.push(open.length ? `Open (${open.length}):` : "No open steps.");
+          for (const s of open) L.push(`  ${s.stepKey} ${s.label} · ${s.owner}${s.dueDate ? ` · due ${s.dueDate}` : ""}`);
+          return text(L.join("\n"));
+        }
         let phase = "";
         for (const s of steps) {
           if (s.phase !== phase) {
@@ -417,7 +507,7 @@ export function registerCrmTools(server: Pick<McpServer, "registerTool">, key: A
             L.push(`\n${phase}`);
           }
           const by = s.doneBy ? ` (${s.doneBy}${s.doneAt ? ` ${s.doneAt.toISOString().slice(0, 16)}` : ""})` : "";
-          L.push(`  [${s.done ? "x" : " "}] ${s.stepKey} ${s.label}${by}${s.note ? ` — ${s.note}` : ""}${s.evidenceUrl ? ` <${s.evidenceUrl}>` : ""}`);
+          L.push(`  [${s.na ? "n/a" : s.done ? "x" : " "}] ${s.stepKey} ${s.label} · ${s.owner}${s.dueDate ? ` · due ${s.dueDate}` : ""}${by}${s.note ? ` — ${s.note}` : ""}${s.evidenceUrl ? ` <${s.evidenceUrl}>` : ""}`);
         }
         return text(L.join("\n"));
       }),
@@ -438,6 +528,9 @@ export const CRM_TOOL_SCOPES: Record<string, string> = {
   set_goal: "crm:write",
   update_goal: "crm:write",
   tick_step: "crm:write",
+  tick_steps: "crm:write",
+  list_open_steps: "crm:read",
+  delete_item: "crm:write",
   add_step: "crm:write",
   apply_template: "crm:write",
   list_templates: "crm:read",

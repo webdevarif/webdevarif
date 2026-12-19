@@ -5,7 +5,7 @@ import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, FlagIcon, PlayGlyphIcon }
 import { cn } from "@kit/ui/lib/utils";
 
 import { addDays, dayOf, fmtTime } from "@/lib/crm/dates";
-import { displayTitle } from "@/lib/crm/item-display";
+import { dhakaTime, displayTitle, easternTime } from "@/lib/crm/item-display";
 import { PROVIDERS, type ProviderId } from "@/lib/crm/channels";
 import { colorOf } from "@/lib/crm/palette";
 
@@ -48,6 +48,8 @@ const isPending = (it: WorkItemRow) => it.publishStatus === "scheduled" || it.pu
  * bottom a green tick count for what went out and an orange count for what
  * is still left. Past days are read-only; today and later open the plan menu.
  */
+export type GhostStep = { itemId: string; title: string; stepKey: string; label: string; owner: string; dueDate: string };
+
 export function MonthGrid({
   ym,
   today,
@@ -60,6 +62,7 @@ export function MonthGrid({
   workspaces,
   connectHref,
   progress,
+  ghosts,
 }: {
   ym: string;
   today: string;
@@ -74,8 +77,12 @@ export function MonthGrid({
   connectHref?: string;
   /** done / total steps per item id. */
   progress?: Map<string, { done: number; total: number }>;
+  /** Open steps with a due day, shown as small ghost entries on that day. */
+  ghosts?: GhostStep[];
 }) {
   const { start } = monthRange(ym);
+  const ghostsByDay = new Map<string, GhostStep[]>();
+  for (const g of ghosts ?? []) ghostsByDay.set(g.dueDate, [...(ghostsByDay.get(g.dueDate) ?? []), g]);
   const byDay = new Map<string, WorkItemRow[]>();
   for (const it of items) {
     if (it.status === "dropped") continue;
@@ -118,7 +125,7 @@ export function MonthGrid({
             !inMonth && "opacity-55",
             day === selected && "bg-[#fff6f0] ring-1 ring-inset ring-[#ffcfb6]",
           );
-          const content = <CellContent day={day} today={today} list={list} workspaceColor={workspaceColor} progress={progress} />;
+          const content = <CellContent day={day} today={today} list={list} workspaceColor={workspaceColor} progress={progress} ghosts={ghostsByDay.get(day)} />;
           return past ? (
             <Link key={day} href={hrefFor({ d: day })} scroll={false} className={cellClass} aria-label={`${day}, ${list.length} items`}>
               {content}
@@ -150,12 +157,14 @@ function CellContent({
   list,
   workspaceColor,
   progress,
+  ghosts,
 }: {
   day: string;
   today: string;
   list: WorkItemRow[];
   workspaceColor?: (workspaceId: string | null) => string;
   progress?: Map<string, { done: number; total: number }>;
+  ghosts?: GhostStep[];
 }) {
   const posts = list.filter(isPost);
   const tasks = list.filter((i) => !isPost(i));
@@ -204,6 +213,18 @@ function CellContent({
         </span>
       ) : null}
 
+      {ghosts?.length ? (
+        <span className="flex flex-col gap-0.5">
+          {ghosts.slice(0, 2).map((g) => (
+            <span key={`${g.itemId}${g.stepKey}`} title={`${g.stepKey} ${g.label} · ${g.owner} · ${g.title}`} className="flex items-center gap-1 truncate rounded-[5px] border border-dashed border-[#d6d6d0] px-1 py-px text-[0.625rem] leading-tight text-[var(--crm-faint)]">
+              <span className="num font-semibold">{g.stepKey}</span>
+              <span className="truncate">{g.label}</span>
+            </span>
+          ))}
+          {ghosts.length > 2 ? <span className="px-1.5 text-[0.625rem] text-muted-foreground">+{ghosts.length - 2} steps due</span> : null}
+        </span>
+      ) : null}
+
       {posts.length ? (
         <span className="mt-auto flex items-center justify-between gap-1 pt-1">
           {done ? (
@@ -229,29 +250,45 @@ function CellContent({
 }
 
 /**
- * One item on a calendar day. Video = filled chip with the channel logo, a
- * play mark and the time; task = outlined; milestone = flag; done = dimmed
- * and struck through. Items with a checklist show "done/total".
+ * One item on a calendar day. Video = filled chip with the channel logo and
+ * the time (Dhaka, plus US Eastern for YouTube); task = outlined; milestone =
+ * flag; done = dimmed. Titles wrap to two lines. Items with a checklist show
+ * a progress ring and done/total.
  */
 function Chip({ item: t, dot, prog }: { item: WorkItemRow; dot: string; prog?: { done: number; total: number } }) {
   const p = PROVIDERS[(t.channel ?? "") as ProviderId];
-  const done = t.status === "done" || t.publishStatus === "published";
+  const published = t.publishStatus === "published";
+  const done = t.status === "done" || (published && !t.template);
   const video = t.kind === "video";
   const title = displayTitle(t.title);
-  const time = t.scheduledAt ? fmtTime(t.scheduledAt) : null;
+  const yt = video && t.channel === "youtube" && t.scheduledAt;
+  const time = t.scheduledAt ? (yt ? `${dhakaTime(t.scheduledAt)} · ${easternTime(t.scheduledAt).replace(/ (EST|EDT)$/, "")} ET` : fmtTime(t.scheduledAt)) : null;
+  const frac = prog ? prog.done / Math.max(1, prog.total) : 0;
   return (
     <span
       className={cn(
-        "flex items-center gap-1 rounded-[5px] border px-1 py-0.5 text-[0.6875rem] leading-tight",
+        "flex items-start gap-1 rounded-[5px] border px-1 py-0.5 text-[0.6875rem] leading-tight",
         video ? "border-[#ffd2b8] bg-[#fff1e9] text-[#8a3207]" : "border-[#e2e2dd] bg-white text-[var(--crm-ink-2)]",
         done && "border-transparent bg-[#f4f4f1] text-[var(--crm-faint)] opacity-70",
       )}
-      title={`${title}${time ? ` · ${time}` : ""}${prog ? ` · ${prog.done}/${prog.total} steps` : ""}`}
+      title={`${title}${time ? ` · ${time}` : ""}${prog ? ` · ${prog.done}/${prog.total} steps` : ""}${published ? " · Published" : ""}`}
     >
-      {p && (video || t.channel) ? <ProviderLogo provider={p} size={12} /> : t.kind === "milestone" ? <FlagIcon className="size-3 shrink-0 text-[#f25812]" /> : <span className="size-1.5 shrink-0 rounded-full" style={{ background: dot }} />}
-      {video && !done ? <PlayGlyphIcon className="size-2.5 shrink-0" /> : null}
-      <span className={cn("min-w-0 flex-1 truncate", done && "line-through")}>{title}</span>
-      {prog ? <span className="num shrink-0 font-semibold">{prog.done}/{prog.total}</span> : time ? <span className="num shrink-0 font-medium">{time}</span> : null}
+      <span className="mt-px shrink-0">
+        {p && (video || t.channel) ? <ProviderLogo provider={p} size={12} /> : t.kind === "milestone" ? <FlagIcon className="size-3 text-[#f25812]" /> : <span className="mt-0.5 block size-1.5 rounded-full" style={{ background: dot }} />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={cn("line-clamp-2 break-words", done && "line-through")}>{title}</span>
+        {time ? <span className="num block text-[0.625rem] font-medium opacity-80">{time}</span> : null}
+      </span>
+      {prog ? (
+        <span className="flex shrink-0 flex-col items-center gap-px">
+          <svg viewBox="0 0 20 20" className="size-4 -rotate-90" aria-hidden>
+            <circle cx="10" cy="10" r="7.5" fill="none" stroke="#eceae6" strokeWidth="3" />
+            <circle cx="10" cy="10" r="7.5" fill="none" stroke="#f25812" strokeWidth="3" strokeLinecap="round" strokeDasharray={`${(frac * 47.12).toFixed(2)} 47.12`} />
+          </svg>
+          <span className="num text-[0.5625rem] font-semibold leading-none">{prog.done}/{prog.total}</span>
+        </span>
+      ) : null}
     </span>
   );
 }

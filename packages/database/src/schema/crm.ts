@@ -232,10 +232,17 @@ export const workItemSteps = pgTable(
     doneBy: varchar("done_by", { length: 12 }),
     note: text("note"),
     evidenceUrl: text("evidence_url"),
+    /** Not applicable (e.g. a Short has no end screen). Counts as finished; needs a note. */
+    na: boolean("na").notNull().default(false),
+    /** Who should do it: "hermes" | "argus" | "arif". */
+    owner: varchar("owner", { length: 8 }).notNull().default("hermes"),
+    /** Day it is due (item's scheduled day + the template's offset). */
+    dueDate: date("due_date", { mode: "string" }),
   },
   (t) => [
     uniqueIndex("work_item_steps_item_key_idx").on(t.itemId, t.stepKey),
     index("work_item_steps_item_pos_idx").on(t.itemId, t.position),
+    index("work_item_steps_due_idx").on(t.userId, t.dueDate),
   ],
 );
 

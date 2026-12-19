@@ -10,6 +10,7 @@ import {
 } from "@kit/database";
 import { env } from "@kit/shared/env";
 
+import { checkWentPublic } from "@/lib/crm/auto-public";
 import { publishDuePosts } from "@/lib/crm/connections";
 import { extractBearerToken } from "@/lib/tracker/api-key";
 
@@ -89,10 +90,20 @@ export async function POST(req: Request) {
     posts = { error: err instanceof Error ? err.message : "publish failed" };
   }
 
+  // Scheduled YouTube videos: notice when they went public (1 quota unit per waiting video).
+  let videos: Awaited<ReturnType<typeof checkWentPublic>> | { error: string };
+  try {
+    videos = await checkWentPublic();
+    if (videos.wentPublic) console.log("[cron/health] videos went public:", videos.wentPublic);
+  } catch (err) {
+    videos = { error: err instanceof Error ? err.message : "video check failed" };
+  }
+
   return NextResponse.json({
     ok: true,
     elapsed_ms: Date.now() - start,
     posts,
+    videos,
     pinged: results.length,
     succeeded: results.filter((r) => r.statusCode !== null && r.statusCode < 400).length,
     failed: results.filter((r) => r.statusCode === null || r.statusCode >= 400).length,

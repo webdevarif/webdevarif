@@ -8,6 +8,8 @@ import { PROVIDERS, type ProviderId } from "@/lib/crm/channels";
 import { ProviderLogo } from "../channels";
 import { ItemRow } from "../items";
 import { ItemDrawer } from "../item-drawer";
+import { CancelSchedule } from "./cancel-schedule";
+import type { GhostStep } from "./month-grid";
 import { PostActions } from "./post-actions";
 
 const dayLong = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
@@ -35,6 +37,7 @@ export function DayPanel({
   connectionLabel,
   progress,
   overdue = [],
+  steps = [],
 }: {
   day: string;
   today: string;
@@ -44,9 +47,11 @@ export function DayPanel({
   progress?: Map<string, Prog>;
   /** Open items from earlier days; shown first when the panel is on today. */
   overdue?: WorkItemRow[];
+  /** Open steps due on this day (and, on today, overdue ones). */
+  steps?: (GhostStep & { late: boolean })[];
 }) {
   const live = items.filter((i) => i.status !== "dropped");
-  const isDone = (i: WorkItemRow) => i.status === "done" || i.publishStatus === "published";
+  const isDone = (i: WorkItemRow) => i.status === "done" || (i.publishStatus === "published" && !i.template);
   const byTime = (a: WorkItemRow, b: WorkItemRow) => (a.scheduledAt?.getTime() ?? Infinity) - (b.scheduledAt?.getTime() ?? Infinity);
   const open = live.filter((i) => !isDone(i)).sort(byTime);
   const finished = live.filter(isDone).sort(byTime);
@@ -73,7 +78,29 @@ export function DayPanel({
           </div>
         ) : null}
 
-        {live.length === 0 && !late.length ? (
+        {steps.length ? (
+          <div>
+            <h3 className="mb-1 px-2 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Steps due · {steps.length}</h3>
+            <ul className="space-y-1">
+              {steps.map((g) => (
+                <li key={`${g.itemId}${g.stepKey}`}>
+                  <ItemDrawer itemId={g.itemId} className="flex w-full items-start gap-2 rounded-[8px] border border-dashed border-[#d6d6d0] bg-white px-2.5 py-1.5 text-left text-[0.75rem] hover:bg-[#f9f9f6]">
+                    <span className="num mt-px font-semibold">{g.stepKey}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block leading-snug">{g.label}</span>
+                      <span className="block text-[0.6875rem] text-muted-foreground">
+                        {displayTitle(g.title)} · {g.owner}
+                        {g.late ? <span className="font-semibold text-[#b42318]"> · due {g.dueDate.slice(5)}</span> : null}
+                      </span>
+                    </span>
+                  </ItemDrawer>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {live.length === 0 && !late.length && !steps.length ? (
           <p className="px-2 py-6 text-center text-[0.8125rem] text-muted-foreground">
             {day < today ? "Nothing happened on this day." : "Nothing planned. Click the day in the calendar to add a post or task."}
           </p>
@@ -150,6 +177,7 @@ function Row({ it, workspaces, connectionLabel, prog }: { it: WorkItemRow; works
       ) : null}
       {it.publishError && it.publishStatus === "failed" ? <p className="mt-1.5 text-[0.75rem] text-[#b42318]">{it.publishError}</p> : null}
       {it.publishStatus && !managed ? <PostActions id={it.id} status={it.publishStatus} api={p?.publish === "api"} /> : null}
+      {managed && it.publishStatus === "scheduled" ? <CancelSchedule id={it.id} /> : null}
     </li>
   );
 }

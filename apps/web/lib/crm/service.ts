@@ -7,12 +7,14 @@ import {
   findGoal,
   findWorkItem,
   findWorkspace,
+  deleteWorkItem,
   insertSteps,
   listSteps,
   logActivity,
   nextStepPosition,
   updateGoal,
   updateStep,
+  updateStepsTx,
   updateWorkItem,
   updateWorkspace,
   workspaceSlugTaken,
@@ -24,7 +26,7 @@ import {
 
 import { dhakaInstant } from "./dates";
 import { fmtNum } from "./format";
-import { MILESTONE_STEPS, templateOf } from "./item-templates";
+import { MILESTONE_STEPS, templateOf, type TemplateStep } from "./item-templates";
 import type { GoalInput, ItemInput, WorkspaceInput } from "./schemas";
 import type { goalPatch, itemPatch, workspacePatch } from "./schemas";
 import type { z } from "zod";
@@ -147,10 +149,29 @@ export async function requireWorkspace(userId: string, ref: string): Promise<Wor
 
 // ─── Items ────────────────────────────────────────────────────────────
 
-function scheduleOf(day?: string, hhmm?: string): Date | null {
+function scheduleOf(day?: string, hhmm?: string, iso?: string): Date | null {
+  if (iso) return new Date(iso);
   if (!day) return null;
   return dhakaInstant(day, hhmm ?? "10:00");
 }
+
+/** The day a template step is due: the item's scheduled day (Dhaka) plus the step's offset. */
+function stepDue(scheduledAt: Date | null, offset: number | undefined): string | null {
+  if (!scheduledAt || offset === undefined) return null;
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(scheduledAt);
+  return new Date(Date.parse(`${day}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
+}
+
+const stepRow = (userId: string, itemId: string, scheduledAt: Date | null, s: TemplateStep, position: number) => ({
+  userId,
+  itemId,
+  position,
+  phase: s.phase,
+  stepKey: s.key,
+  label: s.label,
+  owner: s.owner,
+  dueDate: stepDue(scheduledAt, s.dueOffsetDays),
+});
 
 export async function addItem(
   userId: string,
@@ -171,7 +192,7 @@ export async function addItem(
     status: input.status,
     priority: input.priority,
     dueDate: input.dueDate ?? null,
-    scheduledAt: scheduleOf(input.scheduledDay, input.scheduledTime),
+    scheduledAt: scheduleOf(input.scheduledDay, input.scheduledTime, input.scheduledAt),
     channel: input.channel ?? tpl?.channel ?? null,
     template: tpl?.key ?? null,
     notes: input.notes ?? null,
@@ -179,7 +200,7 @@ export async function addItem(
     completedAt: done ? new Date() : null,
     source,
   });
-  if (tpl) await insertSteps(tpl.steps.map((s, i) => ({ userId, itemId: item.id, position: i + 1, phase: s.phase, stepKey: s.key, label: s.label })));
+  if (tpl) await insertSteps(tpl.steps.map((s, i) => stepRow(userId, item.id, item.scheduledAt, s, i + 1)));
   await logActivity({
     userId,
     workspaceId: ws?.id ?? null,
@@ -216,9 +237,14 @@ export async function editItem(
   if (patch.notes !== undefined) next.notes = patch.notes;
   if (patch.externalUrl !== undefined) next.externalUrl = patch.externalUrl;
   if (patch.publishStatus !== undefined) next.publishStatus = patch.publishStatus;
-  if (patch.publishedAt !== undefined) next.publishedAt = patch.publishedAt;
+  if (patch.publishedAt !== undefined) next.publishedAt = new Date(patch.publishedAt);
+  if (patch.appendNote) {
+    const stamp = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka", dateStyle: "short" }).format(new Date());
+    next.notes = [patch.notes ?? item.notes, `${stamp}: ${patch.appendNote}`].filter(Boolean).join("\n");
+  }
   if (patch.externalId !== undefined) next.externalId = patch.externalId;
-  if (patch.scheduledDay !== undefined) next.scheduledAt = scheduleOf(patch.scheduledDay, patch.scheduledTime);
+  if (patch.scheduledAt !== undefined) next.scheduledAt = new Date(patch.scheduledAt);
+  else if (patch.scheduledDay !== undefined) next.scheduledAt = scheduleOf(patch.scheduledDay, patch.scheduledTime);
   let movedTo: WorkspaceRow | null = null;
   if (patch.workspace !== undefined) {
     movedTo = await requireWorkspace(userId, patch.workspace);
@@ -232,6 +258,17 @@ export async function editItem(
 
   const row = await updateWorkItem(userId, id, next);
   if (!row) throw new CrmError("No item with that id.");
+  // Rescheduled: step due days follow the new time.
+  if (next.scheduledAt !== undefined && row.template) {
+    const tpl = templateOf(row.template);
+    if (tpl) {
+      await updateStepsTx(
+        userId,
+        id,
+        tpl.steps.filter((t) => t.dueOffsetDays !== undefined).map((t) => ({ stepKey: t.key, patch: { dueDate: stepDue(row.scheduledAt, t.dueOffsetDays) } })),
+      );
+    }
+  }
 
   if (statusChanged) {
     const v = STATUS_VERB[patch.status!]!;
@@ -258,10 +295,11 @@ export async function editItem(
 
 // ─── Steps ────────────────────────────────────────────────────────────
 
-export type StepBy = "manual" | "hermes" | "mcp" | "auto";
-const byOf = (s: Source): StepBy => (s === "manual" ? "manual" : s === "hermes" ? "hermes" : "mcp");
+export type StepBy = "manual" | "hermes" | "mcp" | "auto" | "argus" | "arif";
+export const STEP_BY: StepBy[] = ["manual", "hermes", "mcp", "auto", "argus", "arif"];
+export type StepState = "done" | "todo" | "na";
 
-/** Add the template's steps the item does not have yet. Never removes or resets anything. */
+/** Add the template's steps the item does not have yet; refresh owner and due day on the ones it has. Never removes or resets progress. */
 export async function applyTemplate(userId: string, itemId: string, key: string, source: Source): Promise<{ item: WorkItemRow; added: number }> {
   const tpl = templateOf(key);
   if (!tpl) throw new CrmError(`Unknown template "${key}". Use list_templates.`);
@@ -270,7 +308,12 @@ export async function applyTemplate(userId: string, itemId: string, key: string,
   const have = new Set((await listSteps(userId, itemId)).map((s) => s.stepKey));
   const start = await nextStepPosition(itemId);
   const fresh = tpl.steps.filter((s) => !have.has(s.key));
-  const added = await insertSteps(fresh.map((s, i) => ({ userId, itemId, position: start + i, phase: s.phase, stepKey: s.key, label: s.label })));
+  const added = await insertSteps(fresh.map((s, i) => stepRow(userId, itemId, item.scheduledAt, s, start + i)));
+  await updateStepsTx(
+    userId,
+    itemId,
+    tpl.steps.filter((s) => have.has(s.key)).map((s) => ({ stepKey: s.key, patch: { owner: s.owner, dueDate: stepDue(item.scheduledAt, s.dueOffsetDays) } })),
+  );
   const row = (await updateWorkItem(userId, itemId, { template: tpl.key })) ?? item;
   if (added) await logActivity({ userId, workspaceId: row.workspaceId, itemId, kind: "item_template", summary: `${tpl.label} checklist added to: ${row.title} (${added} steps)`, source });
   return { item: row, added };
@@ -279,60 +322,107 @@ export async function applyTemplate(userId: string, itemId: string, key: string,
 export async function addStep(
   userId: string,
   itemId: string,
-  input: { phase: string; label: string; key?: string },
+  input: { phase: string; label: string; key?: string; owner?: "hermes" | "argus" | "arif"; dueDate?: string },
 ): Promise<WorkItemStepRow> {
   const item = await findWorkItem(userId, itemId);
   if (!item) throw new CrmError("No item with that id.");
   const position = await nextStepPosition(itemId);
   const key = input.key?.trim() || `X${position}`;
-  const n = await insertSteps([{ userId, itemId, position, phase: input.phase, stepKey: key, label: input.label }]);
+  const n = await insertSteps([{ userId, itemId, position, phase: input.phase, stepKey: key, label: input.label, owner: input.owner ?? "hermes", dueDate: input.dueDate ?? null }]);
   if (!n) throw new CrmError(`The item already has a step "${key}".`);
   return (await listSteps(userId, itemId)).find((s) => s.stepKey === key)!;
 }
 
+export type StepUpdate = { step: string; state?: StepState; done?: boolean; note?: string; evidenceUrl?: string; by?: StepBy };
+
+const sourceOfBy = (by: StepBy): "manual" | "hermes" | "mcp" | "system" => (by === "manual" || by === "arif" ? "manual" : by === "hermes" ? "hermes" : by === "auto" ? "system" : "mcp");
+
 /**
- * Tick (or untick) one step. Idempotent: ticking a done step only refreshes
- * the note. The first tick moves a "to do" item to "in progress"; a plain
- * task whose steps are all done is closed. A video is never closed by its
- * steps: it is done when it goes public.
+ * Tick, un-tick or mark n/a one or many steps of an item, all in one
+ * transaction. Idempotent. Rules: the first finished step moves a "to do"
+ * item to "in progress"; when every step is done or n/a the item is done. A
+ * published video stays "in progress" until then. n/a needs a note.
  */
+export async function tickSteps(
+  userId: string,
+  itemId: string,
+  updates: StepUpdate[],
+  defaultBy: StepBy,
+): Promise<{ lines: string[]; item: WorkItemRow; done: number; total: number }> {
+  const item = await findWorkItem(userId, itemId);
+  if (!item) throw new CrmError("No item with that id.");
+  const steps = await listSteps(userId, itemId);
+  const byKey = new Map(steps.map((s) => [s.stepKey, s]));
+  const plan: { stepKey: string; patch: Parameters<typeof updateStep>[3]; label: string; state: StepState; by: StepBy }[] = [];
+  const next = new Map(steps.map((s) => [s.stepKey, { done: s.done, na: s.na }]));
+
+  for (const u of updates) {
+    const cur = byKey.get(u.step);
+    if (!cur) throw new CrmError(`This item has no step "${u.step}". Steps: ${steps.map((s) => s.stepKey).join(", ") || "none"}.`);
+    const state: StepState = u.state ?? (u.done === false ? "todo" : "done");
+    if (state === "na" && !(u.note ?? cur.note)?.trim()) throw new CrmError(`Step ${u.step}: marking it n/a needs a note saying why.`);
+    const by = u.by ?? defaultBy;
+    const patch: Parameters<typeof updateStep>[3] = {};
+    const wasFinished = cur.done || cur.na;
+    if (state === "todo") {
+      Object.assign(patch, { done: false, na: false, doneAt: null, doneBy: null });
+    } else if (state !== (cur.na ? "na" : cur.done ? "done" : "todo")) {
+      Object.assign(patch, { done: state === "done", na: state === "na", doneAt: new Date(), doneBy: by });
+    }
+    if (u.note !== undefined) patch.note = u.note || null;
+    if (u.evidenceUrl !== undefined) patch.evidenceUrl = u.evidenceUrl || null;
+    plan.push({ stepKey: u.step, patch, label: cur.label, state, by });
+    next.set(u.step, { done: state === "done", na: state === "na" });
+    void wasFinished;
+  }
+
+  await updateStepsTx(userId, itemId, plan.filter((p) => Object.keys(p.patch).length).map((p) => ({ stepKey: p.stepKey, patch: p.patch })));
+
+  const total = steps.length;
+  const finished = [...next.values()].filter((v) => v.done || v.na).length;
+  let row = item;
+  const anyFinished = plan.some((p) => p.state !== "todo");
+  if (anyFinished && item.status === "todo") row = await editItem(userId, itemId, { status: "doing" }, sourceOfBy(defaultBy) === "manual" ? "manual" : "mcp");
+  if (total > 0 && finished === total && row.status !== "done") row = await editItem(userId, itemId, { status: "done" }, sourceOfBy(defaultBy) === "manual" ? "manual" : "mcp");
+  if (total > 0 && finished < total && row.status === "done" && plan.some((p) => p.state === "todo")) row = await editItem(userId, itemId, { status: "doing" }, "manual");
+
+  for (const p of plan) {
+    const was = byKey.get(p.stepKey)!;
+    if (p.state === "done" && !was.done && MILESTONE_STEPS.has(p.stepKey) && item.template) {
+      await logActivity({ userId, workspaceId: item.workspaceId, itemId, kind: "step_done", summary: `${p.stepKey} done: ${p.label.slice(0, 80)} (${item.title})`, source: sourceOfBy(p.by) });
+    }
+  }
+  return {
+    lines: plan.map((p) => `${p.stepKey} ${p.state === "done" ? "done" : p.state === "na" ? "n/a" : "not done"}: ${p.label}`),
+    item: row,
+    done: finished,
+    total,
+  };
+}
+
+/** One step: the same as tickSteps with a single update. */
 export async function tickStep(
   userId: string,
   itemId: string,
   stepKey: string,
-  opts: { done?: boolean; note?: string; evidenceUrl?: string },
+  opts: { done?: boolean; state?: StepState; note?: string; evidenceUrl?: string; by?: StepBy },
   by: StepBy,
 ): Promise<{ step: WorkItemStepRow; item: WorkItemRow; done: number; total: number }> {
-  const item = await findWorkItem(userId, itemId);
-  if (!item) throw new CrmError("No item with that id.");
-  const steps = await listSteps(userId, itemId);
-  const cur = steps.find((s) => s.stepKey === stepKey);
-  if (!cur) throw new CrmError(`This item has no step "${stepKey}". Steps: ${steps.map((s) => s.stepKey).join(", ") || "none"}.`);
-  const done = opts.done ?? true;
-  const patch: Parameters<typeof updateStep>[3] = {};
-  if (done !== cur.done) {
-    patch.done = done;
-    patch.doneAt = done ? new Date() : null;
-    patch.doneBy = done ? by : null;
-  }
-  if (opts.note !== undefined) patch.note = opts.note || null;
-  if (opts.evidenceUrl !== undefined) patch.evidenceUrl = opts.evidenceUrl || null;
-  const step = Object.keys(patch).length ? ((await updateStep(userId, itemId, stepKey, patch)) ?? cur) : cur;
-
-  const total = steps.length;
-  const doneCount = steps.filter((s) => (s.stepKey === stepKey ? done : s.done)).length;
-  let row = item;
-  if (done && item.status === "todo") row = (await editItem(userId, itemId, { status: "doing" }, by === "manual" ? "manual" : "mcp")) ?? item;
-  if (done && item.kind !== "video" && total > 0 && doneCount === total && row.status !== "done") {
-    row = await editItem(userId, itemId, { status: "done" }, by === "manual" ? "manual" : "mcp");
-  }
-  if (done && !cur.done && MILESTONE_STEPS.has(stepKey) && item.template) {
-    await logActivity({ userId, workspaceId: item.workspaceId, itemId, kind: "step_done", summary: `${stepKey} done: ${step.label.slice(0, 80)} (${item.title})`, source: by === "manual" ? "manual" : by === "hermes" ? "hermes" : by === "auto" ? "system" : "mcp" });
-  }
-  return { step, item: row, done: doneCount, total };
+  const r = await tickSteps(userId, itemId, [{ step: stepKey, ...opts }], by);
+  const step = (await listSteps(userId, itemId)).find((s) => s.stepKey === stepKey)!;
+  return { step, item: r.item, done: r.done, total: r.total };
 }
 
-export { byOf as stepByOf };
+/** Hard delete, only for items already dropped. Steps go with it. */
+export async function removeItem(userId: string, id: string, confirm: boolean): Promise<string> {
+  const it = await findWorkItem(userId, id);
+  if (!it) throw new CrmError("No item with that id.");
+  if (it.status !== "dropped") throw new CrmError(`Only dropped items can be deleted. This one is "${it.status}": drop it first with update_item status=dropped.`);
+  if (!confirm) throw new CrmError(`Refused: pass confirm: true to delete "${it.title}" for good.`);
+  await deleteWorkItem(userId, id);
+  await logActivity({ userId, workspaceId: it.workspaceId, kind: "item_deleted", summary: `Deleted: ${it.title}`, source: "mcp" });
+  return it.title;
+}
 
 // ─── Goals ────────────────────────────────────────────────────────────
 

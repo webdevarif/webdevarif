@@ -79,7 +79,7 @@ export async function createItemAction(_: FormState, fd: FormData): Promise<Form
   }
 }
 
-export type StepView = Pick<WorkItemStepRow, "stepKey" | "phase" | "label" | "done" | "doneBy" | "note" | "evidenceUrl"> & { doneAt: string | null };
+export type StepView = Pick<WorkItemStepRow, "stepKey" | "phase" | "label" | "done" | "na" | "owner" | "dueDate" | "doneBy" | "note" | "evidenceUrl"> & { doneAt: string | null };
 export type ItemDetail = { id: string; title: string; status: string; notes: string | null; externalUrl: string | null; scheduledAt: string | null; template: string | null; steps: StepView[] };
 
 /** One item with its checklist, for the detail drawer. */
@@ -96,7 +96,7 @@ export async function getItemDetailAction(id: string): Promise<ItemDetail | null
     externalUrl: it.externalUrl,
     scheduledAt: it.scheduledAt ? it.scheduledAt.toISOString() : null,
     template: it.template,
-    steps: steps.map((s) => ({ stepKey: s.stepKey, phase: s.phase, label: s.label, done: s.done, doneBy: s.doneBy, note: s.note, evidenceUrl: s.evidenceUrl, doneAt: s.doneAt ? s.doneAt.toISOString() : null })),
+    steps: steps.map((s) => ({ stepKey: s.stepKey, phase: s.phase, label: s.label, done: s.done, na: s.na, owner: s.owner, dueDate: s.dueDate, doneBy: s.doneBy, note: s.note, evidenceUrl: s.evidenceUrl, doneAt: s.doneAt ? s.doneAt.toISOString() : null })),
   };
 }
 
