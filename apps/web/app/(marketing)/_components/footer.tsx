@@ -1,8 +1,10 @@
 const FOOTER_LINKS = [
-  { label: "ABOUT", href: "#about" },
-  { label: "PRODUCTS", href: "#products" },
-  { label: "WORKFLOW", href: "#workflow" },
-  { label: "CONTACT", href: "#contact" },
+  { label: "ABOUT", href: "/#about" },
+  { label: "PRODUCTS", href: "/#products" },
+  { label: "WORKFLOW", href: "/#workflow" },
+  { label: "CONTACT", href: "/#contact" },
+  { label: "PRIVACY", href: "/privacy" },
+  { label: "TERMS", href: "/terms" },
 ];
 
 export function Footer() {
