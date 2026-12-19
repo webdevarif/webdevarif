@@ -514,6 +514,7 @@ export async function getShopifyAppMRR(appGid: string): Promise<{
     .select({
       shopGid: shopifyAppEvents.shopGid,
       eventType: shopifyAppEvents.eventType,
+      chargeName: shopifyAppEvents.chargeName,
       amount: shopifyAppEvents.chargeAmount,
       currency: shopifyAppEvents.chargeCurrency,
       occurredAt: shopifyAppEvents.occurredAt,
@@ -529,22 +530,28 @@ export async function getShopifyAppMRR(appGid: string): Promise<{
     )
     .orderBy(desc(shopifyAppEvents.occurredAt));
 
-  // Pick latest per active shop
-  const seen = new Set<string>();
+  // A plan counts while its latest event (per store and plan name) is an
+  // activation. A cancel of another plan (an upgrade replaces Starter by
+  // Growth) must not remove the new one.
+  const byPlan = new Map<string, (typeof subEvents)[number]>();
+  for (const evt of subEvents) {
+    if (!shopGids.includes(evt.shopGid)) continue;
+    const key = `${evt.shopGid}|${evt.chargeName ?? ""}`;
+    const cur = byPlan.get(key);
+    const worse = cur && cur.occurredAt.getTime() === evt.occurredAt.getTime() && /Canceled|Frozen$/.test(evt.eventType);
+    if (!cur || worse) byPlan.set(key, evt);
+  }
   let mrr = 0;
   let payingStores = 0;
   let currency: string | null = null;
-
-  for (const evt of subEvents) {
-    if (!shopGids.includes(evt.shopGid)) continue;
-    if (seen.has(evt.shopGid)) continue;
-    seen.add(evt.shopGid);
-    // The store's latest plan event decides: a cancel or freeze after an activation means it no longer pays.
+  const payers = new Set<string>();
+  for (const evt of byPlan.values()) {
     if (/Canceled|Frozen$/.test(evt.eventType)) continue;
     const amt = Number.parseFloat(String(evt.amount ?? "0"));
     if (amt > 0) {
       mrr += amt;
-      payingStores++;
+      if (!payers.has(evt.shopGid)) payingStores++;
+      payers.add(evt.shopGid);
       if (!currency) currency = evt.currency;
     }
   }
