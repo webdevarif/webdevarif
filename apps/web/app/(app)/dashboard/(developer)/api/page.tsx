@@ -4,7 +4,9 @@ import { listApiKeys } from "@kit/database";
 
 import { API_SCOPES } from "@/lib/api/scopes";
 import { requireUser } from "@/lib/auth/session";
-import { CRM_TOOL_SCOPES, TRACKER_TOOL_SCOPES, listClientTrackerToolDocs, listCrmToolDocs } from "@/lib/mcp/catalog";
+import { CRM_TOOL_SCOPES, TRACKER_TOOL_SCOPES, listClientTrackerToolDocs, listCrmToolDocs,
+  listRoadmapToolDocs,
+  ROADMAP_TOOL_SCOPES } from "@/lib/mcp/catalog";
 import { allToolSpecs } from "@/lib/toolbox/spec";
 import { TOOL_GROUPS } from "@/lib/toolbox/types";
 
@@ -29,6 +31,7 @@ export default async function ToolsDocsPage() {
   const specs = allToolSpecs({ withEnvStatus: true });
   const trackerTools = listClientTrackerToolDocs();
   const crmTools = listCrmToolDocs();
+  const roadmapTools = listRoadmapToolDocs();
   const notReady = specs.filter((s) => s.requires.some((r) => r.configured === false)).length;
 
   const mcpUrl = `${baseUrl}/api/mcp`;
@@ -113,6 +116,19 @@ export default async function ToolsDocsPage() {
                 scope={CRM_TOOL_SCOPES[t.name]}
                 fields={t.fields}
               />
+            ))}
+          </div>
+        </section>
+
+        <section id="group-roadmap" className="scroll-mt-24 space-y-3">
+          <GroupHeading
+            title="Roadmap"
+            blurb="Tracks, the release log and the now-and-next view of a workspace. Needs the roadmap:read or roadmap:write scope."
+            count={roadmapTools.length}
+          />
+          <div className="space-y-2">
+            {roadmapTools.map((t) => (
+              <TrackerToolAccordion key={t.name} name={t.name} description={t.description} scope={ROADMAP_TOOL_SCOPES[t.name]} fields={t.fields} />
             ))}
           </div>
         </section>

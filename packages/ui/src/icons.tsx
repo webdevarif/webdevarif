@@ -88,7 +88,11 @@ import {
   ArrowTurnForwardIcon,
   MinusSignIcon,
   PencilEdit02Icon,
+  Copy01Icon,
   Delete02Icon,
+  Diamond01Icon,
+  FileImportIcon,
+  Road01Icon,
   Flag02Icon,
   DragDropVerticalIcon,
   Attachment02Icon,
@@ -245,6 +249,10 @@ export const DividerIcon = createIcon(MinusSignIcon)
 export const EditIcon = createIcon(PencilEdit02Icon)
 export const TrashIcon = createIcon(Delete02Icon)
 export const FlagIcon = createIcon(Flag02Icon)
+export const RoadmapIcon = createIcon(Road01Icon)
+export const CopyIcon = createIcon(Copy01Icon)
+export const ReleaseIcon = createIcon(Diamond01Icon)
+export const ImportIcon = createIcon(FileImportIcon)
 export const GripIcon = createIcon(DragDropVerticalIcon)
 export const PaperclipIcon = createIcon(Attachment02Icon)
 export const UploadIcon = createIcon(CloudUploadIcon)

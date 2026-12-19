@@ -24,6 +24,7 @@ import {
   OverviewIcon,
   PlusIcon,
   RocketIcon,
+  RoadmapIcon,
   SettingsIcon,
   SwitcherIcon,
   VideoIcon,
@@ -86,6 +87,7 @@ function workspaceNav(ws: SidebarWorkspace): Leaf[] {
     { href: `${base}/calendar`, label: "Calendar", icon: CalendarIcon },
     { href: `${base}/outreach`, label: "Outreach", icon: RocketIcon },
     ...(ws.analytics ? [{ href: `${base}/analytics`, label: "Analytics", icon: AnalyticsIcon }] : []),
+    { href: `${base}/roadmap`, label: "Roadmap", icon: RoadmapIcon },
   ];
 }
 

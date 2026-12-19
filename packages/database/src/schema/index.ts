@@ -46,3 +46,4 @@ export * from "./clients";
 export * from "./invoices";
 export * from "./tasks";
 export * from "./crm";
+export * from "./roadmap";

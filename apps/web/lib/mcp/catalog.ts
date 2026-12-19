@@ -9,8 +9,10 @@ import { fieldsOf, type ToolField } from "@/lib/toolbox/spec";
 
 import { registerClientTrackerTools } from "./client-tracker";
 import { registerCrmTools } from "./crm";
+import { registerRoadmapTools } from "./roadmap";
 
 export { CRM_TOOL_SCOPES } from "./crm";
+export { ROADMAP_TOOL_SCOPES } from "./roadmap";
 
 export type McpToolDoc = { name: string; description: string; fields: ToolField[] };
 
@@ -21,6 +23,10 @@ export type McpToolDoc = { name: string; description: string; fields: ToolField[
  */
 export function listClientTrackerToolDocs(): McpToolDoc[] {
   return record((server, key) => registerClientTrackerTools(server, key, ""));
+}
+
+export function listRoadmapToolDocs(): McpToolDoc[] {
+  return record((server, key) => registerRoadmapTools(server, key));
 }
 
 export function listCrmToolDocs(): McpToolDoc[] {

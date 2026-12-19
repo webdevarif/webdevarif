@@ -32,6 +32,16 @@ export const API_SCOPES = [
     description: "Create and update workspaces, items, goals, and log what was done.",
   },
   {
+    id: "roadmap:read",
+    label: "Roadmap — Read",
+    description: "Read a workspace's roadmap: tracks, releases, chapters, notes and schedule changes.",
+  },
+  {
+    id: "roadmap:write",
+    label: "Roadmap — Write",
+    description: "Add and update tracks, releases, chapters, tasks and notes; import CHANGELOG.md.",
+  },
+  {
     id: "summary:read",
     label: "Project Summary",
     description:

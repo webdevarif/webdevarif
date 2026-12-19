@@ -9,6 +9,7 @@ import {
 import { ALL_SCOPES } from "@/lib/api/scopes";
 import { registerClientTrackerTools } from "@/lib/mcp/client-tracker";
 import { registerCrmTools } from "@/lib/mcp/crm";
+import { registerRoadmapTools } from "@/lib/mcp/roadmap";
 import { registerToolboxTools } from "@/lib/mcp/toolbox";
 import { extractBearerToken, hashApiKey } from "@/lib/tracker/api-key";
 import { allow } from "@/lib/tracker/rate-limit";
@@ -152,6 +153,7 @@ const handler = createMcpHandler(({ authInfo }) => {
     { capabilities: { tools: {} } },
   );
   registerCrmTools(server, extra.key);
+  registerRoadmapTools(server, extra.key);
   registerClientTrackerTools(server, extra.key, extra.baseUrl);
   registerToolboxTools(server, extra.key, extra.baseUrl);
   return server;
