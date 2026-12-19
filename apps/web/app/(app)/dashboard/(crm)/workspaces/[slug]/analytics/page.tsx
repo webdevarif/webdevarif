@@ -6,6 +6,7 @@ import { ArrowUpRightIcon, PlugIcon } from "@kit/ui/icons";
 import { cn } from "@kit/ui/lib/utils";
 
 import { ConnectDialog, ProviderLogo } from "@/components/crm/channels";
+import { ShopifyAppActions } from "@/components/crm/shopify-app-actions";
 import { EmptyState, PageShell } from "@/components/crm/ui";
 import { ChannelAnalytics } from "@/components/crm/youtube/channel-view";
 import { requireUser } from "@/lib/auth/session";
@@ -92,7 +93,7 @@ function Kpi({ label, value, extra }: { label: string; value: React.ReactNode; e
   );
 }
 
-function CardHead({ logo, title, sub, href, warn }: { logo: React.ReactNode; title: string; sub: string; href: string; warn?: string | null }) {
+function CardHead({ logo, title, sub, href, warn, extra }: { extra?: React.ReactNode; logo: React.ReactNode; title: string; sub: string; href: string; warn?: string | null }) {
   return (
     <header className="flex items-center justify-between gap-3 px-2.5 pb-2.5 pt-1.5">
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -102,6 +103,7 @@ function CardHead({ logo, title, sub, href, warn }: { logo: React.ReactNode; tit
           <p className={cn("truncate text-[0.75rem]", warn ? "text-[#b42318]" : "text-muted-foreground")} title={warn ?? undefined}>{sub}</p>
         </div>
       </div>
+      {extra}
       <Link href={href} className="crm-btn crm-btn-secondary crm-btn-sm shrink-0">
         Full report <ArrowUpRightIcon />
       </Link>
@@ -168,6 +170,7 @@ function AppCard({ s, href }: { s: AppSummary; href: string }) {
         title={s.name}
         sub={s.syncError ? "Partner sync needs attention. Open the full report to fix it." : s.lastSyncedAt ? `Shopify Partner data · synced ${ago(s.lastSyncedAt)}` : "Not synced yet"}
         warn={s.syncError}
+        extra={<ShopifyAppActions appGid={s.appGid} name={s.name} />}
         href={href}
       />
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">

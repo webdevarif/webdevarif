@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import {
   deleteShopifyPartnerApp,
+  findShopifyPartnerApp,
   upsertShopifyPartnerApp,
 } from "@kit/database";
 
@@ -165,4 +166,39 @@ export async function syncAppAction(appGid: string): Promise<SyncResult> {
   }
 
   return result;
+}
+
+/**
+ * Replace the Partner API token of a tracked app (the old one was revoked or
+ * expired). Checked against Shopify before it is saved; the app, its events
+ * and its workspace links stay as they are. Optionally syncs right after.
+ */
+export async function updateAppTokenAction(appGid: string, accessToken: string): Promise<SyncResult | { ok: false; error: { message: string } }> {
+  const user = await requireUser();
+  if (!isEncryptionConfigured()) return { ok: false, error: { message: "SHOPIFY_ENCRYPTION_KEY is not set on the server." } };
+  const token = accessToken.trim();
+  if (token.length < 20) return { ok: false, error: { message: "That token looks too short. Copy it from Partner Dashboard, Settings, Partner API clients." } };
+  const app = await findShopifyPartnerApp(user.id, appGid);
+  if (!app || !app.organizationId) return { ok: false, error: { message: "App not found. Remove it and add it again." } };
+  const info = await fetchAppById(makePartnerClient({ organizationId: app.organizationId, accessToken: token }), appGid);
+  if (!info.ok) {
+    const e = info.error;
+    const message =
+      e.kind === "http_error" && (e.status === 401 || e.status === 403)
+        ? "Shopify rejected this token. It needs the Manage apps permission and must belong to the same organization."
+        : e.kind === "not_found"
+          ? "This token cannot see the app. Use a token from the organization that owns it."
+          : "Could not check the token with Shopify. Try again.";
+    return { ok: false, error: { message } };
+  }
+  await upsertShopifyPartnerApp({
+    userId: user.id,
+    appGid,
+    appName: app.appName,
+    apiKey: app.apiKey,
+    organizationId: app.organizationId,
+    accessTokenEncrypted: encryptSecret(token),
+  });
+  revalidatePath("/dashboard/workspaces", "layout");
+  return syncAppAction(appGid);
 }
