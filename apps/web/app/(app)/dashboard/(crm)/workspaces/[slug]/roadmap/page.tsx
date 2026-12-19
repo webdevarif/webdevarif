@@ -17,6 +17,7 @@ import {
 import { cn } from "@kit/ui/lib/utils";
 
 import { CopyLine, EnvSelect, ImportChangelog } from "@/components/crm/roadmap/release-controls";
+import { ChapterFilters } from "@/components/crm/roadmap/chapter-filters";
 import { TaskCheck } from "@/components/crm/roadmap/task-check";
 import { Timeline } from "@/components/crm/roadmap/timeline";
 import { EmptyState, PageShell, Progress, Tabs } from "@/components/crm/ui";
@@ -283,36 +284,16 @@ async function ChaptersTab({
   ]);
   const tn = new Map(tracks.map((t) => [t.id, t]));
   const name = new Map((await listChapters(scope)).map((c) => [c.id, c.code ?? c.title]));
-  const q = (o: { track?: string; status?: string }) => {
-    const p = new URLSearchParams({ tab: "chapters" });
-    const t = o.track === undefined ? trackId : o.track;
-    const s = o.status === undefined ? st : o.status;
-    if (t) p.set("track", t);
-    if (s) p.set("status", s);
-    return `${base}?${p}`;
-  };
-  const pill = (active: boolean) =>
-    cn("rounded-full border px-2.5 py-1 text-[0.8125rem] transition-colors", active ? "border-[#ffb48f] bg-[#fff1e9] text-[#b93f08]" : "border-border bg-white text-muted-foreground hover:text-foreground");
-
   return (
     <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="space-y-3">
-        <div className="flex flex-wrap gap-1.5">
-          <a href={q({ track: "" })} className={pill(!trackId)}>All tracks</a>
-          {tracks.map((t) => (
-            <a key={t.id} href={q({ track: t.id })} className={pill(trackId === t.id)}>
-              {t.name}
-            </a>
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <a href={q({ status: "" })} className={pill(!st)}>Any status</a>
-          {Object.entries(CH_STATUS).map(([k, v]) => (
-            <a key={k} href={q({ status: k })} className={pill(st === k)}>
-              {v.label}
-            </a>
-          ))}
-        </div>
+        <ChapterFilters
+          base={base}
+          tracks={tracks.map((t) => ({ id: t.id, name: t.name }))}
+          statuses={Object.entries(CH_STATUS).map(([id, v]) => ({ id, label: v.label }))}
+          track={trackId}
+          status={st}
+        />
         {chapters.length ? (
           <ul className="space-y-2">
             {chapters.map((c) => {
