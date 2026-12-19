@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { requireUser } from "@/lib/auth/session";
-import { RELEASE_ENVS, importChangelog, roadmapScope, setReleaseEnv } from "@/lib/crm/roadmap";
+import { RELEASE_ENVS, editTask, importChangelog, roadmapScope, setReleaseEnv } from "@/lib/crm/roadmap";
 import { CrmError } from "@/lib/crm/service";
 
 type Result = { ok: boolean; message: string; created?: string[]; skipped?: string[] };
@@ -37,6 +37,19 @@ export async function setReleaseEnvAction(slug: string, releaseId: string, env: 
     const r = await setReleaseEnv(user.id, ws, scope, releaseId, env as never, undefined, "manual");
     revalidatePath(`/dashboard/workspaces/${ws.slug}/roadmap`);
     return { ok: true, message: `${r.version} is now ${env.replace("_", " ")}.` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Tick a chapter task done or back to pending from the Chapters tab. */
+export async function toggleRoadmapTaskAction(slug: string, chapterId: string, taskId: string, done: boolean): Promise<Result> {
+  const user = await requireUser();
+  try {
+    const { ws, scope } = await roadmapScope(user.id, slug);
+    const r = await editTask(user.id, ws, scope, chapterId, taskId, { status: done ? "done" : "pending" }, "manual");
+    revalidatePath(`/dashboard/workspaces/${ws.slug}/roadmap`);
+    return { ok: true, message: done ? `Done: ${r.task.title}` : `Reopened: ${r.task.title}` };
   } catch (err) {
     return fail(err);
   }

@@ -11,6 +11,9 @@ import {
   roadmapTasks,
   roadmapTracks,
   type RoadmapChapterRow,
+  type RoadmapChangeRow,
+  type RoadmapNoteRow,
+  type RoadmapTaskRow,
   type RoadmapReleaseRow,
   type RoadmapTrackRow,
 } from "../schema/roadmap";
@@ -151,3 +154,114 @@ export async function listScheduleChanges(s: Scope, limit = 50) {
     .limit(limit);
 }
 
+
+// ─── Chapter writes ──────────────────────────────────────────────────
+
+export async function findChapter(s: Scope, ref: string): Promise<RoadmapChapterRow | null> {
+  const isId = /^[0-9a-f-]{36}$/i.test(ref);
+  const [row] = await db
+    .select()
+    .from(roadmapChapters)
+    .where(
+      and(
+        eq(roadmapChapters.userId, s.userId),
+        eq(roadmapChapters.workspaceId, s.workspaceId),
+        isId ? eq(roadmapChapters.id, ref) : or(sql`lower(${roadmapChapters.code}) = lower(${ref})`, sql`lower(${roadmapChapters.title}) = lower(${ref})`),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
+export async function nextChapterPosition(s: Scope): Promise<number> {
+  const [r] = await db
+    .select({ m: sql<number>`coalesce(max(${roadmapChapters.position}), 0)::int` })
+    .from(roadmapChapters)
+    .where(and(eq(roadmapChapters.userId, s.userId), eq(roadmapChapters.workspaceId, s.workspaceId)));
+  return (r?.m ?? 0) + 1;
+}
+
+export async function insertChapter(s: Scope, v: Omit<typeof roadmapChapters.$inferInsert, "userId" | "workspaceId">): Promise<RoadmapChapterRow> {
+  const [row] = await db.insert(roadmapChapters).values({ ...v, userId: s.userId, workspaceId: s.workspaceId }).returning();
+  return row!;
+}
+
+export async function updateChapter(s: Scope, id: string, patch: Partial<typeof roadmapChapters.$inferInsert>): Promise<RoadmapChapterRow | null> {
+  const [row] = await db
+    .update(roadmapChapters)
+    .set({ ...patch, updatedAt: new Date() })
+    .where(and(eq(roadmapChapters.userId, s.userId), eq(roadmapChapters.workspaceId, s.workspaceId), eq(roadmapChapters.id, id)))
+    .returning();
+  return row ?? null;
+}
+
+// ─── Tasks ───────────────────────────────────────────────────────────
+
+export async function listChapterTasks(userId: string, chapterIds: string[]): Promise<RoadmapTaskRow[]> {
+  if (!chapterIds.length) return [];
+  return db
+    .select()
+    .from(roadmapTasks)
+    .where(and(eq(roadmapTasks.userId, userId), inArray(roadmapTasks.chapterId, chapterIds)))
+    .orderBy(asc(roadmapTasks.position), asc(roadmapTasks.createdAt));
+}
+
+export async function findRoadmapTask(userId: string, chapterId: string, ref: string): Promise<RoadmapTaskRow | null> {
+  const isId = /^[0-9a-f-]{36}$/i.test(ref);
+  const [row] = await db
+    .select()
+    .from(roadmapTasks)
+    .where(and(eq(roadmapTasks.userId, userId), eq(roadmapTasks.chapterId, chapterId), isId ? eq(roadmapTasks.id, ref) : sql`lower(${roadmapTasks.title}) = lower(${ref})`))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Inserts tasks whose title the chapter does not have yet; returns only the new rows. */
+export async function insertTasks(userId: string, chapterId: string, rows: { title: string; assignee?: string | null; status?: string }[]): Promise<RoadmapTaskRow[]> {
+  if (!rows.length) return [];
+  const [m] = await db.select({ m: sql<number>`coalesce(max(${roadmapTasks.position}), 0)::int` }).from(roadmapTasks).where(eq(roadmapTasks.chapterId, chapterId));
+  const start = (m?.m ?? 0) + 1;
+  return db
+    .insert(roadmapTasks)
+    .values(rows.map((r, i) => ({ userId, chapterId, title: r.title, assignee: r.assignee ?? null, status: r.status ?? "pending", position: start + i })))
+    .onConflictDoNothing({ target: [roadmapTasks.chapterId, roadmapTasks.title] })
+    .returning();
+}
+
+export async function updateRoadmapTask(userId: string, id: string, patch: Partial<typeof roadmapTasks.$inferInsert>): Promise<RoadmapTaskRow | null> {
+  const [row] = await db.update(roadmapTasks).set(patch).where(and(eq(roadmapTasks.userId, userId), eq(roadmapTasks.id, id))).returning();
+  return row ?? null;
+}
+
+// ─── Notes and the schedule log ──────────────────────────────────────
+
+export async function insertNote(s: Scope, v: Omit<typeof roadmapNotes.$inferInsert, "userId" | "workspaceId">): Promise<RoadmapNoteRow> {
+  const [row] = await db.insert(roadmapNotes).values({ ...v, userId: s.userId, workspaceId: s.workspaceId }).returning();
+  return row!;
+}
+
+export async function listNotesFor(s: Scope, attachType: string, attachIds: string[]): Promise<RoadmapNoteRow[]> {
+  if (!attachIds.length) return [];
+  return db
+    .select()
+    .from(roadmapNotes)
+    .where(and(eq(roadmapNotes.userId, s.userId), eq(roadmapNotes.workspaceId, s.workspaceId), eq(roadmapNotes.attachType, attachType), inArray(roadmapNotes.attachId, attachIds)))
+    .orderBy(desc(roadmapNotes.createdAt));
+}
+
+export async function listAllNotes(s: Scope, limit = 100): Promise<RoadmapNoteRow[]> {
+  return db
+    .select()
+    .from(roadmapNotes)
+    .where(and(eq(roadmapNotes.userId, s.userId), eq(roadmapNotes.workspaceId, s.workspaceId)))
+    .orderBy(desc(roadmapNotes.createdAt))
+    .limit(limit);
+}
+
+export async function insertScheduleChanges(s: Scope, rows: Omit<typeof roadmapScheduleChanges.$inferInsert, "userId" | "workspaceId">[]): Promise<RoadmapChangeRow[]> {
+  if (!rows.length) return [];
+  return db
+    .insert(roadmapScheduleChanges)
+    .values(rows.map((r) => ({ ...r, userId: s.userId, workspaceId: s.workspaceId })))
+    .returning();
+}
