@@ -107,6 +107,36 @@ function toInfo(c: RawChannel): ChannelInfo {
 }
 
 /** Accepts a UC… id, an @handle, or a channel link (/@handle, /channel/UC…). */
+/** The video id from a stored id or a watch / youtu.be / shorts link. */
+export function videoIdOf(externalId: string | null, externalUrl: string | null): string | null {
+  const ok = (s: string | null | undefined) => (s && /^[A-Za-z0-9_-]{11}$/.test(s) ? s : null);
+  if (ok(externalId)) return externalId;
+  if (!externalUrl) return null;
+  try {
+    const u = new URL(externalUrl);
+    if (u.hostname === "youtu.be") return ok(u.pathname.slice(1));
+    return ok(u.searchParams.get("v")) ?? ok(u.pathname.split("/").filter(Boolean).at(-1));
+  } catch {
+    return null;
+  }
+}
+
+export function decryptSecretSafe(secret: string): string | null {
+  try {
+    return decryptSecret(secret);
+  } catch {
+    return null;
+  }
+}
+
+/** A video seen by API key. null = the API lists nothing (private, scheduled or unknown: not public yet). */
+export async function fetchVideoStatus(apiKey: string, id: string): Promise<{ privacyStatus: string; publishedAt: Date | null } | null> {
+  const d = await yt<{ items?: { snippet?: { publishedAt?: string }; status?: { privacyStatus?: string } }[] }>("videos", { part: "snippet,status", id }, apiKey);
+  const v = d.items?.[0];
+  if (!v) return null;
+  return { privacyStatus: v.status?.privacyStatus ?? "unknown", publishedAt: v.snippet?.publishedAt ? new Date(v.snippet.publishedAt) : null };
+}
+
 export async function resolveChannel(apiKey: string, input: string): Promise<ChannelInfo> {
   const raw = input.trim();
   if (!raw) throw new YoutubeError("Enter the channel's @handle, link or id.");

@@ -471,3 +471,22 @@ export async function listTemplatedItems(userId: string, workspaceId: string, te
     .where(and(eq(workItems.userId, userId), eq(workItems.workspaceId, workspaceId), eq(workItems.template, template)))
     .orderBy(desc(workItems.scheduledAt), desc(workItems.createdAt));
 }
+
+/** Scheduled YouTube videos whose time has passed and that are not marked public yet (any user). */
+export async function listVideosAwaitingPublic(now: Date, limit = 50): Promise<WorkItemRow[]> {
+  return db
+    .select()
+    .from(workItems)
+    .where(
+      and(
+        eq(workItems.kind, "video"),
+        eq(workItems.channel, "youtube"),
+        inArray(workItems.status, ["todo", "doing"]),
+        or(sql`${workItems.publishStatus} is null`, eq(workItems.publishStatus, "scheduled")),
+        isNotNull(workItems.scheduledAt),
+        lte(workItems.scheduledAt, now),
+      ),
+    )
+    .orderBy(asc(workItems.scheduledAt))
+    .limit(limit);
+}
