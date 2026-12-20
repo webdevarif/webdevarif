@@ -3,10 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { createOutreach, deleteOutreach, findWorkspace, logActivity, markFollowUp, updateOutreach } from "@kit/database";
+import { addOutreachEvent, createOutreach, deleteOutreach, findWorkspace, logActivity, updateOutreach } from "@kit/database";
 
 import { requireUser } from "@/lib/auth/session";
 import { addDays, dhakaInstant, today } from "@/lib/crm/dates";
+import { EVENT_KINDS, PROSPECT_STATUSES, logProspectEvent, setProspectStatus, type EventKind, type ProspectStatus } from "@/lib/crm/outreach";
+import { CrmError } from "@/lib/crm/service";
 
 /**
  * Outreach (prospects you contact). One set of actions for the global
@@ -69,6 +71,8 @@ export async function createProspectAction(_: FormState, fd: FormData): Promise<
       sentAt: sent ? new Date() : null,
       nextFollowUpAt: followDays != null ? dhakaInstant(addDays(today(), followDays), "10:00") : null,
     });
+    if (row.notes) await addOutreachEvent({ userId: user.id, outreachId: row.id, kind: "note", body: row.notes, source: "manual" });
+    if (sent) await addOutreachEvent({ userId: user.id, outreachId: row.id, kind: "sent", direction: "out", occurredAt: row.sentAt ?? new Date(), source: "manual" });
     const who = row.companyName ?? row.contactName ?? row.contactEmail ?? "prospect";
     await logActivity({
       userId: user.id,
@@ -86,41 +90,61 @@ export async function createProspectAction(_: FormState, fd: FormData): Promise<
   }
 }
 
-const NEXT: Record<string, { status?: string; label: string; followUpDays?: number }> = {
-  sent: { status: "sent", label: "Contacted", followUpDays: 3 },
-  followup: { label: "Followed up", followUpDays: 4 },
-  replied: { status: "replied", label: "Got a reply" },
-  interested: { status: "interested", label: "Interested", followUpDays: 2 },
-  won: { status: "won", label: "Won" },
-  lost: { status: "lost", label: "Lost" },
-  draft: { status: "draft", label: "Reopened" },
-};
-
-/** One click on a prospect card: move it along the pipeline. */
+/** Follow-up "Done" from the due strip (and old one-click steps). */
 export async function moveProspectAction(fd: FormData): Promise<void> {
   const user = await requireUser();
   const id = String(fd.get("id") ?? "");
   const step = String(fd.get("step") ?? "");
-  const who = String(fd.get("who") ?? "prospect");
-  const wsId = String(fd.get("workspaceId") ?? "") || null;
-  const n = NEXT[step];
-  if (!id || !n) return;
-  if (step === "followup") await markFollowUp(id, user.id);
-  const patch: Parameters<typeof updateOutreach>[2] = {};
-  if (n.status) patch.status = n.status;
-  if (step === "sent") patch.sentAt = new Date();
-  if (step === "replied") patch.repliedAt = new Date();
-  if (step === "won") patch.actualValue = Number(fd.get("value") ?? 0) || null;
-  patch.nextFollowUpAt = n.followUpDays != null ? dhakaInstant(addDays(today(), n.followUpDays), "10:00") : step === "won" || step === "lost" ? null : undefined;
-  if (Object.keys(patch).some((k) => patch[k as keyof typeof patch] !== undefined)) await updateOutreach(id, user.id, patch);
-  await logActivity({
-    userId: user.id,
-    workspaceId: wsId,
-    kind: "outreach_step",
-    summary: `${n.label}: ${who}`,
-    source: "manual",
-  });
+  if (!id || !step) return;
+  if (step === "followup") await logProspectEvent(user.id, id, { kind: "followup" }, "manual");
+  else if ((PROSPECT_STATUSES as readonly string[]).includes(step)) await setProspectStatus(user.id, id, step as ProspectStatus, { source: "manual", value: Number(fd.get("value") ?? 0) || undefined });
   refresh();
+}
+
+type Res = { ok: boolean; message: string };
+const failRes = (err: unknown): Res => ({ ok: false, message: err instanceof CrmError ? err.message : "Could not save. Try again." });
+
+export async function setProspectStatusAction(id: string, status: string, note?: string): Promise<Res> {
+  const user = await requireUser();
+  try {
+    if (!(PROSPECT_STATUSES as readonly string[]).includes(status)) return { ok: false, message: "Unknown status." };
+    await setProspectStatus(user.id, id, status as ProspectStatus, { note: note?.trim() || undefined, source: "manual" });
+    refresh();
+    return { ok: true, message: "Status updated." };
+  } catch (err) {
+    return failRes(err);
+  }
+}
+
+/** Add a line to the history: a message we sent, their reply, a call, a note. */
+export async function logProspectEventAction(
+  id: string,
+  v: { kind: string; subject?: string; body?: string; day?: string; time?: string; nextFollowUpDays?: number },
+): Promise<Res> {
+  const user = await requireUser();
+  try {
+    if (!(EVENT_KINDS as readonly string[]).includes(v.kind)) return { ok: false, message: "Unknown entry." };
+    if (!v.body?.trim() && !v.subject?.trim() && v.kind !== "followup") return { ok: false, message: "Write what happened first." };
+    const at = v.day ? dhakaInstant(v.day, v.time || "10:00") : undefined;
+    if (at && at.getTime() > Date.now() + 60_000) return { ok: false, message: "That time is in the future." };
+    await logProspectEvent(user.id, id, { kind: v.kind as EventKind, subject: v.subject?.trim() || undefined, body: v.body?.trim() || undefined, at, nextFollowUpDays: v.nextFollowUpDays }, "manual");
+    refresh();
+    return { ok: true, message: "Added to the history." };
+  } catch (err) {
+    return failRes(err);
+  }
+}
+
+/** Set (or clear) the next follow-up day. */
+export async function setFollowUpAction(id: string, day: string): Promise<Res> {
+  const user = await requireUser();
+  try {
+    await updateOutreach(id, user.id, { nextFollowUpAt: day ? dhakaInstant(day, "10:00") : null });
+    refresh();
+    return { ok: true, message: day ? "Follow-up set." : "Follow-up cleared." };
+  } catch (err) {
+    return failRes(err);
+  }
 }
 
 export async function deleteProspectAction(fd: FormData): Promise<void> {

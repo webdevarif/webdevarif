@@ -1,9 +1,11 @@
 import "server-only";
 
-import { and, desc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 
 import { db } from "../client";
 import {
+  outreachEvents,
+  type OutreachEventRow,
   type NewOutreachTrackerRow,
   type OutreachTrackerRow,
   outreachTracker,
@@ -222,4 +224,63 @@ export async function countOutreachByWorkspace(
     .from(outreachTracker)
     .where(eq(outreachTracker.userId, userId))
     .groupBy(outreachTracker.workspaceId);
+}
+
+// ── Table view and history ────────────────────────────────────────────
+
+export const OUTREACH_SORTS = ["recent", "followup", "name", "value"] as const;
+
+/** One page of prospects for the table, with the total for paging. */
+export async function listOutreachPage(
+  userId: string,
+  f: { scope?: OutreachScope; status?: string; q?: string; sort?: (typeof OUTREACH_SORTS)[number]; limit?: number; offset?: number },
+): Promise<{ rows: OutreachTrackerRow[]; total: number }> {
+  const parts = [eq(outreachTracker.userId, userId)];
+  const sc = scopeCond(f.scope);
+  if (sc) parts.push(sc);
+  if (f.status === "contacted") parts.push(inArray(outreachTracker.status, ["sent", "opened"]));
+  else if (f.status) parts.push(eq(outreachTracker.status, f.status));
+  if (f.q?.trim()) {
+    const like = `%${f.q.trim()}%`;
+    parts.push(or(ilike(outreachTracker.companyName, like), ilike(outreachTracker.contactName, like), ilike(outreachTracker.contactEmail, like), ilike(outreachTracker.website, like))!);
+  }
+  const where = and(...parts);
+  const order =
+    f.sort === "followup"
+      ? [sql`${outreachTracker.nextFollowUpAt} asc nulls last`]
+      : f.sort === "name"
+        ? [sql`lower(coalesce(${outreachTracker.companyName}, ${outreachTracker.contactName}, ${outreachTracker.contactEmail})) asc`]
+        : f.sort === "value"
+          ? [sql`coalesce(${outreachTracker.actualValue}, ${outreachTracker.estimatedValue}, 0) desc`]
+          : [desc(outreachTracker.updatedAt)];
+  const [rows, [c]] = await Promise.all([
+    db.select().from(outreachTracker).where(where).orderBy(...order).limit(f.limit ?? 25).offset(f.offset ?? 0),
+    db.select({ n: sql<number>`count(*)::int` }).from(outreachTracker).where(where),
+  ]);
+  return { rows, total: c?.n ?? 0 };
+}
+
+export async function listOutreachEvents(userId: string, outreachId: string): Promise<OutreachEventRow[]> {
+  return db
+    .select()
+    .from(outreachEvents)
+    .where(and(eq(outreachEvents.userId, userId), eq(outreachEvents.outreachId, outreachId)))
+    .orderBy(desc(outreachEvents.occurredAt), desc(outreachEvents.createdAt));
+}
+
+/** Last time anything happened with each prospect (for the table column). */
+export async function lastOutreachTouch(userId: string, ids: string[]): Promise<Map<string, { at: Date; kind: string; direction: string | null }>> {
+  if (!ids.length) return new Map();
+  const rows = await db
+    .selectDistinctOn([outreachEvents.outreachId], { id: outreachEvents.outreachId, at: outreachEvents.occurredAt, kind: outreachEvents.kind, direction: outreachEvents.direction })
+    .from(outreachEvents)
+    .where(and(eq(outreachEvents.userId, userId), inArray(outreachEvents.outreachId, ids), sql`${outreachEvents.kind} <> 'status'`))
+    .orderBy(asc(outreachEvents.outreachId), desc(outreachEvents.occurredAt));
+  return new Map(rows.map((r) => [r.id, { at: r.at, kind: r.kind, direction: r.direction }]));
+}
+
+/** Adds a history line. With an externalId, the same message is stored once (returns null on a repeat). */
+export async function addOutreachEvent(v: typeof outreachEvents.$inferInsert): Promise<OutreachEventRow | null> {
+  const rows = await db.insert(outreachEvents).values(v).onConflictDoNothing().returning();
+  return rows[0] ?? null;
 }

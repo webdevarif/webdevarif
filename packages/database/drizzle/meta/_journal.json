@@ -330,6 +330,13 @@
       "when": 1797907246339,
       "tag": "0046_roadmap",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797993646339,
+      "tag": "0047_outreach_events",
+      "breakpoints": true
     }
   ]
 }

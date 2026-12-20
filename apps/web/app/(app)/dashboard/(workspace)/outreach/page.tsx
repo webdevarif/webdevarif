@@ -3,7 +3,7 @@ import Link from "next/link";
 import { countOutreachByWorkspace, listWorkspaces } from "@kit/database";
 import { cn } from "@kit/ui/lib/utils";
 
-import { OutreachView } from "@/components/crm/outreach/outreach-view";
+import { OutreachView, type OutreachParams } from "@/components/crm/outreach/outreach-view";
 import { PageShell, PageTitle } from "@/components/crm/ui";
 import { requireUser } from "@/lib/auth/session";
 import { colorOf } from "@/lib/crm/palette";
@@ -16,9 +16,10 @@ export const dynamic = "force-dynamic";
  * the prospects that belong to no workspace (your own freelance outreach),
  * and each workspace has the same board under its Outreach tab.
  */
-export default async function OutreachPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+export default async function OutreachPage({ searchParams }: { searchParams: Promise<OutreachParams & { view?: string }> }) {
   const user = await requireUser();
-  const { view } = await searchParams;
+  const sp = await searchParams;
+  const { view } = sp;
   const [workspaces, counts] = await Promise.all([listWorkspaces(user.id), countOutreachByWorkspace(user.id)]);
   const personal = view === "personal";
   const scope = personal ? null : undefined;
@@ -42,7 +43,7 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
           </Link>
         ))}
       </nav>
-      <OutreachView userId={user.id} scope={scope} workspaces={workspaces} />
+      <OutreachView userId={user.id} scope={scope} workspaces={workspaces} params={sp} basePath={personal ? "/dashboard/outreach?view=personal" : "/dashboard/outreach"} />
     </PageShell>
   );
 }

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   index,
+  uniqueIndex,
   integer,
   pgTable,
   text,
@@ -84,3 +85,40 @@ export const outreachTracker = pgTable(
 
 export type OutreachTrackerRow = typeof outreachTracker.$inferSelect;
 export type NewOutreachTrackerRow = typeof outreachTracker.$inferInsert;
+
+/**
+ * One line in a prospect's history: what we sent, what they replied, a call,
+ * a note, a status change. Email sync (later) writes here too, keyed by
+ * external_id so a message is stored once.
+ */
+export const outreachEvents = pgTable(
+  "outreach_events",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    outreachId: uuid("outreach_id")
+      .notNull()
+      .references(() => outreachTracker.id, { onDelete: "cascade" }),
+    /** sent | reply | followup | note | call | meeting | status */
+    kind: varchar("kind", { length: 16 }).notNull(),
+    /** "out" = we wrote, "in" = they wrote, null = internal. */
+    direction: varchar("direction", { length: 4 }),
+    subject: varchar("subject", { length: 300 }),
+    body: text("body"),
+    fromStatus: varchar("from_status", { length: 50 }),
+    toStatus: varchar("to_status", { length: 50 }),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+    /** manual | hermes | mcp | email */
+    source: varchar("source", { length: 12 }).notNull().default("manual"),
+    externalId: varchar("external_id", { length: 200 }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("outreach_events_prospect_idx").on(t.outreachId, t.occurredAt),
+    uniqueIndex("outreach_events_external_uq").on(t.outreachId, t.externalId),
+  ],
+);
+
+export type OutreachEventRow = typeof outreachEvents.$inferSelect;

@@ -1,53 +1,23 @@
 import Link from "next/link";
 
-import { getFollowUpsDue, getOutreachStats, listOutreach, type OutreachScope, type OutreachTrackerRow, type WorkspaceRow } from "@kit/database";
-import { CallIcon, MailIcon, PersonIcon, PlusIcon, RemoveIcon, TimeIcon, UserPlusIcon } from "@kit/ui/icons";
+import { getFollowUpsDue, getOutreachById, getOutreachStats, lastOutreachTouch, listOutreach, listOutreachEvents, listOutreachPage, type OutreachScope, type OutreachTrackerRow, type WorkspaceRow } from "@kit/database";
+import { CallIcon, MailIcon, PersonIcon, TimeIcon, UserPlusIcon } from "@kit/ui/icons";
 import { cn } from "@kit/ui/lib/utils";
 
-import { createProspectAction, deleteProspectAction, moveProspectAction } from "@/app/(app)/dashboard/_crm/outreach-actions";
-import { dayOf, fmtDay, relDay, today } from "@/lib/crm/dates";
+import { createProspectAction, moveProspectAction } from "@/app/(app)/dashboard/_crm/outreach-actions";
+import { dayOf, relDay, today } from "@/lib/crm/dates";
 import { colorOf } from "@/lib/crm/palette";
 
 import { FormDialog } from "../form-dialog";
+import { OutreachToolbar } from "./outreach-toolbar";
+import { ProspectSheet, type ProspectDetail } from "./prospect-sheet";
 import { Chip, Field, type ChipTone } from "../ui";
-
-const COLUMNS = [
-  { id: "draft", label: "To contact", dot: "#a1a1aa" },
-  { id: "sent", label: "Contacted", dot: "#0ea5e9" },
-  { id: "replied", label: "Replied", dot: "#f5a524" },
-  { id: "interested", label: "Interested", dot: "#f25812" },
-  { id: "won", label: "Won", dot: "#22c55e" },
-  { id: "lost", label: "Lost", dot: "#c4c4bd" },
-] as const;
 
 const PRIORITY: Record<string, { label: string; tone: ChipTone }> = {
   low: { label: "Low", tone: "neutral" },
   medium: { label: "Medium", tone: "sky" },
   high: { label: "High", tone: "orange" },
   hot: { label: "Hot", tone: "rose" },
-};
-
-const NEXT_STEPS: Record<string, { step: string; label: string; primary?: boolean }[]> = {
-  draft: [{ step: "sent", label: "Mark contacted", primary: true }],
-  sent: [
-    { step: "replied", label: "Got a reply", primary: true },
-    { step: "followup", label: "Followed up" },
-  ],
-  opened: [
-    { step: "replied", label: "Got a reply", primary: true },
-    { step: "followup", label: "Followed up" },
-  ],
-  replied: [
-    { step: "interested", label: "Interested", primary: true },
-    { step: "lost", label: "Not now" },
-  ],
-  interested: [
-    { step: "won", label: "Won", primary: true },
-    { step: "lost", label: "Lost" },
-  ],
-  won: [{ step: "draft", label: "Reopen" }],
-  lost: [{ step: "draft", label: "Reopen" }],
-  ghosted: [{ step: "followup", label: "Followed up" }],
 };
 
 function who(r: OutreachTrackerRow) {
@@ -59,11 +29,33 @@ function who(r: OutreachTrackerRow) {
  * contact" to "Won". Used on /dashboard/outreach (all or personal) and on
  * every workspace's Outreach tab, so each workspace is tracked on its own.
  */
+export const STATUS_STYLE: Record<string, { label: string; className: string }> = {
+  draft: { label: "To contact", className: "bg-[#f0f0ec] text-[#57574f]" },
+  sent: { label: "Contacted", className: "bg-[#e8f4fd] text-[#0369a1]" },
+  opened: { label: "Contacted", className: "bg-[#e8f4fd] text-[#0369a1]" },
+  replied: { label: "Replied", className: "bg-[#fff6e5] text-[#a16207]" },
+  interested: { label: "Interested", className: "bg-[#fff1e9] text-[#b93f08]" },
+  won: { label: "Won", className: "bg-[#e6f6ec] text-[#15803d]" },
+  lost: { label: "Lost", className: "bg-[#fdecec] text-[#b42318]" },
+  ghosted: { label: "No answer", className: "bg-[#f0f0ec] text-[#8a8a82]" },
+};
+const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
+const PAGE = 25;
+const TOUCH: Record<string, string> = { sent: "We wrote", followup: "We followed up", reply: "They replied", note: "Note", call: "Call", meeting: "Meeting" };
+const ago = (d: Date) => {
+  const days = Math.floor((Date.now() - d.getTime()) / 86_400_000);
+  return days <= 0 ? "today" : days === 1 ? "yesterday" : days < 30 ? `${days} days ago` : new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(d);
+};
+
+export type OutreachParams = { status?: string; q?: string; sort?: string; page?: string; p?: string };
+
 export async function OutreachView({
   userId,
   scope,
   workspaces,
   pinnedWorkspace,
+  params = {},
+  basePath,
 }: {
   userId: string;
   /** undefined = everything, null = personal only, id = one workspace. */
@@ -71,12 +63,58 @@ export async function OutreachView({
   workspaces: WorkspaceRow[];
   /** Workspace tab: new prospects go here and the picker is hidden. */
   pinnedWorkspace?: WorkspaceRow;
+  /** Table filters and the open prospect, from the page's searchParams. */
+  params?: OutreachParams;
+  /** The page's own path, for filter links. */
+  basePath: string;
 }) {
+  const page = Math.max(1, Number(params.page) || 1);
+  const sort = (["recent", "followup", "name", "value"] as const).find((x) => x === params.sort) ?? "recent";
   const [stats, rows, due] = await Promise.all([
     getOutreachStats(userId, scope),
     listOutreach(userId, { scope }),
     getFollowUpsDue(userId, scope),
   ]);
+  const { rows: pageRows, total } = await listOutreachPage(userId, { scope, status: params.status, q: params.q, sort, limit: PAGE, offset: (page - 1) * PAGE });
+  const touch = await lastOutreachTouch(userId, pageRows.map((r) => r.id));
+  const openRow = params.p ? await getOutreachById(params.p, userId) : null;
+  const detail: ProspectDetail | null = openRow
+    ? {
+        id: openRow.id,
+        name: who(openRow),
+        contactName: openRow.contactName,
+        email: openRow.contactEmail,
+        website: openRow.website,
+        linkedin: openRow.linkedinUrl,
+        channel: openRow.channel,
+        status: openRow.status,
+        priority: openRow.priority,
+        value: openRow.actualValue ?? openRow.estimatedValue,
+        source: openRow.source,
+        workspace: wsName(workspaces, openRow.workspaceId),
+        nextFollowUp: openRow.nextFollowUpAt ? dayOf(openRow.nextFollowUpAt) : null,
+        followUps: openRow.followUpCount,
+        events: (await listOutreachEvents(userId, openRow.id)).map((e) => ({
+          id: e.id,
+          kind: e.kind,
+          direction: e.direction,
+          subject: e.subject,
+          body: e.body,
+          fromStatus: e.fromStatus,
+          toStatus: e.toStatus,
+          at: e.occurredAt.toISOString(),
+          source: e.source,
+        })),
+      }
+    : null;
+  const link = (o: Partial<OutreachParams>) => {
+    const q = new URLSearchParams();
+    const m = { status: params.status, q: params.q, sort: params.sort, page: params.page, ...o };
+    for (const [k, v] of Object.entries(m)) if (v) q.set(k, v);
+    const qs = q.toString();
+    return `${basePath}${qs ? `${basePath.includes("?") ? "&" : "?"}${qs}` : ""}`;
+  };
+  const pages = Math.max(1, Math.ceil(total / PAGE));
   const wsById = new Map(workspaces.map((w) => [w.id, w]));
   const t = today();
   const active = (stats.sent ?? 0) + (stats.opened ?? 0) + (stats.replied ?? 0) + (stats.interested ?? 0);
@@ -167,7 +205,7 @@ export async function OutreachView({
             <TimeIcon className="size-4" /> Follow up today
           </h2>
           <ul className="flex flex-wrap gap-2">
-            {due.map((r) => {
+            {due.slice(0, 8).map((r) => {
               const late = r.nextFollowUpAt ? dayOf(r.nextFollowUpAt) < t : false;
               return (
                 <li key={r.id} className="flex items-center gap-2 rounded-[7px] border border-[#f6d2bd] bg-white px-2.5 py-1.5 text-[0.8125rem] shadow-[0_1px_1px_rgb(16_24_40/0.05)]">
@@ -185,43 +223,110 @@ export async function OutreachView({
                 </li>
               );
             })}
+            {due.length > 8 ? (
+              <li>
+                <Link href={link({ sort: "followup", page: undefined })} scroll={false} className="crm-btn crm-btn-ghost crm-btn-sm text-[#8a3207]">
+                  {due.length - 8} more
+                </Link>
+              </li>
+            ) : null}
           </ul>
         </section>
       ) : null}
 
-      <div className="mt-3 overflow-x-auto pb-2">
-        <div className="grid min-w-[1080px] grid-cols-6 gap-2.5">
-          {COLUMNS.map((col) => {
-            const list = rows.filter((r) => (col.id === "sent" ? r.status === "sent" || r.status === "opened" || r.status === "ghosted" : r.status === col.id));
-            return (
-              <section key={col.id} className="crm-well flex min-h-[320px] flex-col p-2">
-                <header className="flex items-center justify-between px-1.5 pb-2 pt-1">
-                  <h2 className="flex items-center gap-2 text-[0.8125rem] font-semibold">
-                    <span className="size-2 rounded-full" style={{ background: col.dot }} />
-                    {col.label}
-                  </h2>
-                  <span className="num rounded-[5px] bg-white px-1.5 text-[0.75rem] font-semibold text-muted-foreground shadow-[0_1px_1px_rgb(16_24_40/0.06)]">{list.length}</span>
-                </header>
-                <div className="flex flex-1 flex-col gap-2">
-                  {list.length ? (
-                    list.map((r) => <ProspectCard key={r.id} r={r} ws={wsById.get(r.workspaceId ?? "")} showWorkspace={!pinnedWorkspace} today={t} />)
-                  ) : (
-                    <p className="m-auto px-2 py-6 text-center text-[0.75rem] text-muted-foreground">
-                      {col.id === "draft" ? (
-                        <span className="inline-flex items-center gap-1"><PlusIcon className="size-3.5" /> Add prospects</span>
-                      ) : (
-                        "Empty"
-                      )}
-                    </p>
-                  )}
-                </div>
-              </section>
-            );
-          })}
+      <OutreachToolbar basePath={basePath} status={params.status} q={params.q} sort={sort} />
+
+      <div className="crm-card mt-3 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[880px] text-left text-[0.8125rem]">
+            <thead className="border-b border-[var(--crm-line)] bg-[#fafaf8] text-[0.75rem] text-muted-foreground">
+              <tr>
+                <th className="px-4 py-2.5 font-medium">Prospect</th>
+                <th className="px-3 py-2.5 font-medium">Status</th>
+                <th className="px-3 py-2.5 font-medium">Last touch</th>
+                <th className="px-3 py-2.5 font-medium">Next follow-up</th>
+                <th className="px-3 py-2.5 font-medium">Channel</th>
+                {pinnedWorkspace ? null : <th className="px-3 py-2.5 font-medium">Workspace</th>}
+                <th className="px-4 py-2.5 text-right font-medium">Value</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--crm-line)]">
+              {pageRows.map((r) => {
+                const st = STATUS_STYLE[r.status] ?? STATUS_STYLE.draft!;
+                const due = r.nextFollowUpAt ? dayOf(r.nextFollowUpAt) : null;
+                const late = due ? due < t && !["won", "lost"].includes(r.status) : false;
+                const tt = touch.get(r.id);
+                const ws = wsById.get(r.workspaceId ?? "");
+                const p = PRIORITY[r.priority] ?? PRIORITY.medium!;
+                const href = link({ p: r.id });
+                return (
+                  <tr key={r.id} className={cn("group cursor-pointer transition-colors hover:bg-[#fbfaf8]", params.p === r.id && "bg-[#fff6f0]")}>
+                    <td className="px-4 py-2.5">
+                      <Link href={href} scroll={false} className="flex items-center gap-2.5">
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#fff1e9] text-[0.75rem] font-semibold text-[#b93f08]">
+                          {initials(who(r))}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="flex items-center gap-1.5">
+                            <span className="truncate font-semibold text-foreground">{who(r)}</span>
+                            {r.priority === "high" || r.priority === "hot" ? <Chip tone={p.tone}>{p.label}</Chip> : null}
+                          </span>
+                          <span className="block truncate text-[0.75rem] text-muted-foreground">{[r.contactName !== who(r) ? r.contactName : null, r.contactEmail].filter(Boolean).join(" · ") || r.website || ""}</span>
+                        </span>
+                      </Link>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <Link href={href} scroll={false}>
+                        <span className={cn("rounded-[5px] px-1.5 py-0.5 text-[0.6875rem] font-semibold", st.className)}>{st.label}</span>
+                      </Link>
+                    </td>
+                    <td className="px-3 py-2.5 text-muted-foreground">
+                      <Link href={href} scroll={false}>{tt ? <>{TOUCH[tt.kind] ?? tt.kind} <span className="text-[var(--crm-faint)]">· {ago(tt.at)}</span></> : "Nothing yet"}</Link>
+                    </td>
+                    <td className={cn("px-3 py-2.5", late ? "font-semibold text-[#dc3d43]" : "text-muted-foreground")}>
+                      <Link href={href} scroll={false}>{due && !["won", "lost"].includes(r.status) ? relDay(due) : "—"}</Link>
+                    </td>
+                    <td className="px-3 py-2.5 text-muted-foreground">
+                      <span className="inline-flex items-center gap-1.5"><ChannelGlyph channel={r.channel} />{r.channel === "cold_call" ? "call" : r.channel}</span>
+                    </td>
+                    {pinnedWorkspace ? null : (
+                      <td className="px-3 py-2.5 text-muted-foreground">
+                        {ws ? (
+                          <span className="inline-flex items-center gap-1.5"><span className="size-1.5 rounded-full" style={{ background: colorOf(ws.color).solid }} />{ws.name}</span>
+                        ) : (
+                          "Personal"
+                        )}
+                      </td>
+                    )}
+                    <td className="num px-4 py-2.5 text-right">{r.actualValue ?? r.estimatedValue ? `$${(r.actualValue ?? r.estimatedValue ?? 0).toLocaleString("en-US")}` : ""}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {!pageRows.length ? (
+          <p className="px-4 py-10 text-center text-[0.875rem] text-muted-foreground">{params.q || params.status ? "No prospects match. Change the filter or search." : "No prospects yet. Add one, or ask Hermes to add them."}</p>
+        ) : null}
+        <div className="flex items-center justify-between border-t border-[var(--crm-line)] px-4 py-2.5 text-[0.8125rem] text-muted-foreground">
+          <span>
+            {total ? `${(page - 1) * PAGE + 1} to ${Math.min(page * PAGE, total)} of ${total}` : "0 prospects"}
+          </span>
+          <span className="flex items-center gap-1.5">
+            {page > 1 ? <Link href={link({ page: String(page - 1) })} scroll={false} className="crm-btn crm-btn-secondary crm-btn-sm">Previous</Link> : <span className="crm-btn crm-btn-secondary crm-btn-sm" aria-disabled="true">Previous</span>}
+            <span className="num px-1.5">{page} / {pages}</span>
+            {page < pages ? <Link href={link({ page: String(page + 1) })} scroll={false} className="crm-btn crm-btn-secondary crm-btn-sm">Next</Link> : <span className="crm-btn crm-btn-secondary crm-btn-sm" aria-disabled="true">Next</span>}
+          </span>
         </div>
       </div>
+
+      {detail ? <ProspectSheet detail={detail} closeHref={link({ p: undefined })} /> : null}
     </div>
   );
+}
+
+function wsName(list: WorkspaceRow[], id: string | null) {
+  return list.find((w) => w.id === id)?.name ?? "Personal";
 }
 
 function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: "green" }) {
@@ -243,61 +348,3 @@ function ChannelGlyph({ channel }: { channel: string }) {
   return <PersonIcon className="size-3.5 text-muted-foreground" />;
 }
 
-function ProspectCard({ r, ws, showWorkspace, today: t }: { r: OutreachTrackerRow; ws?: WorkspaceRow; showWorkspace: boolean; today: string }) {
-  const due = r.nextFollowUpAt ? dayOf(r.nextFollowUpAt) : null;
-  const late = due ? due < t && !["won", "lost"].includes(r.status) : false;
-  const p = PRIORITY[r.priority] ?? PRIORITY.medium!;
-  const steps = NEXT_STEPS[r.status] ?? [];
-  return (
-    <article className="group rounded-[var(--crm-r-card)] border border-border bg-gradient-to-b from-white to-[#fdfdfc] p-3 shadow-[var(--crm-shadow)] transition-[transform,box-shadow] hover:-translate-y-px hover:shadow-[var(--crm-shadow-lift)]">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="truncate text-[0.875rem] font-semibold leading-snug">{who(r)}</h3>
-          {r.contactName && r.companyName ? <p className="truncate text-[0.75rem] text-muted-foreground">{r.contactName}</p> : null}
-        </div>
-        <Chip tone={p.tone}>{p.label}</Chip>
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.75rem] text-muted-foreground">
-        <span className="inline-flex items-center gap-1"><ChannelGlyph channel={r.channel} />{r.channel === "cold_call" ? "call" : r.channel}</span>
-        {r.followUpCount ? <span>{r.followUpCount} follow-up{r.followUpCount > 1 ? "s" : ""}</span> : null}
-        {r.estimatedValue ? <span className="num">${r.estimatedValue.toLocaleString("en-US")}</span> : null}
-        {showWorkspace ? (
-          ws ? (
-            <Link href={`/dashboard/workspaces/${ws.slug}/outreach`} className="inline-flex items-center gap-1 hover:text-foreground">
-              <span className="size-1.5 rounded-full" style={{ background: colorOf(ws.color).solid }} />
-              {ws.name}
-            </Link>
-          ) : (
-            <span>Personal</span>
-          )
-        ) : null}
-      </div>
-      {due && !["won", "lost"].includes(r.status) ? (
-        <p className={cn("mt-1.5 text-[0.75rem]", late ? "font-semibold text-[#dc3d43]" : "text-muted-foreground")}>
-          Follow up {relDay(due)} · {fmtDay(due)}
-        </p>
-      ) : null}
-      {r.notes ? <p className="mt-1.5 line-clamp-2 text-[0.75rem] text-[var(--crm-ink-2)]">{r.notes}</p> : null}
-      <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--crm-line)] pt-2.5">
-        {steps.map((s) => (
-          <form key={s.step} action={moveProspectAction}>
-            <input type="hidden" name="id" value={r.id} />
-            <input type="hidden" name="step" value={s.step} />
-            <input type="hidden" name="who" value={who(r)} />
-            <input type="hidden" name="workspaceId" value={r.workspaceId ?? ""} />
-            {s.step === "won" ? <input type="hidden" name="value" value={r.estimatedValue ?? 0} /> : null}
-            <button type="submit" className={cn("crm-btn crm-btn-sm px-2.5 text-[0.75rem]", s.primary ? "crm-btn-secondary" : "crm-btn-ghost")}>
-              {s.label}
-            </button>
-          </form>
-        ))}
-        <form action={deleteProspectAction} className="ml-auto opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-          <input type="hidden" name="id" value={r.id} />
-          <button type="submit" aria-label={`Delete ${who(r)}`} className="crm-btn crm-btn-ghost crm-btn-sm crm-btn-icon text-muted-foreground">
-            <RemoveIcon className="size-3.5" />
-          </button>
-        </form>
-      </div>
-    </article>
-  );
-}
