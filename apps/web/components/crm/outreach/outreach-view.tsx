@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { getFollowUpsDue, getOutreachById, getOutreachStats, lastOutreachTouch, listOutreach, listOutreachEvents, listOutreachPage, type OutreachScope, type OutreachTrackerRow, type WorkspaceRow } from "@kit/database";
-import { CallIcon, MailIcon, PersonIcon, TimeIcon, UserPlusIcon } from "@kit/ui/icons";
+import { CallIcon, MailIcon, PersonIcon, UserPlusIcon } from "@kit/ui/icons";
 import { cn } from "@kit/ui/lib/utils";
 
 import { createProspectAction, moveProspectAction } from "@/app/(app)/dashboard/_crm/outreach-actions";
@@ -9,6 +9,7 @@ import { dayOf, relDay, today } from "@/lib/crm/dates";
 import { colorOf } from "@/lib/crm/palette";
 
 import { FormDialog } from "../form-dialog";
+import { FollowUpSlider } from "./followup-slider";
 import { OutreachToolbar } from "./outreach-toolbar";
 import { ProspectSheet, type ProspectDetail } from "./prospect-sheet";
 import { Chip, Field, type ChipTone } from "../ui";
@@ -200,38 +201,37 @@ export async function OutreachView({
       </div>
 
       {due.length ? (
-        <section className="mt-3 rounded-[var(--crm-r-card)] border border-[#ffd9c4] bg-gradient-to-b from-[#fff8f3] to-[#fff3ea] p-3 shadow-[var(--crm-shadow)]">
-          <h2 className="mb-2 flex items-center gap-2 text-[0.875rem] font-semibold text-[#8a3207]">
-            <TimeIcon className="size-4" /> Follow up today
-          </h2>
-          <ul className="flex flex-wrap gap-2">
-            {due.slice(0, 8).map((r) => {
-              const late = r.nextFollowUpAt ? dayOf(r.nextFollowUpAt) < t : false;
-              return (
-                <li key={r.id} className="flex items-center gap-2 rounded-[7px] border border-[#f6d2bd] bg-white px-2.5 py-1.5 text-[0.8125rem] shadow-[0_1px_1px_rgb(16_24_40/0.05)]">
-                  <span className="font-medium">{who(r)}</span>
-                  <span className={cn("text-[0.75rem]", late ? "font-semibold text-[#dc3d43]" : "text-muted-foreground")}>
-                    {r.nextFollowUpAt ? relDay(dayOf(r.nextFollowUpAt)) : ""}
+        <FollowUpSlider count={due.length} late={due.filter((r) => r.nextFollowUpAt && dayOf(r.nextFollowUpAt) < t).length}>
+          {due.map((r) => {
+            const day = r.nextFollowUpAt ? dayOf(r.nextFollowUpAt) : null;
+            const late = day ? day < t : false;
+            const st = STATUS_STYLE[r.status] ?? STATUS_STYLE.draft!;
+            return (
+              <article key={r.id} className="flex w-[248px] shrink-0 snap-start flex-col rounded-[var(--crm-r-card)] border border-[#f6d2bd] bg-white p-3 shadow-[var(--crm-shadow)]">
+                <Link href={link({ p: r.id })} scroll={false} className="flex items-center gap-2.5">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#fff1e9] text-[0.75rem] font-semibold text-[#b93f08]">{initials(who(r))}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-[0.875rem] font-semibold hover:underline">{who(r)}</span>
+                    <span className="block truncate text-[0.75rem] text-muted-foreground">{r.contactEmail ?? r.website ?? ""}</span>
                   </span>
-                  <form action={moveProspectAction}>
+                </Link>
+                <div className="mt-2.5 flex items-center gap-2 text-[0.75rem]">
+                  <span className={cn("rounded-[5px] px-1.5 py-0.5 text-[0.6875rem] font-semibold", st.className)}>{st.label}</span>
+                  <span className={cn(late ? "font-semibold text-[#dc3d43]" : "text-muted-foreground")}>{day ? relDay(day) : ""}</span>
+                  {r.followUpCount ? <span className="text-muted-foreground">· {r.followUpCount} sent</span> : null}
+                </div>
+                <div className="mt-3 flex gap-1.5">
+                  <form action={moveProspectAction} className="flex-1">
                     <input type="hidden" name="id" value={r.id} />
                     <input type="hidden" name="step" value="followup" />
-                    <input type="hidden" name="who" value={who(r)} />
-                    <input type="hidden" name="workspaceId" value={r.workspaceId ?? ""} />
-                    <button type="submit" className="crm-btn crm-btn-secondary crm-btn-sm px-2 text-[0.75rem]">Done</button>
+                    <button type="submit" className="crm-btn crm-btn-primary crm-btn-sm w-full">Followed up</button>
                   </form>
-                </li>
-              );
-            })}
-            {due.length > 8 ? (
-              <li>
-                <Link href={link({ sort: "followup", page: undefined })} scroll={false} className="crm-btn crm-btn-ghost crm-btn-sm text-[#8a3207]">
-                  {due.length - 8} more
-                </Link>
-              </li>
-            ) : null}
-          </ul>
-        </section>
+                  <Link href={link({ p: r.id })} scroll={false} className="crm-btn crm-btn-secondary crm-btn-sm">Open</Link>
+                </div>
+              </article>
+            );
+          })}
+        </FollowUpSlider>
       ) : null}
 
       <OutreachToolbar basePath={basePath} status={params.status} q={params.q} sort={sort} />
