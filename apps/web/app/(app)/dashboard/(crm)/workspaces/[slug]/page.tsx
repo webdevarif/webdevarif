@@ -19,6 +19,7 @@ import { buildOverview, type Health } from "@/lib/crm/insights";
 import { colorOf } from "@/lib/crm/palette";
 import { toPublic } from "@/lib/crm/public";
 import { loadChannel } from "@/lib/crm/youtube";
+import { DatePicker } from "@/components/crm/pickers";
 
 export const dynamic = "force-dynamic";
 
@@ -111,7 +112,7 @@ export default async function WorkspaceOverview({ params }: { params: Promise<{ 
               <Field label="Now"><input name="currentValue" type="number" step="any" defaultValue={0} className="crm-field" /></Field>
               <Field label="Target"><input name="targetValue" type="number" step="any" required className="crm-field" /></Field>
               <Field label="Unit"><input name="unit" maxLength={20} className="crm-field" placeholder="$, subs" /></Field>
-              <Field label="By"><input name="dueDate" type="date" className="crm-field" /></Field>
+              <Field label="By"><DatePicker name="dueDate" aria-label="By" /></Field>
             </div>
           </FormDialog>
           <FormDialog

@@ -15,6 +15,7 @@ import { PROVIDERS, type PublicConnection } from "@/lib/crm/channels";
 
 import { ProviderLogo } from "../channels";
 import { PostComposer, defaultTime } from "./post-composer";
+import { TimePicker } from "@/components/crm/pickers";
 
 export type MenuConnection = PublicConnection & { workspaceName?: string; workspaceSlug?: string };
 
@@ -187,7 +188,7 @@ function TaskDialog({
           <div className={cn("grid gap-3", !taskWorkspace && workspaces?.length ? "grid-cols-3" : "grid-cols-2")}>
             <label className="block">
               <span className="mb-1.5 block text-[0.8125rem] font-medium text-[var(--crm-ink-2)]">Time</span>
-              <input type="time" name="scheduledTime" defaultValue={defaultTime(day, today)} className="crm-field" />
+              <TimePicker name="scheduledTime" defaultValue={defaultTime(day, today)} aria-label="Time" />
             </label>
             <label className="block">
               <span className="mb-1.5 block text-[0.8125rem] font-medium text-[var(--crm-ink-2)]">Priority</span>

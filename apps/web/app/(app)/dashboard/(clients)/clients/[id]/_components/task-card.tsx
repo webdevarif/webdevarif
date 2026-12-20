@@ -41,6 +41,7 @@ import {
   toneFor,
 } from "./shared";
 import { TaskAttachments } from "./task-attachments";
+import { DatePicker } from "@/components/crm/pickers";
 
 export type TaskWithFiles = TaskRow & { attachments: TaskAttachmentRow[] };
 
@@ -417,14 +418,7 @@ function EditTaskForm({
         </Field>
 
         <Field label="Client asked on" htmlFor={`requestedAt-${task.id}`}>
-          <input
-            id={`requestedAt-${task.id}`}
-            name="requestedAt"
-            type="date"
-            defaultValue={dateInput(task.requestedAt)}
-            disabled={isPending}
-            className={fieldClass}
-          />
+          <DatePicker id={`requestedAt-${task.id}`} name="requestedAt" defaultValue={dateInput(task.requestedAt)} />
         </Field>
 
         <Field label="Category" htmlFor={`category-${task.id}`}>

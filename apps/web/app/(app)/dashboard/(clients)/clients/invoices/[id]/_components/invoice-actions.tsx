@@ -14,6 +14,7 @@ import {
   sendInvoiceAction,
   voidInvoiceAction,
 } from "../../../_lib/actions";
+import { DatePicker } from "@/components/crm/pickers";
 
 /**
  * The three things you do to an invoice once it exists: hand it to the
@@ -323,13 +324,7 @@ function PayPanel({
         </div>
         <div className="space-y-2">
           <Label htmlFor="paidAt">Date</Label>
-          <Input
-            id="paidAt"
-            name="paidAt"
-            type="date"
-            defaultValue={today}
-            disabled={isPending}
-          />
+          <DatePicker id="paidAt" name="paidAt" defaultValue={today} required />
         </div>
         <div className="space-y-2">
           <Label htmlFor="method">Method</Label>

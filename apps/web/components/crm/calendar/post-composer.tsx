@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@kit/ui/dialog";
 import { cn } from "@kit/ui/lib/utils";
@@ -11,6 +11,7 @@ import { composeText, PROVIDERS, type PublicConnection } from "@/lib/crm/channel
 
 import { ProviderLogo } from "../channels";
 import { ImageDrop } from "./image-drop";
+import { DatePicker, TimePicker } from "@/components/crm/pickers";
 
 const longDay = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
@@ -58,8 +59,6 @@ export function PostComposer({
     setDate(f({ year: "numeric", month: "2-digit", day: "2-digit" }));
     setTime(f({ hour: "2-digit", minute: "2-digit" }));
   };
-  const dateRef = useRef<HTMLInputElement>(null);
-  const timeRef = useRef<HTMLInputElement>(null);
 
   const submit = () =>
     start(async () => {
@@ -141,28 +140,11 @@ export function PostComposer({
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
               <span className="mb-1.5 block text-[0.8125rem] font-medium text-[var(--crm-ink-2)]">Day</span>
-              <input
-                ref={dateRef}
-                type="date"
-                value={date}
-                min={minDate}
-                onChange={(e) => e.target.value && setDate(e.target.value)}
-                onClick={() => dateRef.current?.showPicker?.()}
-                required
-                className="crm-field"
-              />
+              <DatePicker value={date} min={minDate} onChange={(v) => v && setDate(v)} required aria-label="Day" />
             </label>
             <label className="block">
               <span className="mb-1.5 block text-[0.8125rem] font-medium text-[var(--crm-ink-2)]">Time (Dhaka)</span>
-              <input
-                ref={timeRef}
-                type="time"
-                value={time}
-                onChange={(e) => setTime(e.target.value)}
-                onClick={() => timeRef.current?.showPicker?.()}
-                required
-                className="crm-field"
-              />
+              <TimePicker value={time} onChange={setTime} required aria-label="Time" />
             </label>
           </div>
           <div className="-mt-1 flex flex-wrap items-center gap-2 text-[0.75rem] text-muted-foreground">

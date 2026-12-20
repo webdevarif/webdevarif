@@ -11,6 +11,7 @@ import { WORK_CATEGORIES, centsToInput } from "@/lib/clients/money";
 
 import { createTaskAction } from "../../_lib/actions";
 import { Field, Toggle, fieldClass, selectClass } from "./shared";
+import { DatePicker } from "@/components/crm/pickers";
 
 /**
  * Add a task.
@@ -145,26 +146,12 @@ export function TaskComposer({
           <div className="mt-4 space-y-4 border-t border-border/70 pt-4">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <Field label="Client asked on" htmlFor="requestedAt">
-                <input
-                  id="requestedAt"
-                  name="requestedAt"
-                  type="date"
-                  defaultValue={today}
-                  disabled={isPending}
-                  className={fieldClass}
-                />
+                <DatePicker id="requestedAt" name="requestedAt" defaultValue={today} />
               </Field>
 
               {alreadyDone ? (
                 <Field label="Completed on" htmlFor="completedAt">
-                  <input
-                    id="completedAt"
-                    name="completedAt"
-                    type="date"
-                    defaultValue={today}
-                    disabled={isPending}
-                    className={fieldClass}
-                  />
+                  <DatePicker id="completedAt" name="completedAt" defaultValue={today} />
                 </Field>
               ) : null}
 

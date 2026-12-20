@@ -14,6 +14,7 @@ import { DragZone } from "./board-dnd";
 import { ItemIcons } from "./item-icons";
 import { ItemDrawer } from "./item-drawer";
 import { Chip, Field, type ChipTone } from "./ui";
+import { DatePicker, TimePicker } from "@/components/crm/pickers";
 
 const KIND_LABEL: Record<string, string> = {
   task: "Task",
@@ -249,13 +250,13 @@ export function NewItemFields({ workspaces, slug, defaultDay, workspaceType }: {
       </div>
       <div className="grid gap-3 @lg:grid-cols-3">
         <Field label="Due date">
-          <input type="date" name="dueDate" className="crm-field" />
+          <DatePicker name="dueDate" aria-label="Due" />
         </Field>
         <Field label="Scheduled day" hint="For posts and videos">
-          <input type="date" name="scheduledDay" className="crm-field" defaultValue={defaultDay} />
+          <DatePicker name="scheduledDay" defaultValue={defaultDay} aria-label="Day" />
         </Field>
         <Field label="Time">
-          <input type="time" name="scheduledTime" className="crm-field" />
+          <TimePicker name="scheduledTime" aria-label="Time" />
         </Field>
       </div>
       {workspaces ? (
