@@ -126,42 +126,41 @@ export function ProspectSheet({ detail: d, closeHref }: { detail: ProspectDetail
           </dl>
         </SheetHeader>
 
-        <section className="space-y-3 border-b border-[var(--crm-line)] px-5 py-4">
+        <section className="grid grid-cols-1 gap-3 border-b border-[var(--crm-line)] px-5 py-4 sm:grid-cols-2">
           <div>
             <h3 className="mb-1.5 text-[0.8125rem] font-semibold">Status</h3>
-            <div className="flex flex-wrap gap-1.5">
+            <select
+              aria-label="Status"
+              className="crm-field"
+              value={statusOf(d.status).id}
+              disabled={pending}
+              onChange={(e) => {
+                const v = e.target.value;
+                run(() => setProspectStatusAction(d.id, v));
+              }}
+            >
               {STATUS.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  disabled={pending}
-                  aria-pressed={statusOf(d.status).id === s.id}
-                  onClick={() => run(() => setProspectStatusAction(d.id, s.id))}
-                  className={cn(
-                    "h-8 rounded-[7px] border px-2.5 text-[0.8125rem] font-medium transition-colors",
-                    statusOf(d.status).id === s.id ? cn(s.className, "border-transparent ring-2 ring-[#f25812]/40") : "border-border bg-white text-muted-foreground hover:text-foreground",
-                  )}
-                >
+                <option key={s.id} value={s.id}>
                   {s.label}
-                </button>
+                </option>
               ))}
-            </div>
+            </select>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[0.8125rem] font-semibold">Next follow-up</span>
-            <DatePicker small value={d.nextFollowUp ?? ""} min={dhakaDay()} placeholder="None" aria-label="Next follow-up" className="w-56" onChange={(v) => run(() => setFollowUpAction(d.id, v))} />
+          <div>
+            <h3 className="mb-1.5 text-[0.8125rem] font-semibold">Next follow-up</h3>
+            <DatePicker value={d.nextFollowUp ?? ""} min={dhakaDay()} placeholder="None" aria-label="Next follow-up" onChange={(v) => run(() => setFollowUpAction(d.id, v))} />
           </div>
         </section>
 
         <section className="border-b border-[var(--crm-line)] px-5 py-4">
           <h3 className="mb-2 text-[0.8125rem] font-semibold">Add to the history</h3>
-          <div className="mb-2 flex flex-wrap gap-1 rounded-[8px] border border-border bg-[#fafaf8] p-0.5" role="group" aria-label="What happened">
+          <select aria-label="What happened" className="crm-field mb-2 w-56" value={kind} onChange={(e) => setKind(e.target.value as (typeof KINDS)[number]["id"])}>
             {KINDS.map((k) => (
-              <button key={k.id} type="button" aria-pressed={kind === k.id} onClick={() => setKind(k.id)} className={cn("h-7 flex-1 rounded-[6px] px-2 text-[0.8125rem] font-medium", kind === k.id ? "bg-white text-foreground shadow-[var(--crm-shadow)]" : "text-muted-foreground")}>
+              <option key={k.id} value={k.id}>
                 {k.label}
-              </button>
+              </option>
             ))}
-          </div>
+          </select>
           {kind === "sent" || kind === "reply" || kind === "followup" ? (
             <input aria-label="Subject" className="crm-field mb-2" placeholder="Subject (optional)" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={300} />
           ) : null}
@@ -175,12 +174,12 @@ export function ProspectSheet({ detail: d, closeHref }: { detail: ProspectDetail
             onChange={(e) => setBody(e.target.value)}
           />
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <DatePicker small value={day} max={dhakaDay()} onChange={setDay} required aria-label="Day" className="w-48" />
-            <TimePicker small value={time} onChange={setTime} aria-label="Time" className="w-40" />
+            <DatePicker value={day} max={dhakaDay()} onChange={setDay} required aria-label="Day" className="w-48" />
+            <TimePicker value={time} onChange={setTime} aria-label="Time" className="w-40" />
             <button
               type="button"
               disabled={pending}
-              className="crm-btn crm-btn-primary crm-btn-sm ml-auto"
+              className="crm-btn crm-btn-primary ml-auto"
               onClick={() =>
                 run(
                   () => logProspectEventAction(d.id, { kind, subject, body, day, time }),
