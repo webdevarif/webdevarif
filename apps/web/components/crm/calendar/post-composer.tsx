@@ -91,7 +91,7 @@ export function PostComposer({
             submit();
           }}
         >
-          {p.postFields.some((f) => f.name === "imageUrl") && p.id !== "instagram" ? (
+          {(p.postFields.some((f) => f.name === "imageUrl") && p.id !== "instagram") || p.id === "linkedin" ? (
             <ImageDrop value={values.imageKey ?? ""} onChange={(k) => setValues((s) => ({ ...s, imageKey: k }))} />
           ) : null}
           {p.postFields.map((f) => {

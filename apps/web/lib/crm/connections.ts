@@ -504,6 +504,18 @@ async function publishTo(conn: ConnectionRow, payload: Record<string, unknown>):
     }
     case "linkedin": {
       const author = String((conn.config as { author?: string }).author ?? conn.externalId);
+      // A dropped image: ask LinkedIn for an upload slot, send the bytes, then attach the image urn to the post.
+      let media: { id: string } | null = null;
+      if (stored) {
+        const li = { Authorization: `Bearer ${token}`, "LinkedIn-Version": "202411", "X-Restli-Protocol-Version": "2.0.0" };
+        const { data: slot } = await call<{ value: { uploadUrl: string; image: string } }>("https://api.linkedin.com/rest/images?action=initializeUpload", {
+          method: "POST",
+          headers: { ...li, "Content-Type": "application/json" },
+          body: JSON.stringify({ initializeUploadRequest: { owner: author } }),
+        });
+        await call(slot.value.uploadUrl, { method: "PUT", headers: { Authorization: `Bearer ${token}`, "Content-Type": stored.contentType }, body: new Blob([Buffer.from(stored.body)], { type: stored.contentType }) });
+        media = { id: slot.value.image };
+      }
       const { headers } = await call<unknown>("https://api.linkedin.com/rest/posts", {
         method: "POST",
         headers: {
@@ -515,6 +527,7 @@ async function publishTo(conn: ConnectionRow, payload: Record<string, unknown>):
         body: JSON.stringify({
           author,
           commentary: [text, link].filter(Boolean).join("\n\n"),
+          ...(media ? { content: { media: { id: media.id, altText: text.slice(0, 120) } } } : {}),
           visibility: "PUBLIC",
           distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
           lifecycleState: "PUBLISHED",
