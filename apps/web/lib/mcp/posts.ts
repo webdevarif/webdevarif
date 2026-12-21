@@ -9,6 +9,7 @@ import { providerOf } from "@/lib/crm/channels";
 import { ChannelError } from "@/lib/crm/connections";
 import { channelsOfWorkspace, scheduleSocialPost } from "@/lib/crm/post-schedule";
 import { CrmError } from "@/lib/crm/service";
+import { aiImagesConfigured, makePostImage } from "@/lib/crm/image-gen";
 import { MAX_POST_IMAGE_BYTES, buildPostImageKey, isR2Configured, putObject } from "@/lib/storage/r2";
 
 /**
@@ -60,11 +61,35 @@ export function registerPostTools(server: Pick<McpServer, "registerTool">, key: 
       }),
   );
 
+  const gS = z.object({
+    prompt: z.string().trim().min(10).max(600).describe("Describe the SCENE only (objects, layout). The server adds: flat illustration, warm off-white, one orange accent, no text/logos/people."),
+    headline: z.string().trim().max(70).optional().describe("Optional words the CRM prints on the picture itself (exact spelling, top-left card)."),
+    logo: z.enum(["gofitment", "none"]).default("gofitment").describe("Brand badge placed bottom-left by the CRM."),
+  });
+  server.registerTool(
+    "generate_post_image",
+    {
+      title: "Generate a post picture",
+      description:
+        "Makes a 1080x1080 picture on the server (Cloudflare FLUX.2, free daily allowance of about 7 pictures) and stores it privately. The real logo and headline are drawn by the CRM, never by the AI. Returns an imageKey to pass to schedule_post. Costs about 1,364 of 10,000 free Neurons per picture.",
+      inputSchema: gS,
+    },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        if (!aiImagesConfigured()) throw new CrmError("Image generation is not set up on this server.");
+        const f = gS.parse(args);
+        const r = await makePostImage(userId, { prompt: f.prompt, headline: f.headline, logo: f.logo === "none" ? null : f.logo });
+        return text(`Picture ready (${Math.round(r.bytes / 1024)} KB).\n  imageKey: ${r.imageKey}`);
+      }),
+  );
+
   const sS = z.object({
     connectionId: z.string().uuid().describe("From list_channels."),
     day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Dhaka date, YYYY-MM-DD."),
     time: z.string().regex(/^\d{2}:\d{2}$/).describe("Dhaka time, HH:MM (24h)."),
     fields: z.record(z.string(), z.string()).describe("Post fields for that network, e.g. {message, link, hashtags} or Pinterest {title, message, link}. See list_channels."),
+    imageKey: z.string().max(300).optional().describe("A picture already uploaded to the CRM (the key /api/crm/post-image returns). Use this or imageBase64."),
     imageBase64: z.string().max(12_000_000).optional().describe("Optional picture as base64 (PNG, JPEG or WebP, up to 8 MB). Not a data: URL."),
   });
   server.registerTool(
@@ -80,6 +105,7 @@ export function registerPostTools(server: Pick<McpServer, "registerTool">, key: 
       run(async () => {
         const f = sS.parse(args);
         const payload: Record<string, string> = { ...f.fields };
+        if (f.imageKey) payload.imageKey = f.imageKey;
         if (f.imageBase64) {
           const b64 = f.imageBase64.replace(/\s+/g, "");
           const type = TYPES[b64.slice(0, 4)];
@@ -100,4 +126,5 @@ export function registerPostTools(server: Pick<McpServer, "registerTool">, key: 
 export const POST_TOOL_SCOPES: Record<string, "crm:read" | "crm:write"> = {
   list_channels: "crm:read",
   schedule_post: "crm:write",
+  generate_post_image: "crm:write",
 };
