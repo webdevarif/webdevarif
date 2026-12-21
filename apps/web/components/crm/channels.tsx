@@ -22,6 +22,7 @@ import {
   testConnectionAction,
 } from "@/app/(app)/dashboard/_crm/channel-actions";
 import { GoogleConnect } from "./google-connect";
+import { OAuthConnect } from "./oauth-connect";
 import { PinterestConnect } from "./pinterest-connect";
 import { WebsiteConnect } from "./sites/website-connect";
 import { PROVIDERS, type Provider, type ProviderId, type PublicConnection } from "@/lib/crm/channels";
@@ -187,7 +188,7 @@ export function ConnectDialog({
   // Pinterest sends the user back here (?connect=pinterest) once they have pressed Allow.
   // Only the header button reopens the dialog (the empty-state button would open a second one).
   const target = label === "Connect" ? params.get("connect") : null;
-  const resume = target === "pinterest" || target === "google";
+  const resume = target === "pinterest" || target === "google" || target === "facebook" || target === "instagram" || target === "linkedin";
   const [open, setOpen] = useState(resume);
   const [step, setStep] = useState<Step>(resume ? { kind: "form", provider: target as ProviderId } : { kind: "pick" });
   const close = () => {
@@ -255,6 +256,17 @@ export function ConnectDialog({
               onBack={() => setStep({ kind: "pick" })}
               onDone={close}
               onManual={() => setStep({ kind: "form", provider: "pinterest", manual: true })}
+            />
+          ) : (step.provider === "facebook" || step.provider === "instagram" || step.provider === "linkedin") && !step.manual ? (
+            <OAuthConnect
+              key={step.provider}
+              workspaceId={workspaceId}
+              provider={PROVIDERS[step.provider]}
+              resume={resume && target === step.provider}
+              error={target === step.provider ? params.get("oauth_error") : null}
+              onBack={() => setStep({ kind: "pick" })}
+              onDone={close}
+              onManual={() => setStep({ kind: "form", provider: step.provider, manual: true })}
             />
           ) : step.provider === "google" ? (
             <GoogleConnect

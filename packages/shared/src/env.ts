@@ -107,6 +107,29 @@ const EnvSchema = z.object({
     .string()
     .optional()
     .transform((v) => (v && v.length > 0 ? v : undefined)),
+  // Own developer apps for "Continue with Facebook" (Meta app, Pages API use
+  // case) and "Continue with LinkedIn". LINKEDIN_SCOPES must match the
+  // products on the LinkedIn app (see lib/crm/social-oauth.ts).
+  META_APP_ID: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
+  META_APP_SECRET: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
+  LINKEDIN_CLIENT_ID: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
+  LINKEDIN_CLIENT_SECRET: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
+  LINKEDIN_SCOPES: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
   // Google OAuth client for "Continue with Google" (GA4 + Search Console, read only).
   GOOGLE_OAUTH_CLIENT_ID: z
     .string()
@@ -163,6 +186,11 @@ function parseEnv(): Env {
       PINTEREST_APP_ID: undefined,
       PINTEREST_APP_SECRET: undefined,
       PINTEREST_ENV: undefined,
+      META_APP_ID: undefined,
+      META_APP_SECRET: undefined,
+      LINKEDIN_CLIENT_ID: undefined,
+      LINKEDIN_CLIENT_SECRET: undefined,
+      LINKEDIN_SCOPES: undefined,
       GOOGLE_OAUTH_CLIENT_ID: undefined,
       GOOGLE_OAUTH_CLIENT_SECRET: undefined,
       AUTHPASS_CLIENT_ID: undefined,
