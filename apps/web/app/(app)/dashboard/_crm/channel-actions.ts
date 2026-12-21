@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import {
-  createWorkItem,
   deleteConnection,
   findConnection,
   findWorkItem,
@@ -17,8 +16,7 @@ import {
 import { requireUser } from "@/lib/auth/session";
 import { providerOf, type ProviderId, type PublicConnection } from "@/lib/crm/channels";
 import { ChannelError, listAccounts, publishItem, recheckConnection, verifyAccount, type AccountOption } from "@/lib/crm/connections";
-import { dhakaInstant } from "@/lib/crm/dates";
-import { ownsPostImageKey } from "@/lib/storage/r2";
+import { scheduleSocialPost } from "@/lib/crm/post-schedule";
 
 /**
  * Connect accounts and schedule posts. Called from client dialogs, so every
@@ -148,60 +146,11 @@ const postInput = z.object({
 export async function schedulePostAction(input: z.input<typeof postInput>): Promise<Result<{ id: string }>> {
   const user = await requireUser();
   try {
-    const { connectionId, day, time, payload } = postInput.parse(input);
-    const conn = await findConnection(user.id, connectionId);
-    if (!conn) throw new ChannelError("That account is no longer connected.");
-    const p = providerOf(conn.provider);
-    if (!p || p.group !== "social") throw new ChannelError("You can only post to social accounts.");
-
-    const at = dhakaInstant(day, time);
-    if (at.getTime() < Date.now() - 60_000) throw new ChannelError("That time has already passed. Pick a later time.");
-
-    const clean: Record<string, string> = {};
-    for (const f of p.postFields) {
-      const v = (payload[f.name] ?? "").trim();
-      if (f.required && !v && !(f.name === "imageUrl" && payload.imageKey)) throw new ChannelError(`${f.label} is required.`);
-      if (f.max && v.length > f.max) throw new ChannelError(`${f.label} is longer than ${f.max} characters.`);
-      if (f.type === "url" && v && !/^https?:\/\/\S+$/i.test(v)) throw new ChannelError(`${f.label} must be a full link starting with https://`);
-      if (v) clean[f.name] = v;
-    }
-
-    const imageKey = (payload.imageKey ?? "").trim();
-    if (imageKey) {
-      if (!ownsPostImageKey(user.id, imageKey)) throw new ChannelError("That image is not yours. Upload it again.");
-      clean.imageKey = imageKey;
-    }
-    if (p.id === "pinterest" && !clean.imageUrl && !clean.imageKey) throw new ChannelError("A pin needs an image. Drop one in or paste a link.");
-
-    const headline = (clean.title ?? clean.message ?? `${p.name} post`).replace(/\s+/g, " ").slice(0, 90);
-    const item = await createWorkItem({
-      userId: user.id,
-      workspaceId: conn.workspaceId,
-      title: headline,
-      kind: p.itemKind,
-      channel: p.id,
-      connectionId: conn.id,
-      payload: clean,
-      scheduledAt: at,
-      publishStatus: p.publish === "api" ? "scheduled" : "manual",
-      externalUrl: p.publish === "manual" && clean.link ? clean.link : null,
-      source: "manual",
-    });
-    await logActivity({
-      userId: user.id,
-      workspaceId: conn.workspaceId,
-      itemId: item.id,
-      kind: "post_scheduled",
-      summary: `${p.publish === "api" ? "Scheduled" : "Planned"} ${p.name} post: ${headline}`,
-      source: "manual",
-    });
-    const ws = await findWorkspace(user.id, conn.workspaceId);
+    const parsed = postInput.parse(input);
+    const r = await scheduleSocialPost(user.id, parsed, "manual");
+    const ws = await findWorkspace(user.id, r.conn.workspaceId);
     refresh(ws?.slug);
-    return {
-      ok: true,
-      message: p.publish === "api" ? `Scheduled on ${conn.label}.` : `Added as a reminder for ${conn.label}.`,
-      data: { id: item.id },
-    };
+    return { ok: true, message: r.message, data: { id: r.id } };
   } catch (err) {
     return fail(err);
   }

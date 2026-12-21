@@ -20,6 +20,7 @@ import {
 } from "@/lib/crm/schemas";
 import { ITEM_TEMPLATES, TEMPLATE_KEYS } from "@/lib/crm/item-templates";
 import { OUTREACH_TOOL_SCOPES, registerOutreachTools } from "./outreach";
+import { POST_TOOL_SCOPES, registerPostTools } from "./posts";
 import { CrmError, STEP_BY, addGoal, addItem, addNote, addStep, addWorkspace, applyTemplate, editGoal, editItem, editWorkspace, removeItem, requireWorkspace, tickSteps } from "@/lib/crm/service";
 
 /**
@@ -514,6 +515,7 @@ export function registerCrmTools(server: Pick<McpServer, "registerTool">, key: A
       }),
   );
   registerOutreachTools(server, key);
+  registerPostTools(server, key);
 }
 
 export const CRM_TOOL_SCOPES: Record<string, string> = {
@@ -538,4 +540,5 @@ export const CRM_TOOL_SCOPES: Record<string, string> = {
   list_templates: "crm:read",
   get_item: "crm:read",
   ...OUTREACH_TOOL_SCOPES,
+  ...POST_TOOL_SCOPES,
 };
