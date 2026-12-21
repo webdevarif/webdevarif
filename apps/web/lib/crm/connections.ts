@@ -171,7 +171,7 @@ async function metaUserToken(fields: Record<string, string>): Promise<string> {
 
 // ─── LinkedIn ─────────────────────────────────────────────────────────
 
-const LI_HEADERS = (token: string) => ({ Authorization: `Bearer ${token}`, "LinkedIn-Version": "202411", "X-Restli-Protocol-Version": "2.0.0" });
+const LI_HEADERS = (token: string) => ({ Authorization: `Bearer ${token}`, "LinkedIn-Version": "202611", "X-Restli-Protocol-Version": "2.0.0" });
 
 /** Who a LinkedIn sign-in can post as: the member, plus Company Pages they admin when the app has the organization scopes. */
 async function linkedinAuthors(token: string, scopes: string[]): Promise<{ id: string; label: string; hint: string; person: string | null; image?: string }[]> {
@@ -507,7 +507,7 @@ async function publishTo(conn: ConnectionRow, payload: Record<string, unknown>):
       // A dropped image: ask LinkedIn for an upload slot, send the bytes, then attach the image urn to the post.
       let media: { id: string } | null = null;
       if (stored) {
-        const li = { Authorization: `Bearer ${token}`, "LinkedIn-Version": "202411", "X-Restli-Protocol-Version": "2.0.0" };
+        const li = { Authorization: `Bearer ${token}`, "LinkedIn-Version": "202611", "X-Restli-Protocol-Version": "2.0.0" };
         const { data: slot } = await call<{ value: { uploadUrl: string; image: string } }>("https://api.linkedin.com/rest/images?action=initializeUpload", {
           method: "POST",
           headers: { ...li, "Content-Type": "application/json" },
@@ -521,7 +521,7 @@ async function publishTo(conn: ConnectionRow, payload: Record<string, unknown>):
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
-          "LinkedIn-Version": "202411",
+          "LinkedIn-Version": "202611",
           "X-Restli-Protocol-Version": "2.0.0",
         },
         body: JSON.stringify({
