@@ -48,7 +48,7 @@ import { resolveChannel, YoutubeError } from "./youtube";
 const GRAPH = "https://graph.facebook.com/v21.0";
 const TIMEOUT_MS = 15_000;
 
-export type AccountOption = { id: string; label: string; hint?: string };
+export type AccountOption = { id: string; label: string; hint?: string; /** Profile picture (a public CDN link) for the picker card. */ image?: string };
 
 export type Verified = {
   externalId: string;
@@ -154,7 +154,9 @@ type MetaPage = {
   id: string;
   name: string;
   access_token: string;
-  instagram_business_account?: { id: string; username?: string };
+  instagram_business_account?: { id: string; username?: string; profile_picture_url?: string };
+  picture?: { data?: { url?: string } };
+  fan_count?: number;
 };
 
 /** A pasted Meta user token, or the one "Continue with Facebook" just handed over (read from its cookie). */
@@ -172,11 +174,11 @@ async function metaUserToken(fields: Record<string, string>): Promise<string> {
 const LI_HEADERS = (token: string) => ({ Authorization: `Bearer ${token}`, "LinkedIn-Version": "202411", "X-Restli-Protocol-Version": "2.0.0" });
 
 /** Who a LinkedIn sign-in can post as: the member, plus Company Pages they admin when the app has the organization scopes. */
-async function linkedinAuthors(token: string, scopes: string[]): Promise<{ id: string; label: string; hint: string; person: string | null }[]> {
+async function linkedinAuthors(token: string, scopes: string[]): Promise<{ id: string; label: string; hint: string; person: string | null; image?: string }[]> {
   const me = scopes.includes("openid")
-    ? (await call<{ sub: string; name?: string }>("https://api.linkedin.com/v2/userinfo", { headers: { Authorization: `Bearer ${token}` } })).data
+    ? (await call<{ sub: string; name?: string; picture?: string }>("https://api.linkedin.com/v2/userinfo", { headers: { Authorization: `Bearer ${token}` } })).data
     : null;
-  const out: { id: string; label: string; hint: string; person: string | null }[] = [];
+  const out: { id: string; label: string; hint: string; person: string | null; image?: string }[] = [];
   if (scopes.includes("r_organization_admin")) {
     const { data } = await call<{ elements?: { organization?: string }[] }>(
       "https://api.linkedin.com/rest/organizationAcls?q=roleAssignee&role=ADMINISTRATOR&state=APPROVED&count=50",
@@ -192,13 +194,13 @@ async function linkedinAuthors(token: string, scopes: string[]): Promise<{ id: s
       out.push({ id: urn, label: name, hint: "Company page", person: me?.name ?? null });
     }
   }
-  if (me && scopes.includes("w_member_social")) out.push({ id: `urn:li:person:${me.sub}`, label: me.name ?? "LinkedIn profile", hint: "Your profile", person: me.name ?? null });
+  if (me && scopes.includes("w_member_social")) out.push({ id: `urn:li:person:${me.sub}`, label: me.name ?? "LinkedIn profile", hint: "Your profile", person: me.name ?? null, image: me.picture });
   return out;
 }
 
 async function metaPages(userToken: string): Promise<MetaPage[]> {
   const q = new URLSearchParams({
-    fields: "id,name,access_token,instagram_business_account{id,username}",
+    fields: "id,name,access_token,fan_count,picture.type(large){url},instagram_business_account{id,username,profile_picture_url}",
     limit: "100",
     access_token: userToken,
   });
@@ -221,7 +223,7 @@ export async function listAccounts(
     case "facebook": {
       const pages = await metaPages(await metaUserToken(fields));
       if (!pages.length) throw new ChannelError("This token manages no Facebook Pages. Check pages_show_list and that you are a Page admin.");
-      return pages.map((p) => ({ id: p.id, label: p.name, hint: `Page ${p.id}` }));
+      return pages.map((p) => ({ id: p.id, label: p.name, hint: p.fan_count != null ? `${p.fan_count.toLocaleString("en-US")} followers` : "Facebook Page", image: p.picture?.data?.url }));
     }
     case "instagram": {
       const pages = (await metaPages(await metaUserToken(fields))).filter((p) => p.instagram_business_account);
@@ -230,13 +232,14 @@ export async function listAccounts(
         id: p.instagram_business_account!.id,
         label: `@${p.instagram_business_account!.username ?? p.instagram_business_account!.id}`,
         hint: `via ${p.name}`,
+        image: p.instagram_business_account!.profile_picture_url ?? p.picture?.data?.url,
       }));
     }
     case "linkedin": {
       if (fields.oauth !== "pending") return null;
       const p = await readSocialPending("linkedin");
       if (!p) throw new ChannelError("The LinkedIn sign-in timed out. Press Continue with LinkedIn again.");
-      return (await linkedinAuthors(p.token, p.scopes)).map((a) => ({ id: a.id, label: a.label, hint: a.hint }));
+      return (await linkedinAuthors(p.token, p.scopes)).map((a) => ({ id: a.id, label: a.label, hint: a.hint, image: a.image }));
     }
     case "pinterest": {
       const a = await pinterestAuth(fields);

@@ -3,13 +3,15 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 
 import { DialogDescription, DialogHeader, DialogTitle } from "@kit/ui/dialog";
+import { CheckIcon } from "@kit/ui/icons";
+import { cn } from "@kit/ui/lib/utils";
 
 import { connectAction, listAccountsAction } from "@/app/(app)/dashboard/_crm/channel-actions";
 import type { Provider } from "@/lib/crm/channels";
 
 import { ProviderLogo } from "./channels";
 
-type Option = { id: string; label: string; hint?: string };
+type Option = { id: string; label: string; hint?: string; image?: string };
 
 const COPY: Record<string, { net: "meta" | "linkedin"; button: string; what: string; pick: string; intro: string }> = {
   facebook: {
@@ -34,6 +36,19 @@ const COPY: Record<string, { net: "meta" | "linkedin"; button: string; what: str
     intro: "LinkedIn opens, you press Allow, and come back to pick who posts: a Company Page you admin, or your own profile.",
   },
 };
+
+function Avatar({ src, name, size }: { src?: string; name: string; size: number }) {
+  const [bad, setBad] = useState(false);
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+  return src && !bad ? (
+    // eslint-disable-next-line @next/next/no-img-element -- a network CDN picture, shown once in a dialog
+    <img src={src} alt="" width={size} height={size} onError={() => setBad(true)} referrerPolicy="no-referrer" className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />
+  ) : (
+    <span className="flex shrink-0 items-center justify-center rounded-full bg-[#fff1e9] font-semibold text-[#b93f08]" style={{ width: size, height: size }}>
+      {initials}
+    </span>
+  );
+}
 
 /**
  * One-click connect for Facebook, Instagram and LinkedIn: the network's own
@@ -106,17 +121,40 @@ export function OAuthConnect({
       </DialogHeader>
 
       {options ? (
-        <label className="block">
-          <span className="mb-1.5 block text-[0.8125rem] font-medium text-[var(--crm-ink-2)]">{c.pick}</span>
-          <select value={selected} onChange={(e) => setSelected(e.target.value)} className="crm-field">
-            {options.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.label}
-                {o.hint ? ` · ${o.hint}` : ""}
-              </option>
-            ))}
-          </select>
-        </label>
+        <fieldset>
+          <legend className="mb-2 text-[0.8125rem] font-medium text-[var(--crm-ink-2)]">{c.pick}</legend>
+          <div role="radiogroup" className={options.length === 1 ? "" : "grid grid-cols-2 gap-2.5 sm:grid-cols-3"}>
+            {options.map((o) => {
+              const on = o.id === selected;
+              const one = options.length === 1;
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setSelected(o.id)}
+                  className={cn(
+                    "relative rounded-[12px] border bg-white text-left transition-[box-shadow,border-color]",
+                    one ? "flex w-full items-center gap-4 p-3.5" : "flex flex-col items-center gap-2 p-3 text-center",
+                    on ? "border-[#f25812] shadow-[0_0_0_3px_rgb(242_88_18/0.15)]" : "border-border hover:border-[#cfcfc8]",
+                  )}
+                >
+                  <Avatar src={o.image} name={o.label} size={one ? 64 : 56} />
+                  <span className="min-w-0">
+                    <span className="block truncate text-[0.9375rem] font-semibold">{o.label}</span>
+                    {o.hint ? <span className="block truncate text-[0.75rem] text-muted-foreground">{o.hint}</span> : null}
+                  </span>
+                  {on ? (
+                    <span className="absolute right-2 top-2 flex size-5 items-center justify-center rounded-full bg-[#f25812] text-white">
+                      <CheckIcon className="size-3" />
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
       ) : (
         <>
           <p className="text-[0.8125rem] text-muted-foreground">{c.intro}</p>
