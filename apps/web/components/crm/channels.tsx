@@ -188,7 +188,7 @@ export function ConnectDialog({
   // Pinterest sends the user back here (?connect=pinterest) once they have pressed Allow.
   // Only the header button reopens the dialog (the empty-state button would open a second one).
   const target = label === "Connect" ? params.get("connect") : null;
-  const resume = target === "pinterest" || target === "google" || target === "facebook" || target === "instagram" || target === "linkedin";
+  const resume = target === "pinterest" || target === "google" || target === "facebook" || target === "instagram" || target === "linkedin" || target === "x";
   const [open, setOpen] = useState(resume);
   const [step, setStep] = useState<Step>(resume ? { kind: "form", provider: target as ProviderId } : { kind: "pick" });
   const close = () => {
@@ -257,7 +257,7 @@ export function ConnectDialog({
               onDone={close}
               onManual={() => setStep({ kind: "form", provider: "pinterest", manual: true })}
             />
-          ) : (step.provider === "facebook" || step.provider === "instagram" || step.provider === "linkedin") && !step.manual ? (
+          ) : (step.provider === "facebook" || step.provider === "instagram" || step.provider === "linkedin" || step.provider === "x") && !step.manual ? (
             <OAuthConnect
               key={step.provider}
               workspaceId={workspaceId}

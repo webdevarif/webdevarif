@@ -36,7 +36,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ net: string }> 
     return back(/denied|cancel/i.test(denied ?? "") ? "Access was not given." : "The network did not return a code.");
   }
   try {
-    await setPending(await exchangeCode(net, flow.provider, code, await redirectUri(net)));
+    await setPending(await exchangeCode(net, flow.provider, code, await redirectUri(net), flow.verifier));
   } catch (err) {
     return back(err instanceof OAuthError ? err.message : "Could not finish the sign-in.");
   }

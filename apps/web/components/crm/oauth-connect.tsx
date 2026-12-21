@@ -13,7 +13,7 @@ import { ProviderLogo } from "./channels";
 
 type Option = { id: string; label: string; hint?: string; image?: string };
 
-const COPY: Record<string, { net: "meta" | "linkedin"; button: string; what: string; pick: string; intro: string }> = {
+const COPY: Record<string, { net: "meta" | "linkedin" | "x"; button: string; what: string; pick: string; intro: string }> = {
   facebook: {
     net: "meta",
     button: "Continue with Facebook",
@@ -27,6 +27,13 @@ const COPY: Record<string, { net: "meta" | "linkedin"; button: string; what: str
     what: "Instagram account",
     pick: "Instagram account",
     intro: "Instagram business accounts connect through the Facebook Page they are linked to. Choose that Page in the Facebook window.",
+  },
+  x: {
+    net: "x",
+    button: "Continue with X",
+    what: "account",
+    pick: "Post as",
+    intro: "X opens, you press Authorize app, and come back to confirm the account. There is no token to copy. Scheduled posts then go out by themselves.",
   },
   linkedin: {
     net: "linkedin",
@@ -183,9 +190,11 @@ export function OAuthConnect({
           </>
         ) : (
           <>
-            <button type="button" onClick={onManual} className="crm-btn crm-btn-ghost">
-              Paste a token instead
-            </button>
+            {p.id === "x" ? null : (
+              <button type="button" onClick={onManual} className="crm-btn crm-btn-ghost">
+                Paste a token instead
+              </button>
+            )}
             <button type="button" onClick={signIn} className="crm-btn crm-btn-primary">
               {c.button}
             </button>

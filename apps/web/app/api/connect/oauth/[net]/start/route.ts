@@ -28,9 +28,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ net: string }> 
   if (!ws) return NextResponse.redirect(new URL("/dashboard/workspaces", origin));
 
   if (!oauthConfigured(net)) {
-    const msg = `${net === "meta" ? "Facebook" : "LinkedIn"} sign-in is not set up on this server yet.`;
+    const msg = `${net === "meta" ? "Facebook" : net === "x" ? "X" : "LinkedIn"} sign-in is not set up on this server yet.`;
     return NextResponse.redirect(new URL(`/dashboard/workspaces/${ws.slug}?connect=${provider}&oauth_error=${encodeURIComponent(msg)}`, origin));
   }
-  const state = await newState(net, provider, ws.id, ws.slug);
-  return NextResponse.redirect(authorizeUrl(net, provider, await redirectUri(net), state));
+  const { state, challenge } = await newState(net, provider, ws.id, ws.slug);
+  return NextResponse.redirect(authorizeUrl(net, provider, await redirectUri(net), state, challenge));
 }

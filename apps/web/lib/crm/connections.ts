@@ -36,6 +36,7 @@ import {
   sealGrant,
 } from "./google";
 import { clearPending as clearSocialPending, readPending as readSocialPending } from "./social-oauth";
+import { env } from "@kit/shared/env";
 import { resolveChannel, YoutubeError } from "./youtube";
 
 /**
@@ -169,6 +170,45 @@ async function metaUserToken(fields: Record<string, string>): Promise<string> {
   return need(fields, "userToken", "The Meta token");
 }
 
+// ─── X ────────────────────────────────────────────────────────────────
+
+type XTokens = { a: string; r: string | null; e: number };
+const X_API = "https://api.x.com/2";
+
+async function xToken(body: Record<string, string>): Promise<XTokens> {
+  const basic = Buffer.from(`${env.X_CLIENT_ID}:${env.X_CLIENT_SECRET}`).toString("base64");
+  const { data } = await call<{ access_token: string; refresh_token?: string; expires_in?: number }>(`${X_API}/oauth2/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: `Basic ${basic}` },
+    body: new URLSearchParams({ ...body, client_id: env.X_CLIENT_ID ?? "" }),
+  });
+  return { a: data.access_token, r: data.refresh_token ?? null, e: Date.now() + (data.expires_in ?? 7200) * 1000 };
+}
+
+/** The stored X tokens; the 2-hour access token is renewed (and the new pair saved) a few minutes before it lapses. */
+async function xAccess(conn: ConnectionRow): Promise<string> {
+  if (!conn.secret) throw new ChannelError("This X connection has no token. Reconnect it.");
+  let t = JSON.parse(decryptSecret(conn.secret)) as XTokens;
+  if (t.e - Date.now() < 5 * 60_000) {
+    if (!t.r) throw new ChannelError("The X sign-in expired. Reconnect X.");
+    try {
+      t = await xToken({ grant_type: "refresh_token", refresh_token: t.r });
+    } catch {
+      throw new ChannelError("X would not renew the sign-in. Reconnect X.");
+    }
+    await updateConnection(conn.id, { secret: seal(JSON.stringify(t)) });
+  }
+  return t.a;
+}
+
+async function xMe(token: string): Promise<{ id: string; username: string; name: string; image?: string }> {
+  const { data } = await call<{ data: { id: string; username: string; name: string; profile_image_url?: string } }>(
+    `${X_API}/users/me?user.fields=profile_image_url`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  return { id: data.data.id, username: data.data.username, name: data.data.name, image: data.data.profile_image_url?.replace("_normal", "_400x400") };
+}
+
 // ─── LinkedIn ─────────────────────────────────────────────────────────
 
 const LI_HEADERS = (token: string) => ({ Authorization: `Bearer ${token}`, "LinkedIn-Version": "202611", "X-Restli-Protocol-Version": "2.0.0" });
@@ -234,6 +274,12 @@ export async function listAccounts(
         hint: `via ${p.name}`,
         image: p.instagram_business_account!.profile_picture_url ?? p.picture?.data?.url,
       }));
+    }
+    case "x": {
+      const p = await readSocialPending("x");
+      if (!p) throw new ChannelError("The X sign-in timed out. Press Continue with X again.");
+      const me = await xMe(p.token);
+      return [{ id: me.id, label: me.name, hint: `@${me.username}`, image: me.image }];
     }
     case "linkedin": {
       if (fields.oauth !== "pending") return null;
@@ -395,7 +441,15 @@ export async function verifyAccount(
       const parts = [ga4 ? `GA4 ${name("ga4", ga4)}` : null, gsc ? `Search Console ${name("gsc", gsc)}` : null].filter(Boolean);
       return { externalId: `${ga4 ?? ""}|${gsc ?? ""}`, label: parts.join(" + "), secret: sealGrant(grant), config: { ga4, gsc, email: grant.email } };
     }
-    case "x":
+    case "x": {
+      const p = await readSocialPending("x");
+      if (!p) throw new ChannelError("The X sign-in timed out. Press Continue with X again.");
+      const me = await xMe(p.token);
+      if (selectedId && selectedId !== me.id) throw new ChannelError("Sign in again.");
+      await clearSocialPending("x");
+      const tokens: XTokens = { a: p.token, r: p.refresh ?? null, e: p.expiresAt ?? Date.now() + 7_200_000 };
+      return { externalId: me.id, label: `@${me.username}`, secret: seal(JSON.stringify(tokens)), config: { name: me.name, username: me.username, image: me.image ?? null, oauth: true } };
+    }
     case "tiktok": {
       const handle = `@${need(fields, "handle", "Your handle").replace(/^@/, "")}`;
       if (!/^@[A-Za-z0-9_.]{1,30}$/.test(handle)) throw new ChannelError("That does not look like a handle.");
@@ -443,6 +497,9 @@ export async function recheckConnection(conn: ConnectionRow): Promise<{ ok: bool
         await call(`${a.host}/v5/user_account`, { headers: { Authorization: `Bearer ${a.token}` } });
         break;
       }
+      case "x":
+        await xMe(await xAccess(conn));
+        break;
       default:
         break;
     }
@@ -536,6 +593,33 @@ async function publishTo(conn: ConnectionRow, payload: Record<string, unknown>):
       });
       const id = headers.get("x-restli-id") ?? "";
       return { externalId: id, url: id ? `https://www.linkedin.com/feed/update/${id}` : null };
+    }
+    case "x": {
+      const at = await xAccess(conn);
+      let mediaId: string | null = null;
+      let pic: { body: Uint8Array | Buffer; contentType: string } | null = stored;
+      if (!pic && imageUrl) {
+        const r = await fetch(imageUrl, { signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(() => null);
+        const ct = r?.headers.get("content-type")?.split(";")[0] ?? "";
+        if (!r?.ok || !/^image\/(png|jpeg|webp)$/.test(ct)) throw new ChannelError("The image link did not give a PNG, JPG or WebP picture.");
+        pic = { body: new Uint8Array(await r.arrayBuffer()), contentType: ct };
+      }
+      if (pic) {
+        const form = new FormData();
+        form.set("media", new Blob([Buffer.from(pic.body)], { type: pic.contentType }), "post-image");
+        form.set("media_category", "tweet_image");
+        const { data } = await call<{ data?: { id?: string } }>(`${X_API}/media/upload`, { method: "POST", headers: { Authorization: `Bearer ${at}` }, body: form });
+        mediaId = data.data?.id ?? null;
+        if (!mediaId) throw new ChannelError("X did not accept the image.");
+      }
+      const { data } = await call<{ data?: { id?: string } }>(`${X_API}/tweets`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${at}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ text: [text, link].filter(Boolean).join("\n\n"), ...(mediaId ? { media: { media_ids: [mediaId] } } : {}) }),
+      });
+      const id = data.data?.id ?? "";
+      const user = String((conn.config as { username?: string }).username ?? "i");
+      return { externalId: id, url: id ? `https://x.com/${user}/status/${id}` : null };
     }
     case "pinterest": {
       if (!imageUrl && !stored) throw new ChannelError("A pin needs an image.");
