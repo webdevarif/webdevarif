@@ -32,18 +32,85 @@ export const STATUS_LABEL: Record<string, string> = {
 };
 export const EVENT_KINDS = ["sent", "reply", "followup", "note", "call", "meeting"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
-type Source = "manual" | "hermes" | "mcp" | "email" | "extension";
+type Source = "manual" | "hermes" | "mcp" | "email" | "extension" | "pipeline";
 
 const RANK: Record<string, number> = { draft: 0, sent: 1, opened: 1, ghosted: 1, replied: 2, interested: 3, won: 4, lost: 4 };
 const FOLLOW: Partial<Record<ProspectStatus, number>> = { sent: 3, interested: 2, ghosted: 7 };
+/** Hands-free pipeline stages, as the owner reads them. */
+export const LEAD_STAGE_LABEL: Record<string, string> = {
+  collected: "Collected",
+  enriching: "Finding store",
+  enriched: "Store found",
+  check: "Check by hand",
+  customer: "Already a customer",
+  no_site: "No store found",
+  needs_search: "Waiting for search",
+};
+
+export type LeadFindings = {
+  stage: string;
+  stageLabel: string;
+  why: string | null;
+  domain: string | null;
+  myshopify: string | null;
+  emails: { email: string; ok: boolean }[];
+  socials: { network: string; url: string }[];
+  fitmentApps: string[];
+  products: string | null;
+  tech: string[];
+  domainLine: string | null;
+  speed: number | null;
+};
+
+/** What the lead finder stored for a prospect, shaped for the prospect sheet. */
+export function leadFindings(r: Pick<OutreachTrackerRow, "leadStage" | "leadData">): LeadFindings | null {
+  if (!r.leadStage) return null;
+  const e = ((r.leadData ?? {}) as { enrich?: Record<string, unknown> }).enrich ?? {};
+  const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+  const products = e.products as { count?: number; types?: string[]; sample?: string[] } | null | undefined;
+  return {
+    stage: r.leadStage,
+    stageLabel: LEAD_STAGE_LABEL[r.leadStage] ?? r.leadStage,
+    why: str(e.why),
+    domain: str(e.domain),
+    myshopify: str(e.myshopify),
+    emails: Array.isArray(e.emails) ? (e.emails as { email: string; ok: boolean }[]).slice(0, 6) : [],
+    socials: Object.entries((e.socials ?? {}) as Record<string, string>).map(([network, url]) => ({ network, url })),
+    fitmentApps: Array.isArray(e.fitmentApps) ? (e.fitmentApps as string[]) : [],
+    products: products
+      ? `${(products.count ?? 0) >= 30 ? "30+" : products.count ?? 0} products${products.types?.length ? `: ${products.types.slice(0, 4).join(", ")}` : ""}${products.sample?.length ? ` (e.g. ${products.sample.slice(0, 3).join("; ")})` : ""}`
+      : null,
+    ...checksOf(e.checks),
+  };
+}
+
+function checksOf(c: unknown): Pick<LeadFindings, "tech" | "domainLine" | "speed"> {
+  const x = (c ?? {}) as {
+    tech?: { name: string; categories: string[] }[] | null;
+    domain?: { since: string | null; registrar: string | null; host: string | null; spf: boolean; dmarc: boolean } | null;
+    speed?: { mobile: number | null } | null;
+  };
+  const skip = new Set(["Shopify", "Cart Functionality", "HTTP/3", "HSTS", "Open Graph", "jQuery", "core-js", "Priority Hints", "Google Font API", "PWA", "Swiper"]);
+  const d = x.domain;
+  return {
+    tech: (x.tech ?? []).map((t) => t.name).filter((n) => !skip.has(n)).slice(0, 14),
+    domainLine: d
+      ? [d.since ? `registered ${d.since.slice(0, 4)}` : null, d.registrar, d.host ? `hosted by ${d.host}` : null, d.spf ? null : "no SPF", d.dmarc ? null : "no DMARC"].filter(Boolean).join(" · ") || null
+      : null,
+    speed: x.speed?.mobile ?? null,
+  };
+}
+
 /** "review:spec-compare" → "Review of spec-compare"; other sources as typed. */
-export function sourceLabel(source: string | null | undefined): string | null {
+export function sourceLabel(source: string | null | undefined, appNames?: Map<string, string>): string | null {
   if (!source) return null;
-  return source.startsWith("review:") ? `Review of ${source.slice(7)}` : source;
+  if (!source.startsWith("review:")) return source;
+  const handle = source.slice(7);
+  return `Review of ${appNames?.get(handle) ?? handle}`;
 }
 /** Second line for a prospect with no contact yet: where it came from and its country. */
-export const originLine = (r: Pick<OutreachTrackerRow, "source" | "country">) =>
-  [sourceLabel(r.source), r.country].filter(Boolean).join(" · ");
+export const originLine = (r: Pick<OutreachTrackerRow, "source" | "country">, appNames?: Map<string, string>) =>
+  [sourceLabel(r.source, appNames), r.country].filter(Boolean).join(" · ");
 export const who = (r: OutreachTrackerRow) => r.companyName ?? r.contactName ?? r.contactEmail ?? "Prospect";
 const followAt = (days: number) => dhakaInstant(addDays(today(), days), "10:00");
 const actSource = (s: Source) => (s === "email" ? "system" : s);

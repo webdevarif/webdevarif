@@ -233,11 +233,15 @@ export const OUTREACH_SORTS = ["recent", "followup", "name", "value"] as const;
 /** One page of prospects for the table, with the total for paging. */
 export async function listOutreachPage(
   userId: string,
-  f: { scope?: OutreachScope; status?: string; q?: string; sort?: (typeof OUTREACH_SORTS)[number]; limit?: number; offset?: number },
+  f: { scope?: OutreachScope; status?: string; q?: string; sort?: (typeof OUTREACH_SORTS)[number]; source?: string; stage?: string; limit?: number; offset?: number },
 ): Promise<{ rows: OutreachTrackerRow[]; total: number }> {
   const parts = [eq(outreachTracker.userId, userId)];
   const sc = scopeCond(f.scope);
   if (sc) parts.push(sc);
+  if (f.source === "none") parts.push(isNull(outreachTracker.source));
+  else if (f.source) parts.push(eq(outreachTracker.source, f.source));
+  if (f.stage === "none") parts.push(isNull(outreachTracker.leadStage));
+  else if (f.stage) parts.push(eq(outreachTracker.leadStage, f.stage));
   if (f.status === "contacted") parts.push(inArray(outreachTracker.status, ["sent", "opened"]));
   else if (f.status) parts.push(eq(outreachTracker.status, f.status));
   if (f.q?.trim()) {
@@ -283,4 +287,25 @@ export async function lastOutreachTouch(userId: string, ids: string[]): Promise<
 export async function addOutreachEvent(v: typeof outreachEvents.$inferInsert): Promise<OutreachEventRow | null> {
   const rows = await db.insert(outreachEvents).values(v).onConflictDoNothing().returning();
   return rows[0] ?? null;
+}
+
+/** Where prospects came from, with counts (for the Source filter). */
+export async function listOutreachSources(userId: string, scope?: OutreachScope): Promise<{ source: string | null; count: number }[]> {
+  const sc = scopeCond(scope);
+  return db
+    .select({ source: outreachTracker.source, count: sql<number>`count(*)::int` })
+    .from(outreachTracker)
+    .where(sc ? and(eq(outreachTracker.userId, userId), sc) : eq(outreachTracker.userId, userId))
+    .groupBy(outreachTracker.source)
+    .orderBy(desc(sql`count(*)`));
+}
+
+/** Prospects per lead-finder stage (for the Stage filter). */
+export async function listOutreachLeadStages(userId: string, scope?: OutreachScope): Promise<{ stage: string | null; count: number }[]> {
+  const sc = scopeCond(scope);
+  return db
+    .select({ stage: outreachTracker.leadStage, count: sql<number>`count(*)::int` })
+    .from(outreachTracker)
+    .where(sc ? and(eq(outreachTracker.userId, userId), sc) : eq(outreachTracker.userId, userId))
+    .groupBy(outreachTracker.leadStage);
 }

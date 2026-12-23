@@ -1,8 +1,11 @@
+import { after } from "next/server";
+
 import { findWorkspace, importAppStoreReviews, listCollectedApps, logActivity } from "@kit/database";
 
 import { authenticateApiKey, readJsonBody } from "@/lib/api/auth";
 import { jsonError, jsonOk, preflight } from "@/lib/api/respond";
 import { cleanReviewBatch } from "@/lib/crm/review-import";
+import { runLeadFinder } from "@/lib/leads/run";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,6 +44,8 @@ export async function POST(req: Request): Promise<Response> {
       source: "system",
     });
   }
+  // Start finding the new stores right away, after this response is sent.
+  if (result.prospectsCreated > 0) after(() => runLeadFinder({ limit: 15, budgetMs: 240_000 }).then(() => undefined));
   return jsonOk({ ...result, dropped: b.dropped, workspace: ws.slug });
 }
 

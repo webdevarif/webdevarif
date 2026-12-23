@@ -9,6 +9,7 @@ import { requireUser } from "@/lib/auth/session";
 import { addDays, dhakaInstant, today } from "@/lib/crm/dates";
 import { EVENT_KINDS, PROSPECT_STATUSES, logProspectEvent, setProspectStatus, type EventKind, type ProspectStatus } from "@/lib/crm/outreach";
 import { CrmError } from "@/lib/crm/service";
+import { runLeadFinderFor } from "@/lib/leads/run";
 
 /**
  * Outreach (prospects you contact). One set of actions for the global
@@ -152,4 +153,16 @@ export async function deleteProspectAction(fd: FormData): Promise<void> {
   const id = String(fd.get("id") ?? "");
   if (id) await deleteOutreach(id, user.id);
   refresh();
+}
+
+/** Runs the lead finder now for one prospect (Find store now). */
+export async function findStoreNowAction(id: string): Promise<Res> {
+  const user = await requireUser();
+  try {
+    const r = await runLeadFinderFor(user.id, id);
+    if (r.ok) refresh();
+    return r;
+  } catch (err) {
+    return failRes(err);
+  }
 }

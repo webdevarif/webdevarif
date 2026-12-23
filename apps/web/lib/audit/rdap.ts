@@ -76,7 +76,8 @@ export async function lookupRdap(
   try {
     const res = await fetch(`${RDAP_BOOTSTRAP}/${normalised}`, {
       signal: controller.signal,
-      headers: { Accept: "application/rdap+json, application/json" },
+      // rdap.org sits behind Cloudflare, which answers 403 to requests without a User-Agent.
+      headers: { Accept: "application/rdap+json, application/json", "User-Agent": "webdevarif-crm/1.0 (+https://webdevarif.com)" },
       cache: "no-store",
       redirect: "follow",
     });

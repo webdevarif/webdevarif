@@ -21,6 +21,7 @@ export * from "./user-profiles";
 export * from "./social-posts";
 export * from "./outreach-tracker";
 export * from "./app-store-reviews";
+export * from "./lead-pipeline";
 export * from "./english-drills";
 export * from "./tracker";
 export * from "./tracker-analytics";

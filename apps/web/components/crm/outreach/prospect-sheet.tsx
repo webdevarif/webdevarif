@@ -8,7 +8,9 @@ import { CallIcon, CheckIcon, MailIcon, MailSendIcon, NoteIcon, PersonIcon } fro
 import { cn } from "@kit/ui/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@kit/ui/sheet";
 
-import { logProspectEventAction, setFollowUpAction, setProspectStatusAction } from "@/app/(app)/dashboard/_crm/outreach-actions";
+import { findStoreNowAction, logProspectEventAction, setFollowUpAction, setProspectStatusAction } from "@/app/(app)/dashboard/_crm/outreach-actions";
+
+import type { LeadFindings } from "@/lib/crm/outreach";
 
 import { DatePicker, TimePicker } from "../pickers";
 
@@ -39,6 +41,19 @@ export type ProspectDetail = {
   nextFollowUp: string | null;
   followUps: number;
   events: ProspectEvent[];
+  lead: LeadFindings | null;
+  reviews: ProspectReview[];
+};
+export type ProspectReview = {
+  id: string;
+  app: string;
+  appHandle: string;
+  rating: number | null;
+  on: string | null;
+  usage: string | null;
+  country: string | null;
+  body: string | null;
+  reply: string | null;
 };
 
 const STATUS: { id: string; label: string; className: string }[] = [
@@ -60,7 +75,7 @@ const KINDS = [
   { id: "note", label: "Note" },
 ] as const;
 
-const SOURCE: Record<string, string> = { manual: "you", hermes: "Hermes", mcp: "Hermes", email: "email", extension: "Cockpit extension" };
+const SOURCE: Record<string, string> = { manual: "you", hermes: "Hermes", mcp: "Hermes", email: "email", extension: "Cockpit extension", pipeline: "lead finder" };
 const dhakaDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
 const dhakaTime = () => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
 const when = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dhaka" }).format(new Date(iso));
@@ -125,6 +140,9 @@ export function ProspectSheet({ detail: d, closeHref }: { detail: ProspectDetail
             </div>
           </dl>
         </SheetHeader>
+
+        {d.reviews.length ? <ReviewSection reviews={d.reviews} /> : null}
+        {d.lead ? <LeadSection lead={d.lead} pending={pending} onFind={() => run(() => findStoreNowAction(d.id))} /> : null}
 
         <section className="grid grid-cols-1 gap-3 border-b border-[var(--crm-line)] px-5 py-4 sm:grid-cols-2">
           <div>
@@ -246,5 +264,116 @@ function TimelineRow({ e }: { e: ProspectEvent }) {
         {e.body ? <p className="mt-1 whitespace-pre-wrap text-[0.8125rem] leading-relaxed text-[var(--crm-ink-2)]">{e.body}</p> : null}
       </div>
     </li>
+  );
+}
+
+const STAGE_TONE: Record<string, string> = {
+  enriched: "bg-[#e6f6ec] text-[#15803d]",
+  check: "bg-[#fff6e5] text-[#a16207]",
+  customer: "bg-[#e8f4fd] text-[#0369a1]",
+  no_site: "bg-[#f0f0ec] text-[#8a8a82]",
+};
+const NETWORK: Record<string, string> = { facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", pinterest: "Pinterest", linkedin: "LinkedIn", x: "X" };
+
+/** What the lead finder found on the store's own site. */
+function LeadSection({ lead, pending, onFind }: { lead: LeadFindings; pending: boolean; onFind: () => void }) {
+  const canRun = ["collected", "needs_search", "no_site"].includes(lead.stage);
+  return (
+    <section className="border-b border-[var(--crm-line)] px-5 py-4 text-[0.8125rem]">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h3 className="font-semibold">Lead finder</h3>
+        <span className="flex items-center gap-2">
+          {canRun ? (
+            <button type="button" disabled={pending} onClick={onFind} className="crm-btn crm-btn-secondary crm-btn-sm">
+              {pending ? "Looking…" : lead.stage === "no_site" ? "Try again" : "Find store now"}
+            </button>
+          ) : null}
+          <span className={cn("rounded-[5px] px-2 py-0.5 text-[0.75rem] font-semibold", STAGE_TONE[lead.stage] ?? "bg-[#f0f0ec] text-[#57574f]")}>{lead.stageLabel}</span>
+        </span>
+      </div>
+      {lead.stage === "collected" || lead.stage === "enriching" ? <p className="text-muted-foreground">Waiting in line. The lead finder looks up each new store a minute or two after it is collected.</p> : null}
+      {lead.why ? <p className="mb-2 text-[#a16207]">{lead.why}</p> : null}
+      <dl className="grid gap-1.5">
+        {lead.domain ? (
+          <div>
+            <dt className="inline text-muted-foreground">Store </dt>
+            <dd className="inline">
+              <a href={`https://${lead.domain}`} target="_blank" rel="noreferrer" className="hover:underline">{lead.domain}</a>
+              {lead.myshopify ? <span className="text-muted-foreground"> · {lead.myshopify}</span> : null}
+            </dd>
+          </div>
+        ) : null}
+        {lead.emails.length ? (
+          <div>
+            <dt className="inline text-muted-foreground">Emails on the site </dt>
+            <dd className="inline">{lead.emails.map((e) => `${e.email}${e.ok ? "" : " (no mail server)"}`).join(", ")}</dd>
+          </div>
+        ) : lead.domain ? (
+          <div className="text-muted-foreground">No email written on the site.</div>
+        ) : null}
+        {lead.socials.length ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <dt className="text-muted-foreground">Social </dt>
+            {lead.socials.map((s) => (
+              <dd key={s.network}>
+                <a href={s.url} target="_blank" rel="noreferrer" className="rounded-[5px] bg-[#f4f1ec] px-1.5 py-0.5 hover:underline">{NETWORK[s.network] ?? s.network}</a>
+              </dd>
+            ))}
+          </div>
+        ) : null}
+        {lead.fitmentApps.length ? (
+          <div>
+            <dt className="inline text-muted-foreground">Already uses </dt>
+            <dd className="inline">{lead.fitmentApps.join(", ")}</dd>
+          </div>
+        ) : null}
+        {lead.products ? (
+          <div>
+            <dt className="inline text-muted-foreground">Sells </dt>
+            <dd className="inline">{lead.products}</dd>
+          </div>
+        ) : null}
+        {lead.speed != null ? (
+          <div>
+            <dt className="inline text-muted-foreground">Mobile speed </dt>
+            <dd className={cn("num inline font-medium", lead.speed < 50 ? "text-[#b42318]" : lead.speed < 90 ? "text-[#a16207]" : "text-[#15803d]")}>{lead.speed}/100</dd>
+          </div>
+        ) : null}
+        {lead.domainLine ? (
+          <div>
+            <dt className="inline text-muted-foreground">Domain </dt>
+            <dd className="inline">{lead.domainLine}</dd>
+          </div>
+        ) : null}
+        {lead.tech.length ? (
+          <div>
+            <dt className="inline text-muted-foreground">Runs on </dt>
+            <dd className="inline">{lead.tech.join(", ")}</dd>
+          </div>
+        ) : null}
+      </dl>
+    </section>
+  );
+}
+
+/** The App Store review(s) this lead came from, shown first. */
+function ReviewSection({ reviews }: { reviews: ProspectReview[] }) {
+  return (
+    <section className="border-b border-[var(--crm-line)] bg-[#fcfbf9] px-5 py-4 text-[0.8125rem]">
+      <h3 className="mb-2 font-semibold">{reviews.length === 1 ? "Where this lead came from" : `Where this lead came from (${reviews.length} reviews)`}</h3>
+      <div className="grid gap-3">
+        {reviews.map((r) => (
+          <article key={r.id}>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <a href={`https://apps.shopify.com/${r.appHandle}/reviews`} target="_blank" rel="noreferrer" className="font-medium hover:underline">Review of {r.app}</a>
+              {r.rating != null ? <span className={cn("font-semibold", r.rating <= 2 ? "text-[#b42318]" : r.rating === 3 ? "text-[#a16207]" : "text-[#15803d]")}>{"★".repeat(r.rating)}<span className="text-[#d9d1c5]">{"★".repeat(5 - r.rating)}</span></span> : null}
+              <span className="text-muted-foreground">{[r.on ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${r.on}T12:00:00Z`)) : null, r.usage, r.country].filter(Boolean).join(" · ")}</span>
+            </div>
+            {r.body ? <p className="mt-1 whitespace-pre-line">{r.body}</p> : <p className="mt-1 text-muted-foreground">No text, stars only.</p>}
+            {r.reply ? <p className="mt-1.5 border-l-2 border-[var(--crm-line)] pl-2 text-muted-foreground">Developer replied: {r.reply}</p> : null}
+          </article>
+        ))}
+      </div>
+    </section>
   );
 }

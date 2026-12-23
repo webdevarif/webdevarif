@@ -1,0 +1,96 @@
+import "server-only";
+
+import { claimLeadsAtStage, logActivity, updateOutreach, type OutreachTrackerRow } from "@kit/database";
+
+import { enrichLead, searchesLeft } from "./enrich";
+
+/**
+ * Works through prospects waiting for the lead finder, one at a time:
+ * new ones first ("collected": free name guesses, then one web search if
+ * today's searches are not used up), then the ones waiting only for a web
+ * search. One run at a time per server process.
+ */
+let running = false;
+
+export type LeadRunResult = { processed: number; found: number; withEmail: number; notFound: number; waiting: number; costUsd: number; seconds: number; skipped?: string };
+
+export async function runLeadFinder(opts: { limit: number; budgetMs: number }): Promise<LeadRunResult> {
+  const started = Date.now();
+  const res: LeadRunResult = { processed: 0, found: 0, withEmail: 0, notFound: 0, waiting: 0, costUsd: 0, seconds: 0 };
+  if (running) return { ...res, skipped: "already running" };
+  running = true;
+  const touched = new Map<string, { userId: string; workspaceId: string | null; found: number; email: number; none: number }>();
+  try {
+    while (res.processed < opts.limit && Date.now() - started < opts.budgetMs) {
+      const today = new Date().toISOString().slice(0, 10);
+      const left = await searchesLeft(today);
+      let [p] = await claimLeadsAtStage("collected", "enriching", 1);
+      if (!p && left > 0) [p] = await claimLeadsAtStage("needs_search", "enriching", 1);
+      if (!p) break;
+      await one(p, today, left > 0, res, touched);
+    }
+  } finally {
+    running = false;
+  }
+  for (const t of touched.values()) {
+    if (!t.found && !t.none) continue;
+    await logActivity({
+      userId: t.userId,
+      workspaceId: t.workspaceId,
+      kind: "outreach_step",
+      summary: `Lead finder: ${t.found} stores found (${t.email} with email), ${t.none} not found`,
+      source: "system",
+    });
+  }
+  res.seconds = Math.round((Date.now() - started) / 1000);
+  return res;
+}
+
+/** Runs the lead finder now for one prospect (the "Find store now" button). */
+export async function runLeadFinderFor(userId: string, id: string): Promise<{ ok: boolean; message: string }> {
+  for (const stage of ["collected", "needs_search", "no_site"]) {
+    const [p] = await claimLeadsAtStage(stage, "enriching", 1, { onlyId: id });
+    if (!p) continue;
+    if (p.userId !== userId) {
+      await updateOutreach(p.id, p.userId, { leadStage: stage });
+      return { ok: false, message: "Not your prospect." };
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const r = await enrichLead(p, { today, allowSearch: (await searchesLeft(today)) > 0 }).catch(async (e) => {
+      await updateOutreach(p.id, p.userId, { leadStage: stage });
+      throw e;
+    });
+    return {
+      ok: true,
+      message: r.domain ? `Found ${r.domain}${r.email ? `, email ${r.email}` : ", no email on the site"}.` : r.stage === "needs_search" ? "Not found from the name. Today's web searches are used up; it will try tomorrow." : "No Shopify store found.",
+    };
+  }
+  return { ok: false, message: "This prospect is not waiting for the lead finder (or it is running now)." };
+}
+
+async function one(p: OutreachTrackerRow, today: string, allowSearch: boolean, res: LeadRunResult, touched: Map<string, { userId: string; workspaceId: string | null; found: number; email: number; none: number }>) {
+  const key = `${p.userId}|${p.workspaceId ?? ""}`;
+  const t = touched.get(key) ?? { userId: p.userId, workspaceId: p.workspaceId, found: 0, email: 0, none: 0 };
+  touched.set(key, t);
+  res.processed += 1;
+  try {
+    const r = await enrichLead(p, { today, allowSearch });
+    res.costUsd += r.costUsd;
+    if (r.domain) {
+      res.found += 1;
+      t.found += 1;
+    }
+    if (r.email) {
+      res.withEmail += 1;
+      t.email += 1;
+    }
+    if (r.stage === "no_site") {
+      res.notFound += 1;
+      t.none += 1;
+    }
+    if (r.stage === "needs_search") res.waiting += 1;
+  } catch {
+    // Back in line; the next run tries again.
+    await updateOutreach(p.id, p.userId, { leadStage: "collected" });
+  }
+}

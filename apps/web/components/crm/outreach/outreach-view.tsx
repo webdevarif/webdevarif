@@ -1,17 +1,17 @@
 import Link from "next/link";
 
-import { getFollowUpsDue, getOutreachById, getOutreachStats, lastOutreachTouch, listOutreach, listOutreachEvents, listOutreachPage, type OutreachScope, type OutreachTrackerRow, type WorkspaceRow } from "@kit/database";
+import { getFollowUpsDue, getOutreachById, getOutreachStats, lastOutreachTouch, listCollectedApps, listOutreach, listOutreachEvents, listOutreachLeadStages, listOutreachPage, listOutreachSources, listReviewsOfProspect, type OutreachScope, type OutreachTrackerRow, type WorkspaceRow } from "@kit/database";
 import { CallIcon, MailIcon, PersonIcon, UserPlusIcon } from "@kit/ui/icons";
 import { cn } from "@kit/ui/lib/utils";
 
 import { createProspectAction, moveProspectAction } from "@/app/(app)/dashboard/_crm/outreach-actions";
 import { dayOf, relDay, today } from "@/lib/crm/dates";
-import { originLine, sourceLabel } from "@/lib/crm/outreach";
+import { LEAD_STAGE_LABEL, leadFindings, originLine, sourceLabel } from "@/lib/crm/outreach";
 import { colorOf } from "@/lib/crm/palette";
 
 import { FormDialog } from "../form-dialog";
 import { FollowUpSlider } from "./followup-slider";
-import { OutreachToolbar } from "./outreach-toolbar";
+import { OutreachToolbar, type FilterOption } from "./outreach-toolbar";
 import { ProspectSheet, type ProspectDetail } from "./prospect-sheet";
 import { Chip, Field, type ChipTone } from "../ui";
 
@@ -49,7 +49,7 @@ const ago = (d: Date) => {
   return days <= 0 ? "today" : days === 1 ? "yesterday" : days < 30 ? `${days} days ago` : new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(d);
 };
 
-export type OutreachParams = { status?: string; q?: string; sort?: string; page?: string; p?: string };
+export type OutreachParams = { status?: string; q?: string; sort?: string; page?: string; p?: string; source?: string; stage?: string };
 
 export async function OutreachView({
   userId,
@@ -77,7 +77,11 @@ export async function OutreachView({
     listOutreach(userId, { scope }),
     getFollowUpsDue(userId, scope),
   ]);
-  const { rows: pageRows, total } = await listOutreachPage(userId, { scope, status: params.status, q: params.q, sort, limit: PAGE, offset: (page - 1) * PAGE });
+  const { rows: pageRows, total } = await listOutreachPage(userId, { scope, status: params.status, q: params.q, sort, source: params.source, stage: params.stage, limit: PAGE, offset: (page - 1) * PAGE });
+  const [apps, sourceRows, stageRows] = await Promise.all([listCollectedApps(userId), listOutreachSources(userId, scope), listOutreachLeadStages(userId, scope)]);
+  const appNames = new Map(apps.map((a) => [a.appHandle, a.appName ?? a.appHandle]));
+  const sources: FilterOption[] = sourceRows.map((r) => ({ value: r.source ?? "none", label: r.source ? sourceLabel(r.source, appNames)! : "No source", count: r.count }));
+  const stages: FilterOption[] = stageRows.filter((r) => r.stage).map((r) => ({ value: r.stage!, label: LEAD_STAGE_LABEL[r.stage!] ?? r.stage!, count: r.count }));
   const touch = await lastOutreachTouch(userId, pageRows.map((r) => r.id));
   const openRow = params.p ? await getOutreachById(params.p, userId) : null;
   const detail: ProspectDetail | null = openRow
@@ -92,7 +96,7 @@ export async function OutreachView({
         status: openRow.status,
         priority: openRow.priority,
         value: openRow.actualValue ?? openRow.estimatedValue,
-        source: [sourceLabel(openRow.source), openRow.country].filter(Boolean).join(" · ") || null,
+        source: [sourceLabel(openRow.source, appNames), openRow.country].filter(Boolean).join(" · ") || null,
         workspace: wsName(workspaces, openRow.workspaceId),
         nextFollowUp: openRow.nextFollowUpAt ? dayOf(openRow.nextFollowUpAt) : null,
         followUps: openRow.followUpCount,
@@ -107,11 +111,23 @@ export async function OutreachView({
           at: e.occurredAt.toISOString(),
           source: e.source,
         })),
+        lead: leadFindings(openRow),
+        reviews: (await listReviewsOfProspect(userId, openRow.id)).map((v) => ({
+          id: v.id,
+          app: v.appName ?? v.appHandle,
+          appHandle: v.appHandle,
+          rating: v.rating,
+          on: v.reviewedOn,
+          usage: v.usage,
+          country: v.country,
+          body: v.body,
+          reply: v.developerReply,
+        })),
       }
     : null;
   const link = (o: Partial<OutreachParams>) => {
     const q = new URLSearchParams();
-    const m = { status: params.status, q: params.q, sort: params.sort, page: params.page, ...o };
+    const m = { status: params.status, q: params.q, sort: params.sort, source: params.source, stage: params.stage, page: params.page, ...o };
     for (const [k, v] of Object.entries(m)) if (v) q.set(k, v);
     const qs = q.toString();
     return `${basePath}${qs ? `${basePath.includes("?") ? "&" : "?"}${qs}` : ""}`;
@@ -235,7 +251,7 @@ export async function OutreachView({
         </FollowUpSlider>
       ) : null}
 
-      <OutreachToolbar basePath={basePath} status={params.status} q={params.q} sort={sort} />
+      <OutreachToolbar basePath={basePath} status={params.status} q={params.q} sort={sort} source={params.source} stage={params.stage} sources={sources} stages={stages} />
 
       <div className="crm-card mt-3 overflow-hidden">
         <div className="overflow-x-auto">
@@ -271,8 +287,9 @@ export async function OutreachView({
                           <span className="flex items-center gap-1.5">
                             <span className="truncate font-semibold text-foreground">{who(r)}</span>
                             {r.priority === "high" || r.priority === "hot" ? <Chip tone={p.tone}>{p.label}</Chip> : null}
+                            {r.leadStage && r.leadStage !== "collected" ? <span className="shrink-0 rounded-[5px] bg-[#f4f1ec] px-1.5 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">{LEAD_STAGE_LABEL[r.leadStage] ?? r.leadStage}</span> : null}
                           </span>
-                          <span className="block truncate text-[0.75rem] text-muted-foreground">{[r.contactName !== who(r) ? r.contactName : null, r.contactEmail].filter(Boolean).join(" · ") || r.website || originLine(r)}</span>
+                          <span className="block truncate text-[0.75rem] text-muted-foreground">{[r.contactName !== who(r) ? r.contactName : null, r.contactEmail ?? r.website?.replace(/^https?:\/\//, "") ?? null, originLine(r, appNames)].filter(Boolean).join(" · ")}</span>
                         </span>
                       </Link>
                     </td>
