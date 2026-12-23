@@ -108,3 +108,21 @@ test("fitment apps already on the store", () => {
   assert.deepEqual(detectFitmentApps('<script src="https://client.convermax.com/x.js"></script>'), ["Convermax"]);
   assert.deepEqual(detectFitmentApps(STORE), []);
 });
+
+test("pasted text is sorted into site, socials and emails", async () => {
+  const { parsePastedLinks } = await import("../lib/leads/store-match");
+  const r = parsePastedLinks(`MMX Performance - Performance Car Parts UK
+https://www.google.com/search?q=mmx+performance
+www.mmxperformance.co.uk/collections/all, mmx-performance.myshopify.com
+Facebook: https://m.facebook.com/mmxperformance/ insta https://www.instagram.com/mmx_performance?igsh=abc
+tiktok.com/@mmxperf  contact: Sales@MMXPerformance.co.uk. https://apps.shopify.com/easysearch
+https://wa.me/447000000 https://x.com/mmxperf logo.png`);
+  assert.deepEqual(r.websites, ["https://mmxperformance.co.uk", "https://mmx-performance.myshopify.com"]);
+  assert.equal(r.socials.facebook, "https://m.facebook.com/mmxperformance");
+  assert.equal(r.socials.instagram, "https://www.instagram.com/mmx_performance");
+  assert.equal(r.socials.tiktok, "https://tiktok.com/@mmxperf");
+  assert.equal(r.socials.x, "https://x.com/mmxperf");
+  assert.deepEqual(r.emails, ["sales@mmxperformance.co.uk"]);
+  assert.ok(!r.websites.some((w) => /google|shopify\.com|wa\.me|mmxperformance\.co\.uk\./.test(w.replace("myshopify.com", ""))));
+  assert.deepEqual(parsePastedLinks("nothing useful here").websites, []);
+});

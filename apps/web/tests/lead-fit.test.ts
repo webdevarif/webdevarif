@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { DraftSchema, FitSchema, LISTING_URL, TEMPLATES, draftProblems, draftUserPrompt, jsonFromText, storeBriefText, type StoreBrief } from "../lib/leads/fit";
+import { hasBrokenLinks, protectLinks, restoreLinks, DraftSchema, FitSchema, LISTING_URL, TEMPLATES, draftProblems, draftUserPrompt, jsonFromText, storeBriefText, type StoreBrief } from "../lib/leads/fit";
 
 const good = {
   subject: "A YMM parts search for Thyrm",
@@ -71,4 +71,14 @@ test("JSON is found even when the model thinks aloud first", () => {
   assert.equal(jsonFromText('{"fit":"good"}', FitSchema), null);
   const withBrace = { ...fit, angle: 'They said "setup took {forever}"' };
   assert.deepEqual(jsonFromText(`x ${JSON.stringify(withBrace)}`, FitSchema), withBrace);
+});
+
+test("the listing link survives the template's linkify", () => {
+  const body = `Learn more at ${LISTING_URL}. Thanks`;
+  const p = protectLinks(body);
+  assert.ok(!p.includes("shopify.com"));
+  const html = restoreLinks(`<p>${p}</p>`);
+  assert.equal(html, `<p>Learn more at <a href="${LISTING_URL}" style="color:#E85D04;text-decoration:underline">apps.shopify.com/gofitment</a>. Thanks</p>`);
+  assert.equal(hasBrokenLinks(html), false);
+  assert.equal(hasBrokenLinks('<a href="https://apps.<a href="https://shopify.com/gofitment"" style="x">'), true);
 });

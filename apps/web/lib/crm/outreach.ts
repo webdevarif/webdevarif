@@ -63,8 +63,8 @@ export type LeadFindings = {
   why: string | null;
   domain: string | null;
   myshopify: string | null;
-  emails: { email: string; ok: boolean }[];
-  socials: { network: string; url: string }[];
+  emails: { email: string; ok: boolean; pasted?: boolean }[];
+  socials: { network: string; url: string; check: string | null }[];
   fitmentApps: string[];
   products: string | null;
   tech: string[];
@@ -86,8 +86,8 @@ export function leadFindings(r: Pick<OutreachTrackerRow, "leadStage" | "leadData
     why: str(e.why),
     domain: str(e.domain),
     myshopify: str(e.myshopify),
-    emails: Array.isArray(e.emails) ? (e.emails as { email: string; ok: boolean }[]).slice(0, 6) : [],
-    socials: Object.entries((e.socials ?? {}) as Record<string, string>).map(([network, url]) => ({ network, url })),
+    emails: Array.isArray(e.emails) ? (e.emails as { email: string; ok: boolean; pasted?: boolean }[]).slice(0, 6) : [],
+    socials: Object.entries((e.socials ?? {}) as Record<string, string>).map(([network, url]) => ({ network, url, check: ((e.socialCheck ?? {}) as Record<string, string>)[network] ?? null })),
     fitmentApps: Array.isArray(e.fitmentApps) ? (e.fitmentApps as string[]) : [],
     products: products
       ? `${(products.count ?? 0) >= 30 ? "30+" : products.count ?? 0} products${products.types?.length ? `: ${products.types.slice(0, 4).join(", ")}` : ""}${products.sample?.length ? ` (e.g. ${products.sample.slice(0, 3).join("; ")})` : ""}`

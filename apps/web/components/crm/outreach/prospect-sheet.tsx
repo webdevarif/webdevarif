@@ -4,11 +4,11 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { CallIcon, CheckIcon, MailIcon, MailSendIcon, NoteIcon, PersonIcon } from "@kit/ui/icons";
+import { CallIcon, CheckIcon, LinkIcon, MailIcon, MailSendIcon, NoteIcon, PersonIcon } from "@kit/ui/icons";
 import { cn } from "@kit/ui/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@kit/ui/sheet";
 
-import { decideDraftAction, findStoreNowAction, sendProspectNowAction, logProspectEventAction, rewriteDraftAction, saveDraftAction, setFollowUpAction, setProspectStatusAction } from "@/app/(app)/dashboard/_crm/outreach-actions";
+import { decideDraftAction, findStoreNowAction, pasteLinksAction, sendProspectNowAction, logProspectEventAction, rewriteDraftAction, saveDraftAction, setFollowUpAction, setProspectStatusAction } from "@/app/(app)/dashboard/_crm/outreach-actions";
 
 import type { LeadFindings } from "@/lib/crm/outreach";
 
@@ -160,7 +160,7 @@ export function ProspectSheet({ detail: d, closeHref }: { detail: ProspectDetail
             onDecide={(x) => run(() => decideDraftAction(d.id, x))}
           />
         ) : null}
-        {d.lead ? <LeadSection lead={d.lead} pending={pending} onFind={() => run(() => findStoreNowAction(d.id))} /> : null}
+        {d.lead ? <LeadSection lead={d.lead} pending={pending} onFind={() => run(() => findStoreNowAction(d.id))} onPaste={(text, done) => run(() => pasteLinksAction(d.id, text), done)} /> : null}
 
         <section className="grid grid-cols-1 gap-3 border-b border-[var(--crm-line)] px-5 py-4 sm:grid-cols-2">
           <div>
@@ -299,16 +299,34 @@ const STAGE_TONE: Record<string, string> = {
   customer: "bg-[#e8f4fd] text-[#0369a1]",
   no_site: "bg-[#f0f0ec] text-[#8a8a82]",
 };
-const NETWORK: Record<string, string> = { facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", pinterest: "Pinterest", linkedin: "LinkedIn", x: "X" };
+const NETWORK: Record<string, string> = { facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", pinterest: "Pinterest", linkedin: "LinkedIn", x: "X", threads: "Threads" };
+
+/** A social profile is confirmed when the store's own site links to it. */
+const confirmed = (check: string | null) => check == null || /^(pasted, )?linked from the site$/.test(check);
 
 /** What the lead finder found on the store's own site. */
-function LeadSection({ lead, pending, onFind }: { lead: LeadFindings; pending: boolean; onFind: () => void }) {
+function LeadSection({ lead, pending, onFind, onPaste }: { lead: LeadFindings; pending: boolean; onFind: () => void; onPaste: (text: string, done: () => void) => void }) {
   const canRun = ["collected", "needs_search", "no_site"].includes(lead.stage);
+  const canPaste = !["sending", "sent", "send_failed", "approved"].includes(lead.stage);
+  const [pasting, setPasting] = useState(false);
+  const [text, setText] = useState("");
   return (
     <section className="border-b border-[var(--crm-line)] px-5 py-4 text-[0.8125rem]">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="font-semibold">Lead finder</h3>
         <span className="flex items-center gap-2">
+          {canPaste ? (
+            <button
+              type="button"
+              aria-label="Add links by hand"
+              title="Add links by hand (website, social, email)"
+              aria-expanded={pasting}
+              onClick={() => setPasting((v) => !v)}
+              className={cn("crm-btn crm-btn-sm px-2.5", pasting ? "crm-btn-primary" : "crm-btn-secondary")}
+            >
+              <LinkIcon />
+            </button>
+          ) : null}
           {canRun ? (
             <button type="button" disabled={pending} onClick={onFind} className="crm-btn crm-btn-secondary crm-btn-sm">
               {pending ? "Looking…" : lead.stage === "no_site" ? "Try again" : "Find store now"}
@@ -317,6 +335,42 @@ function LeadSection({ lead, pending, onFind }: { lead: LeadFindings; pending: b
           <span className={cn("rounded-[5px] px-2 py-0.5 text-[0.75rem] font-semibold", STAGE_TONE[lead.stage] ?? "bg-[#f0f0ec] text-[#57574f]")}>{lead.stageLabel}</span>
         </span>
       </div>
+      {pasting ? (
+        <div className="mb-3 grid gap-2 rounded-[10px] border border-[var(--crm-line)] bg-[#fcfbf9] p-3">
+          <label className="grid gap-1.5">
+            <span className="font-medium">Paste the store&apos;s links</span>
+            <span className="text-muted-foreground">Website, Facebook, Instagram, TikTok, emails… in any order, even copied page text. Each site is opened and checked before it is saved.</span>
+            <textarea
+              aria-label="Links to add"
+              className="crm-field"
+              rows={5}
+              maxLength={20000}
+              autoFocus
+              placeholder={"mmxperformance.co.uk\nhttps://www.facebook.com/mmxperformance\ninfo@mmxperformance.co.uk"}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+          </label>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={pending || text.trim().length < 4}
+              className="crm-btn crm-btn-primary crm-btn-sm"
+              onClick={() =>
+                onPaste(text, () => {
+                  setText("");
+                  setPasting(false);
+                })
+              }
+            >
+              {pending ? "Checking…" : "Check and save"}
+            </button>
+            <button type="button" className="crm-btn crm-btn-ghost crm-btn-sm" onClick={() => setPasting(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
       {lead.stage === "collected" || lead.stage === "enriching" ? <p className="text-muted-foreground">Waiting in line. The lead finder looks up each new store a minute or two after it is collected.</p> : null}
       {lead.why ? <p className="mb-2 text-[#a16207]">{lead.why}</p> : null}
       <dl className="grid gap-1.5">
@@ -331,8 +385,8 @@ function LeadSection({ lead, pending, onFind }: { lead: LeadFindings; pending: b
         ) : null}
         {lead.emails.length ? (
           <div>
-            <dt className="inline text-muted-foreground">Emails on the site </dt>
-            <dd className="inline">{lead.emails.map((e) => `${e.email}${e.ok ? "" : " (no mail server)"}`).join(", ")}</dd>
+            <dt className="inline text-muted-foreground">Emails </dt>
+            <dd className="inline">{lead.emails.map((e) => `${e.email}${e.ok ? "" : " (no mail server)"}${e.pasted ? " (pasted)" : ""}`).join(", ")}</dd>
           </div>
         ) : lead.domain ? (
           <div className="text-muted-foreground">No email written on the site.</div>
@@ -342,7 +396,16 @@ function LeadSection({ lead, pending, onFind }: { lead: LeadFindings; pending: b
             <dt className="text-muted-foreground">Social </dt>
             {lead.socials.map((s) => (
               <dd key={s.network}>
-                <a href={s.url} target="_blank" rel="noreferrer" className="rounded-[5px] bg-[#f4f1ec] px-1.5 py-0.5 hover:underline">{NETWORK[s.network] ?? s.network}</a>
+                <a
+                  href={s.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={s.check ?? "linked from the site"}
+                  className={cn("inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 hover:underline", confirmed(s.check) ? "bg-[#f4f1ec]" : "bg-[#fff6e5] text-[#a16207]")}
+                >
+                  {confirmed(s.check) ? <CheckIcon className="size-3 text-[#15803d]" /> : null}
+                  {NETWORK[s.network] ?? s.network}
+                </a>
               </dd>
             ))}
           </div>

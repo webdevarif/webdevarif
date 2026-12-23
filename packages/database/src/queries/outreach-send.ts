@@ -87,3 +87,12 @@ export async function listAwaitingReplies(userId: string, workspaceId: string, s
     )
     .limit(500);
 }
+
+/** Drafts whose stored HTML has a link nested inside another link (old template bug). */
+export async function listDraftsWithBrokenLinks(limit: number): Promise<OutreachTrackerRow[]> {
+  return db
+    .select()
+    .from(outreachTracker)
+    .where(and(inArray(outreachTracker.leadStage, ["drafted", "approved", "check", "send_failed"]), sql`${outreachTracker.leadData} -> 'draft' ->> 'html' ~ 'href="[^"]*<a '`))
+    .limit(limit);
+}

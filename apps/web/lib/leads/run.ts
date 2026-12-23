@@ -2,8 +2,8 @@ import "server-only";
 
 import { claimLeadsAtStage, logActivity, updateOutreach, type OutreachTrackerRow } from "@kit/database";
 
-import { enrichLead, searchesLeft } from "./enrich";
-import { qualifyLead } from "./qualify";
+import { enrichFromPaste, enrichLead, searchesLeft } from "./enrich";
+import { qualifyLead, repairBrokenDrafts } from "./qualify";
 
 /**
  * Works through prospects waiting for the lead finder, one at a time:
@@ -13,7 +13,7 @@ import { qualifyLead } from "./qualify";
  */
 let running = false;
 
-export type LeadRunResult = { processed: number; found: number; withEmail: number; notFound: number; waiting: number; qualified: number; drafted: number; notFit: number; costUsd: number; seconds: number; skipped?: string };
+export type LeadRunResult = { processed: number; found: number; withEmail: number; notFound: number; waiting: number; qualified: number; drafted: number; notFit: number; repaired?: number; costUsd: number; seconds: number; skipped?: string };
 
 export async function runLeadFinder(opts: { limit: number; budgetMs: number }): Promise<LeadRunResult> {
   const started = Date.now();
@@ -21,18 +21,19 @@ export async function runLeadFinder(opts: { limit: number; budgetMs: number }): 
   if (running) return { ...res, skipped: "already running" };
   running = true;
   const touched = new Map<string, { userId: string; workspaceId: string | null; found: number; email: number; none: number }>();
-  let retried = false;
+  let retried = 0;
   try {
+    res.repaired = await repairBrokenDrafts(10).catch(() => 0);
     while (res.processed < opts.limit && Date.now() - started < opts.budgetMs) {
       const today = new Date().toISOString().slice(0, 10);
       const left = await searchesLeft(today);
       // Found stores get their fit check and draft first (free LLM, seconds),
       // then new stores are looked up, then the ones waiting for a search.
       let [q] = await claimLeadsAtStage("enriched", "qualifying", 1);
-      if (!q && !retried) {
-        // Failed fit checks get one more try per run, after fresh work.
+      if (!q && retried < 5) {
+        // Failed fit checks get another try (up to 5 per run), after fresh work.
         [q] = await claimLeadsAtStage("fit_retry", "qualifying", 1);
-        if (q) retried = true;
+        if (q) retried += 1;
       }
       if (q) {
         res.processed += 1;
@@ -137,4 +138,28 @@ export async function requalifyFor(userId: string, id: string): Promise<{ ok: bo
     return { ok: true, message: r.stage === "drafted" ? "New draft written." : r.stage === "not_fit" ? "The AI says this store is not a fit." : r.note };
   }
   return { ok: false, message: "Nothing to rewrite for this prospect (or it is running now)." };
+}
+
+/** The owner pasted the store's links by hand ("Add links"). Works from any stage before sending. */
+export async function pasteLinksFor(userId: string, id: string, text: string): Promise<{ ok: boolean; message: string }> {
+  if (text.trim().length < 4) return { ok: false, message: "Paste a website, social link or email first." };
+  if (text.length > 20_000) return { ok: false, message: "That is too much text; paste the links only." };
+  const stages = ["collected", "needs_search", "no_site", "enriched", "check", "fit_retry", "not_fit", "fit_no_email", "drafted", "rejected", "customer"];
+  for (const stage of stages) {
+    const [p] = await claimLeadsAtStage(stage, "enriching", 1, { onlyId: id });
+    if (!p) continue;
+    if (p.userId !== userId) {
+      await updateOutreach(p.id, p.userId, { leadStage: stage });
+      return { ok: false, message: "Not your prospect." };
+    }
+    try {
+      const r = await enrichFromPaste({ ...p, leadStage: stage }, text);
+      if (r.stage == null || r.stage === "enriching") await updateOutreach(p.id, p.userId, { leadStage: stage });
+      return r;
+    } catch (e) {
+      await updateOutreach(p.id, p.userId, { leadStage: stage });
+      throw e;
+    }
+  }
+  return { ok: false, message: "This prospect is being worked on or was already emailed." };
 }

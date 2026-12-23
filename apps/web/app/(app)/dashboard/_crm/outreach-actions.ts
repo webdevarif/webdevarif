@@ -14,7 +14,7 @@ import { mailboxesOf, saveSendSettings } from "@/lib/outreach/mailbox";
 import { syncRepliesFor } from "@/lib/outreach/replies";
 import { MAX_DAILY_CAP, SEND_MODES, type SendMode } from "@/lib/outreach/rules";
 import { sendProspect } from "@/lib/outreach/send";
-import { requalifyFor, runLeadFinderFor } from "@/lib/leads/run";
+import { pasteLinksFor, requalifyFor, runLeadFinderFor } from "@/lib/leads/run";
 
 /**
  * Outreach (prospects you contact). One set of actions for the global
@@ -251,6 +251,18 @@ export async function checkRepliesNowAction(workspaceId: string): Promise<Res> {
   const user = await requireUser();
   try {
     const r = await syncRepliesFor(user.id, workspaceId);
+    refresh();
+    return r;
+  } catch (err) {
+    return failRes(err);
+  }
+}
+
+/** Add the store's links by hand (website, socials, emails in any text). */
+export async function pasteLinksAction(id: string, text: string): Promise<Res> {
+  const user = await requireUser();
+  try {
+    const r = await pasteLinksFor(user.id, id, text);
     refresh();
     return r;
   } catch (err) {

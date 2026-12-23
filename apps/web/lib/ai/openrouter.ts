@@ -144,6 +144,9 @@ export const AGENT_CHAIN = [
   ...BALANCED_MODELS,
 ] as const;
 
+/** Tried in order on FreeLLMAPI when its "auto" router fails. */
+const FREELLMAPI_FALLBACK = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"] as const;
+
 // ─── Provider routing ───────────────────────────────────────────────
 
 type Provider = "openrouter" | "freellmapi";
@@ -245,9 +248,11 @@ export async function chat(
   // chains (ECONOMY_CHAIN etc.) contain OpenRouter-specific model IDs
   // that FreeLLMAPI doesn't recognise. OpenRouter still honours the
   // caller's chain or falls back to ECONOMY_CHAIN.
+  // "auto" can route to a model the provider retired (it answered 502 for
+  // every long JSON call in Dec 2026), so named free models follow it.
   const models =
     provider === "freellmapi"
-      ? ["auto"]
+      ? ["auto", ...FREELLMAPI_FALLBACK]
       : (options.models ?? [...ECONOMY_CHAIN]);
 
   const attempts: ModelAttempt[] = [];

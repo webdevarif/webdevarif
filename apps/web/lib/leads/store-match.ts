@@ -148,6 +148,7 @@ const SOCIAL_HOSTS: Record<string, RegExp> = {
   pinterest: /^https?:\/\/(?:[a-z]{2}\.|www\.)?pinterest\.[a-z.]+\/(?!pin\/)([A-Za-z0-9._\-]+)/i,
   linkedin: /^https?:\/\/(?:[a-z]{2}\.|www\.)?linkedin\.com\/company\/([A-Za-z0-9._\-%]+)/i,
   x: /^https?:\/\/(?:www\.)?(?:twitter|x)\.com\/(?!intent|share|home)([A-Za-z0-9_]{1,15})(?:[/?#]|$)/i,
+  threads: /^https?:\/\/(?:www\.)?threads\.(?:net|com)\/@([A-Za-z0-9._]+)/i,
 };
 
 /** Social profile links found in the store's own HTML (one per network, first seen). */
@@ -212,4 +213,58 @@ export function detectFitmentApps(html: string): string[] {
   ];
   for (const [name, re] of checks) if (re.test(html)) found.push(name);
   return found;
+}
+
+/** Hosts that are never the store's own site (search pages, app listings, link shorteners' targets…). */
+const NOT_A_STORE = /(^|\.)(google|bing|duckduckgo|yahoo|baidu|yandex)\.[a-z.]+$|(^|\.)(apps\.shopify\.com|shopify\.com|gstatic\.com|googleusercontent\.com|schema\.org|w3\.org|cloudflare\.com|wa\.me|whatsapp\.com|t\.me|linktr\.ee|maps\.app\.goo\.gl|goo\.gl|bit\.ly)$/i;
+const ANY_SOCIAL = /(^|\.)(facebook|fb|instagram|tiktok|youtube|youtu|pinterest|linkedin|twitter|x|threads)\.[a-z.]+$/i;
+const TLD_OK = /\.[a-z]{2,24}$/i;
+
+export type PastedLinks = { websites: string[]; socials: Record<string, string>; emails: string[]; ignored: string[] };
+
+/**
+ * Sorts whatever the owner pasted (links, bare domains, emails, copied page
+ * text, Google results) into the store's website candidates, social profiles
+ * and email addresses. Nothing is trusted yet: the caller verifies each.
+ */
+export function parsePastedLinks(text: string): PastedLinks {
+  const out: PastedLinks = { websites: [], socials: {}, emails: [], ignored: [] };
+  const emails = new Set<string>();
+  const rest = text.replace(/mailto:/gi, " ").replace(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,24}/gi, (m) => {
+    const e = m.toLowerCase().replace(/\.+$/, "");
+    if (!EMAIL_NOISE.test(e)) emails.add(e);
+    return " ";
+  });
+  out.emails = [...emails];
+  const seenHosts = new Set<string>();
+  const tokens = rest.match(/(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,24}(?::\d+)?(?:\/[^\s"'<>()\]\[{}|\\^`]*)?/gi) ?? [];
+  for (const raw of tokens) {
+    const t = raw.replace(/[.,;:!?)\]}'"]+$/, "");
+    let u: URL;
+    try {
+      u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`);
+    } catch {
+      continue;
+    }
+    const host = u.hostname.toLowerCase().replace(/^www\./, "");
+    if (!TLD_OK.test(host) || /\.(png|jpe?g|gif|webp|svg|css|js|pdf)$/i.test(host)) continue;
+    const href = `https://${u.hostname.toLowerCase()}${u.pathname.replace(/\/$/, "")}`;
+    if (ANY_SOCIAL.test(host)) {
+      const norm = href.replace(/^https:\/\/(m|mobile|web)\./, "https://www.");
+      const net = Object.entries(SOCIAL_HOSTS).find(([, re]) => re.test(norm) || re.test(href))?.[0];
+      if (net && !out.socials[net]) out.socials[net] = href;
+      else if (!net) out.ignored.push(href);
+      continue;
+    }
+    if (NOT_A_STORE.test(host) && !host.endsWith(".myshopify.com")) {
+      out.ignored.push(host);
+      continue;
+    }
+    if (seenHosts.has(host)) continue;
+    seenHosts.add(host);
+    out.websites.push(`https://${host}`);
+  }
+  // A store's own domain first, its myshopify address after it.
+  out.websites.sort((a, b) => Number(a.endsWith(".myshopify.com")) - Number(b.endsWith(".myshopify.com")));
+  return out;
 }

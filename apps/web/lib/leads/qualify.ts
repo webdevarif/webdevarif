@@ -1,13 +1,13 @@
 import "server-only";
 
-import { addOutreachEvent, listReviewsOfProspect, updateOutreach, type OutreachTrackerRow } from "@kit/database";
+import { addOutreachEvent, listDraftsWithBrokenLinks, listReviewsOfProspect, updateOutreach, type OutreachTrackerRow } from "@kit/database";
 import { env } from "@kit/shared/env";
 
 import { chat } from "@/lib/ai/openrouter";
 
 import { z } from "zod";
 
-import { DraftSchema, FIT_SYSTEM, FitSchema, TEMPLATES, draftProblems, draftSystem, draftUserPrompt, jsonFromText, storeBriefText, type Draft, type Fit, type StoreBrief, type TemplateKey } from "./fit";
+import { DraftSchema, FIT_SYSTEM, FitSchema, TEMPLATES, hasBrokenLinks, protectLinks, restoreLinks, draftProblems, draftSystem, draftUserPrompt, jsonFromText, storeBriefText, type Draft, type Fit, type StoreBrief, type TemplateKey } from "./fit";
 
 /** One JSON answer from the free LLM (falls back to OpenRouter's free/cheap chain when it is not set). */
 export async function askJson<T>(system: string, user: string, schema: z.ZodType<T>, temperature: number): Promise<{ ok: true; data: T; model: string } | { ok: false; error: string }> {
@@ -32,7 +32,7 @@ export async function askJson<T>(system: string, user: string, schema: z.ZodType
  */
 
 type LeadData = Record<string, unknown> & {
-  enrich?: { domain?: string; products?: StoreBrief["products"]; fitmentApps?: string[]; checks?: { tech?: { name: string }[] | null } };
+  enrich?: { title?: string | null; siteName?: string | null; domain?: string; products?: StoreBrief["products"]; fitmentApps?: string[]; checks?: { tech?: { name: string }[] | null } };
   fit?: Fit & { at: string; model: string; attempts?: number };
   draft?: StoredDraft;
 };
@@ -58,6 +58,7 @@ async function briefOf(p: OutreachTrackerRow): Promise<StoreBrief> {
     name: p.companyName ?? "this store",
     country: p.country,
     domain: e.domain ?? null,
+    siteTitle: [e.siteName, e.title].filter((x, i, a) => x && a.indexOf(x) === i).join(" · ") || null,
     products: e.products ?? null,
     fitmentApps: e.fitmentApps ?? [],
     tech: (e.checks?.tech ?? []).map((t) => t.name),
@@ -93,10 +94,27 @@ export async function renderDraft(d: Draft, template: TemplateKey): Promise<{ ht
   const r = await adminTool<{ html: string }>("template_render", {
     templateId: TEMPLATES[template].id,
     subject: d.subject,
-    body: d.body,
+    body: protectLinks(d.body),
     ...(d.heading ? { heading: d.heading } : {}),
   });
-  return r.ok ? { html: r.data.html, error: null } : { html: null, error: r.error };
+  if (!r.ok) return { html: null, error: r.error };
+  const html = restoreLinks(r.data.html);
+  return hasBrokenLinks(html) ? { html: null, error: "The template broke a link in this email; edit the text or press Check again." } : { html, error: null };
+}
+
+/** Re-renders drafts saved with broken links (before the link fix). A few per run. */
+export async function repairBrokenDrafts(limit: number): Promise<number> {
+  let fixed = 0;
+  for (const p of await listDraftsWithBrokenLinks(limit)) {
+    const data = (p.leadData ?? {}) as LeadData;
+    const d = data.draft;
+    if (!d) continue;
+    const r = await renderDraft({ subject: d.subject, body: d.body, heading: d.heading ?? null }, d.template);
+    if (!r.html) continue;
+    await updateOutreach(p.id, p.userId, { leadData: { ...data, draft: { ...d, html: r.html, renderError: null } } });
+    fixed += 1;
+  }
+  return fixed;
 }
 
 export type QualifyOutcome = { stage: string; note: string };

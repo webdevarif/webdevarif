@@ -24,6 +24,7 @@ import {
   guessDomains,
   myshopifyFromName,
   nameMatchScore,
+  parsePastedLinks,
   pickOutreachEmail,
   readShopifySignals,
   type ShopifySignals,
@@ -92,7 +93,7 @@ const hostOf = (u: string) => {
   }
 };
 
-type Candidate = { url: string; via: "myshopify" | "guess" | "search" };
+type Candidate = { url: string; via: "myshopify" | "guess" | "search" | "manual" };
 type Verified = { host: string; finalUrl: string; html: string; signals: ShopifySignals; score: number; via: Candidate["via"] };
 
 async function verify(storeName: string, c: Candidate): Promise<Verified | null> {
@@ -187,6 +188,25 @@ export async function enrichLead(p: OutreachTrackerRow, opts: { today: string; a
     return { stage: "no_site", domain: null, email: null, note, searched, costUsd };
   }
 
+  return finishFound(p, { found, data, base, handle, searched, costUsd });
+}
+
+type Manual = { socials: Record<string, string>; emails: string[] };
+
+/** Reads a verified store's own pages and saves what it publishes. Shared by the finder and the owner's pasted links. */
+async function finishFound(
+  p: OutreachTrackerRow,
+  ctx: { found: Verified; data: LeadData; base: Record<string, unknown>; handle: string | null; searched: boolean; costUsd: number; manual?: Manual },
+): Promise<EnrichOutcome> {
+  const { found, base, handle, searched, costUsd, manual } = ctx;
+  // A store chosen by hand gets a fresh fit check and draft.
+  const data: LeadData = { ...ctx.data };
+  if (manual && p.status === "draft") {
+    delete data.fit;
+    delete data.draft;
+    delete data.fitAttempts;
+    delete data.fitError;
+  }
   // Read what the store publishes about itself. The slow tool checks
   // (PageSpeed takes up to a minute) run alongside.
   const origin = `https://${found.host}`;
@@ -197,11 +217,24 @@ export async function enrichLead(p: OutreachTrackerRow, opts: { today: string; a
     if (pg.ok && hostOf(pg.finalUrl) === found.host) htmls.push(pg.html);
   }
   const all = htmls.join("\n");
-  const socials = extractSocials(all);
+  const siteSocials = extractSocials(all);
   const rawEmails = extractEmailsFromHtml(all).slice(0, 20);
-  const checked = rawEmails.length ? await validateEmails(rawEmails) : [];
-  const deliverable = checked.filter((e) => e.flags.syntax && e.flags.mxValid && !e.flags.disposable).map((e) => e.email);
-  const email = pickOutreachEmail(deliverable, found.host);
+  const pastedEmails = (manual?.emails ?? []).filter((e) => !rawEmails.includes(e)).slice(0, 10);
+  const checked = rawEmails.length || pastedEmails.length ? await validateEmails([...rawEmails, ...pastedEmails]) : [];
+  const ok = (e: (typeof checked)[number]) => e.flags.syntax && e.flags.mxValid && !e.flags.disposable;
+  const deliverable = checked.filter((e) => ok(e) && rawEmails.includes(e.email)).map((e) => e.email);
+  const pastedOk = checked.filter((e) => ok(e) && pastedEmails.includes(e.email)).map((e) => e.email);
+  const email = pickOutreachEmail(deliverable, found.host) ?? pickOutreachEmail(pastedOk, found.host);
+  // Pasted profiles fill gaps; a profile the site itself links to is confirmed.
+  const socials: Record<string, string> = { ...(manual?.socials ?? {}), ...siteSocials };
+  const socialCheck = Object.fromEntries(
+    Object.entries(socials).map(([net, url]) => {
+      const pasted = manual?.socials[net];
+      const onSite = siteSocials[net];
+      const same = !!pasted && !!onSite && profileKey(pasted) === profileKey(onSite);
+      return [net, onSite ? (pasted ? (same ? "pasted, linked from the site" : `site links a different profile (you pasted ${pasted})`) : "linked from the site") : "pasted, not linked from the site"];
+    }),
+  );
 
   let products: { count: number; sample: string[]; types: string[]; vendors: string[] } | null = null;
   const pj = await fetchPage(`${origin}/products.json?limit=30`);
@@ -222,11 +255,12 @@ export async function enrichLead(p: OutreachTrackerRow, opts: { today: string; a
   // Shopify.country follows the visitor's market (it said "BD" for US stores
   // when read from Bangladesh), so it is kept as information, never as a check.
   const stage: EnrichOutcome["stage"] = installed ? "customer" : found.signals.passwordPage ? "check" : "enriched";
+  const nameNote = manual && found.score < 0.6 ? `Added by hand. The site calls itself "${found.signals.siteName ?? found.signals.title ?? found.host}", not "${p.companyName ?? ""}": check it is the same business.` : null;
   const why = installed
     ? `Already a merchant of your app (${installed.state}). Not for outreach.`
     : found.signals.passwordPage
       ? "Store is behind a password page (opening soon or closed)."
-      : null;
+      : nameNote;
 
   const enrich = {
     ...base,
@@ -240,8 +274,10 @@ export async function enrichLead(p: OutreachTrackerRow, opts: { today: string; a
     title: found.signals.title,
     siteName: found.signals.siteName,
     passwordPage: found.signals.passwordPage,
-    emails: checked.map((e) => ({ email: e.email, ok: e.flags.mxValid && e.flags.syntax && !e.flags.disposable, role: e.flags.role })),
+    emails: checked.map((e) => ({ email: e.email, ok: e.flags.mxValid && e.flags.syntax && !e.flags.disposable, role: e.flags.role, ...(pastedEmails.includes(e.email) ? { pasted: true } : {}) })),
     socials,
+    socialCheck,
+    ...(manual ? { manual: true } : {}),
     fitmentApps,
     products,
     installed: installed ? { appGid: installed.appGid, state: installed.state } : null,
@@ -250,7 +286,7 @@ export async function enrichLead(p: OutreachTrackerRow, opts: { today: string; a
   };
 
   const parts = [
-    `Store: ${found.host}${myshopify ? ` (${myshopify})` : ""}, found by ${found.via === "myshopify" ? "its myshopify name" : found.via === "guess" ? "name guess" : "web search"}.`,
+    `Store: ${found.host}${myshopify ? ` (${myshopify})` : ""}, found by ${found.via === "myshopify" ? "its myshopify name" : found.via === "guess" ? "name guess" : found.via === "manual" ? "you (pasted links)" : "web search"}.`,
     email ? `Email: ${email}.` : rawEmails.length ? "Emails on the site, none deliverable." : "No email on the site.",
     Object.keys(socials).length ? `Social: ${Object.keys(socials).join(", ")}.` : "No social links on the site.",
     fitmentApps.length ? `Already uses: ${fitmentApps.join(", ")}.` : null,
@@ -264,18 +300,87 @@ export async function enrichLead(p: OutreachTrackerRow, opts: { today: string; a
     p,
     {
       leadStage: stage,
-      website: p.website ?? origin,
-      contactEmail: p.contactEmail ?? email,
+      website: manual ? origin : (p.website ?? origin),
+      contactEmail: manual && p.status === "draft" ? (email ?? p.contactEmail) : (p.contactEmail ?? email),
       leadData: { ...data, enrich },
       ...(stage === "customer" ? { status: "lost", tags: [p.tags, "customer"].filter(Boolean).join(",") } : {}),
     },
-    `Store found: ${found.host}`,
+    manual ? `Store added by hand: ${found.host}` : `Store found: ${found.host}`,
     parts.join(" "),
+    manual ? `manual:${new Date().toISOString()}` : undefined,
   );
   return { stage, domain: found.host, email, note: parts.join(" "), searched, costUsd };
 }
 
-async function save(p: OutreachTrackerRow, patch: Parameters<typeof updateOutreach>[2], subject: string, body: string) {
+const profileKey = (u: string) => u.toLowerCase().replace(/^https?:\/\/(www\.|m\.|web\.)?/, "").replace(/\/+$/, "");
+
+export type PasteOutcome = { ok: boolean; message: string };
+
+/**
+ * The owner pasted links (site, socials, emails, any text) because the
+ * finder missed the store. Each site is opened and checked; the first
+ * Shopify store becomes this prospect's store, read like any found store.
+ */
+export async function enrichFromPaste(p: OutreachTrackerRow, text: string): Promise<PasteOutcome & { stage: string | null }> {
+  const pasted = parsePastedLinks(text);
+  const data = (p.leadData ?? {}) as LeadData;
+  const manual: Manual = { socials: pasted.socials, emails: pasted.emails };
+  if (!pasted.websites.length && !Object.keys(pasted.socials).length && !pasted.emails.length) {
+    return { ok: false, stage: null, message: "No website, social link or email found in that text." };
+  }
+  const base = { checkedAt: new Date().toISOString(), tried: pasted.websites.map((u) => hostOf(u) ?? u).slice(0, 15), pastedAt: new Date().toISOString() };
+  const opened: { host: string; shopify: boolean }[] = [];
+  for (const url of pasted.websites.slice(0, 5)) {
+    const page = await fetchPage(url);
+    if (!page.ok) continue;
+    const host = hostOf(page.finalUrl);
+    if (!host) continue;
+    const signals = readShopifySignals(page.html);
+    opened.push({ host, shopify: signals.isShopify });
+    if (!signals.isShopify) continue;
+    const score = nameMatchScore(p.companyName ?? "", { domain: host, title: signals.title, siteName: signals.siteName, myshopify: signals.myshopify });
+    const found: Verified = { host, finalUrl: page.finalUrl, html: page.html, signals, score, via: "manual" };
+    const r = await finishFound(p, { found, data, base, handle: null, searched: false, costUsd: 0, manual });
+    const social = Object.keys(pasted.socials).length;
+    return {
+      ok: true,
+      stage: r.stage,
+      message: `Checked: ${r.domain} is a Shopify store${r.email ? `, email ${r.email}` : ", no deliverable email"}${social ? `, ${social} social link${social === 1 ? "" : "s"}` : ""}.${r.stage === "enriched" ? " The fit check and draft follow in a minute." : ""}`,
+    };
+  }
+
+  // No Shopify site among them: keep what was pasted, mark it for a look.
+  const checked = pasted.emails.length ? await validateEmails(pasted.emails.slice(0, 10)) : [];
+  const good = checked.filter((e) => e.flags.syntax && e.flags.mxValid && !e.flags.disposable).map((e) => e.email);
+  const prev = (data.enrich ?? {}) as Record<string, unknown>;
+  const site = opened[0]?.host ?? null;
+  const why = pasted.websites.length
+    ? opened.length
+      ? `${opened.map((o) => o.host).join(", ")} ${opened.length === 1 ? "is" : "are"} not a Shopify store (no Shopify code on the homepage).`
+      : `Could not open ${pasted.websites.map((u) => hostOf(u)).join(", ")}.`
+    : null;
+  const enrich = {
+    ...prev,
+    ...base,
+    ...(site ? { domain: site, result: "check" } : {}),
+    socials: { ...((prev.socials ?? {}) as Record<string, string>), ...pasted.socials },
+    socialCheck: { ...((prev.socialCheck ?? {}) as Record<string, string>), ...Object.fromEntries(Object.keys(pasted.socials).map((n) => [n, "pasted, not checked against a store site"])) },
+    emails: [...((prev.emails ?? []) as { email: string }[]).filter((e) => !pasted.emails.includes(e.email)), ...checked.map((e) => ({ email: e.email, ok: good.includes(e.email), role: e.flags.role, pasted: true }))],
+    manual: true,
+    why: why ?? (prev.why as string | null) ?? null,
+  };
+  const stage = site ? "check" : (p.leadStage ?? null);
+  await save(
+    p,
+    { leadData: { ...data, enrich }, ...(stage ? { leadStage: stage } : {}), ...(site ? { website: `https://${site}` } : {}), ...(!p.contactEmail && good[0] ? { contactEmail: good[0] } : {}) },
+    "Links added by hand",
+    [why, Object.keys(pasted.socials).length ? `Social: ${Object.keys(pasted.socials).join(", ")}.` : null, good.length ? `Email: ${good.join(", ")}.` : pasted.emails.length ? "Pasted emails have no mail server." : null].filter(Boolean).join(" "),
+    `manual:${new Date().toISOString()}`,
+  );
+  return { ok: !why || opened.length > 0, stage, message: why ?? `Saved ${Object.keys(pasted.socials).length} social link(s) and ${good.length} email(s).` };
+}
+
+async function save(p: OutreachTrackerRow, patch: Parameters<typeof updateOutreach>[2], subject: string, body: string, externalId?: string) {
   await updateOutreach(p.id, p.userId, patch);
   await addOutreachEvent({
     userId: p.userId,
@@ -284,7 +389,7 @@ async function save(p: OutreachTrackerRow, patch: Parameters<typeof updateOutrea
     subject: subject.slice(0, 300),
     body,
     source: "pipeline",
-    externalId: `enrich:${new Date().toISOString().slice(0, 10)}:${patch.leadStage}`,
+    externalId: externalId ?? `enrich:${new Date().toISOString().slice(0, 10)}:${patch.leadStage}`,
   });
 }
 
