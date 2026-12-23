@@ -28,6 +28,7 @@ export type ProspectEvent = {
 export type ProspectDetail = {
   id: string;
   name: string;
+  country: string | null;
   contactName: string | null;
   email: string | null;
   website: string | null;
@@ -111,7 +112,20 @@ export function ProspectSheet({ detail: d, closeHref }: { detail: ProspectDetail
           <div className="flex items-start gap-3">
             <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#fff1e9] text-[0.875rem] font-semibold text-[#b93f08]">{d.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("")}</span>
             <div className="min-w-0 flex-1">
-              <SheetTitle className="truncate text-[1.125rem] font-semibold">{d.name}</SheetTitle>
+              <div className="flex min-w-0 items-center gap-1.5">
+                <SheetTitle className="truncate text-[1.125rem] font-semibold">{d.name}</SheetTitle>
+                <a
+                  href={googleSearchUrl(d.name, d.country)}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`Search Google for ${d.name}`}
+                  title={`Search Google for "${d.name}"${d.country ? ` ${d.country}` : ""}`}
+                  className="flex size-7 shrink-0 items-center justify-center rounded-[7px] border border-[var(--crm-line)] bg-white hover:bg-[#fff1e9]"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/brand/google.svg" alt="" className="size-3.5" />
+                </a>
+              </div>
               <SheetDescription className="text-[0.8125rem] text-muted-foreground">
                 {[d.contactName !== d.name ? d.contactName : null, d.workspace, d.source].filter(Boolean).join(" · ")}
               </SheetDescription>
@@ -300,6 +314,9 @@ const STAGE_TONE: Record<string, string> = {
   no_site: "bg-[#f0f0ec] text-[#8a8a82]",
 };
 const NETWORK: Record<string, string> = { facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", pinterest: "Pinterest", linkedin: "LinkedIn", x: "X", threads: "Threads" };
+
+/** Google results for the store name, in quotes, with its country. */
+const googleSearchUrl = (name: string, country: string | null) => `https://www.google.com/search?q=${encodeURIComponent(`"${name}"${country ? ` ${country}` : ""}`)}`;
 
 /** A social profile is confirmed when the store's own site links to it. */
 const confirmed = (check: string | null) => check == null || /^(pasted, )?linked from the site$/.test(check);

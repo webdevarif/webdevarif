@@ -115,6 +115,7 @@ export async function OutreachView({
     ? {
         id: openRow.id,
         name: who(openRow),
+        country: openRow.country,
         contactName: openRow.contactName,
         email: openRow.contactEmail,
         website: openRow.website,
