@@ -144,8 +144,12 @@ export const AGENT_CHAIN = [
   ...BALANCED_MODELS,
 ] as const;
 
-/** Tried in order on FreeLLMAPI when its "auto" router fails. */
-const FREELLMAPI_FALLBACK = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"] as const;
+/**
+ * Tried in order on FreeLLMAPI when its "auto" router fails. Groq's
+ * gpt-oss models were the only free routes answering reliably in Dec 2026
+ * (FreeLLMAPI analytics); Groq dropped llama-3.3-70b-versatile.
+ */
+const FREELLMAPI_FALLBACK = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"] as const;
 
 // ─── Provider routing ───────────────────────────────────────────────
 
