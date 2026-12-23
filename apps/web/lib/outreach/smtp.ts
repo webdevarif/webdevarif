@@ -56,18 +56,20 @@ export async function verifySmtp(cfg: SmtpConfig, password: string): Promise<voi
 export async function sendSmtp(
   cfg: SmtpConfig,
   password: string,
-  m: { to: string; subject: string; html: string; text: string; unsubscribe: string },
-): Promise<{ messageId: string }> {
+  m: { to: string; subject: string; html?: string; text: string; unsubscribe: string; inReplyTo?: string },
+): Promise<{ messageId: string; accepted: boolean }> {
   try {
     const info = await transport(cfg, password).sendMail({
       from: cfg.fromName ? { name: cfg.fromName, address: cfg.email } : cfg.email,
       to: m.to,
       subject: m.subject,
-      html: m.html,
+      ...(m.html ? { html: m.html } : {}),
       text: m.text,
       headers: { "List-Unsubscribe": `<${m.unsubscribe}>` },
+      ...(m.inReplyTo ? { inReplyTo: m.inReplyTo, references: m.inReplyTo } : {}),
     });
-    return { messageId: info.messageId };
+    const accepted = (info.accepted ?? []).map((a) => String(typeof a === "string" ? a : a.address).toLowerCase());
+    return { messageId: info.messageId, accepted: accepted.includes(m.to.toLowerCase()) };
   } catch (err) {
     throw new SmtpError(readable(err));
   }

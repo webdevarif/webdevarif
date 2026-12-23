@@ -7,11 +7,21 @@ import { toast } from "sonner";
 import { MailIcon } from "@kit/ui/icons";
 import { cn } from "@kit/ui/lib/utils";
 
-import { checkRepliesNowAction, saveSendSettingsAction } from "@/app/(app)/dashboard/_crm/outreach-actions";
+import { checkRepliesNowAction, resumeAutomationAction, saveSendSettingsAction } from "@/app/(app)/dashboard/_crm/outreach-actions";
 
 export type MailboxInfo = {
   workspaceId: string;
-  sender: { email: string; via: "smtp" | "composio"; mode: string; cap: number; sent24h: number } | null;
+  sender: {
+    email: string;
+    via: "smtp" | "composio";
+    mode: string;
+    cap: number;
+    sent24h: number;
+    paused: { at: string; reason: string } | null;
+    drafts: number;
+    inSequence: number;
+    log: { at: string; text: string }[];
+  } | null;
   reader: { email: string; lastSync: string | null; lastError: string | null } | null;
 };
 
@@ -92,7 +102,7 @@ export function MailboxBar({ info }: { info: MailboxInfo }) {
         {r ? (
           <>
             <span className="text-muted-foreground">
-              Replies read from <span className="text-foreground">{r.email}</span> (Composio) once a day
+              Replies read from <span className="text-foreground">{r.email}</span> (Composio) every 6 hours, and checked again right before each follow-up
               {r.lastSync ? ` · last check ${ago(r.lastSync)}` : " · not checked yet"}
             </span>
             <button type="button" disabled={pending} className="crm-btn crm-btn-secondary crm-btn-sm ml-auto" onClick={() => run(() => checkRepliesNowAction(info.workspaceId))}>
@@ -105,7 +115,33 @@ export function MailboxBar({ info }: { info: MailboxInfo }) {
       </div>
       {differs ? <p className="mt-2 text-[#a16207]">You send from {s!.email} but read replies from {r!.email}: replies to your mails will not be found. Connect the same mailbox in both.</p> : null}
       {r?.lastError ? <p className="mt-2 text-[#b42318]">Last reply check failed: {r.lastError}</p> : null}
-      {s && mode !== "off" ? <p className="mt-2 text-muted-foreground">Automatic mails go out one at a time, at least 25 minutes apart, on weekdays 9:00 to 17:00 US Eastern.</p> : null}
+      {s && s.paused ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-[7px] bg-[#fdecec] px-3 py-2 text-[#b42318]">
+          <span className="font-semibold">Automation paused.</span>
+          <span className="min-w-0 flex-1">{s.paused.reason}</span>
+          <button type="button" disabled={pending} className="crm-btn crm-btn-secondary crm-btn-sm" onClick={() => run(() => resumeAutomationAction(info.workspaceId))}>
+            Resume
+          </button>
+        </div>
+      ) : null}
+      {s && mode !== "off" && !s.paused ? (
+        <p className="mt-2 text-muted-foreground">
+          Automation is on: <span className="num">{s.drafts}</span> draft{s.drafts === 1 ? "" : "s"} waiting, <span className="num">{s.inSequence}</span> store{s.inSequence === 1 ? "" : "s"} in the follow-up sequence. One mail at a time, at least 25 minutes apart, only on weekdays 9:00 to 17:00 in each store&apos;s own country; follow-ups after 4 and 7 more days, then it stops.
+        </p>
+      ) : null}
+      {s && s.log.length ? (
+        <details className="mt-2 border-t border-[var(--crm-line)] pt-2">
+          <summary className="cursor-pointer text-muted-foreground">Automation log</summary>
+          <ul className="mt-1.5 grid gap-1">
+            {s.log.map((l) => (
+              <li key={l.at + l.text} className="flex gap-2">
+                <span className="num shrink-0 text-[var(--crm-faint)]">{ago(l.at)}</span>
+                <span>{l.text}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
     </section>
   );
 }

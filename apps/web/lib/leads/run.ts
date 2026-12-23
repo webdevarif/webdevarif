@@ -1,6 +1,6 @@
 import "server-only";
 
-import { claimLeadsAtStage, logActivity, updateOutreach, type OutreachTrackerRow } from "@kit/database";
+import { claimFitRetry, claimLeadsAtStage, logActivity, updateOutreach, type OutreachTrackerRow } from "@kit/database";
 
 import { enrichFromPaste, enrichLead, searchesLeft } from "./enrich";
 import { qualifyLead, repairBrokenDrafts } from "./qualify";
@@ -31,8 +31,8 @@ export async function runLeadFinder(opts: { limit: number; budgetMs: number }): 
       // then new stores are looked up, then the ones waiting for a search.
       let [q] = await claimLeadsAtStage("enriched", "qualifying", 1);
       if (!q && retried < 5) {
-        // Failed fit checks get another try (up to 5 per run), after fresh work.
-        [q] = await claimLeadsAtStage("fit_retry", "qualifying", 1);
+        // Fit checks the AI service failed get another try once their wait is over (up to 5 per run).
+        q = (await claimFitRetry()) ?? undefined;
         if (q) retried += 1;
       }
       if (q) {

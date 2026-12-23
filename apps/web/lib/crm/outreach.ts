@@ -55,6 +55,9 @@ export const LEAD_STAGE_LABEL: Record<string, string> = {
   sending: "Sending",
   sent: "Email sent",
   send_failed: "Sending failed",
+  following_up: "Sending follow-up",
+  followup_failed: "Follow-up failed",
+  ended: "Sequence ended",
 };
 
 export type LeadFindings = {

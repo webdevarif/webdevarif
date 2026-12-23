@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ReplySchema, SafetySchema, bouncedAddresses, inSendWindow, matchSender, replyQueries, sendBlockers, sendableStages, settingsOf, type SendCandidate } from "../lib/outreach/rules";
+import { FOLLOWUP_DAYS, ReplySchema, SafetySchema, bouncedAddresses, followupProblems, followupState, guardVerdict, inRecipientWindow, inSendWindow, utcOffsetOf, matchSender, replyQueries, sendBlockers, sendableStages, settingsOf, type SendCandidate } from "../lib/outreach/rules";
 
 const ready: SendCandidate = {
   email: "cs@thyrm.com",
@@ -81,4 +81,56 @@ test("AI answer shapes", () => {
   assert.ok(ReplySchema.safeParse({ intent: "unsubscribe", summary: "Asked to stop." }).success);
   assert.equal(ReplySchema.safeParse({ intent: "angry", summary: "" }).success, false);
   assert.ok(SafetySchema.safeParse({ ok: false, issues: ["claims 500 stores"] }).success);
+});
+
+test("automatic mail only in the store's own office hours", () => {
+  const wed = (h: number) => new Date(`2026-12-23T${String(h).padStart(2, "0")}:30:00Z`);
+  assert.equal(inRecipientWindow("United States", wed(15)), true); // 10:30 New York
+  assert.equal(inRecipientWindow("United States", wed(13)), false); // 08:30
+  assert.equal(inRecipientWindow("United Kingdom", wed(9)), true);
+  assert.equal(inRecipientWindow("United Kingdom", wed(18)), false);
+  assert.equal(inRecipientWindow("Australia", wed(0)), true); // 10:30 Sydney
+  assert.equal(inRecipientWindow("Australia", wed(15)), false); // 01:30 at night
+  assert.equal(inRecipientWindow("Australia", new Date("2026-12-25T23:30:00Z")), false); // Saturday there
+  assert.equal(inRecipientWindow(null, wed(15)), true); // unknown = US Eastern
+  assert.equal(utcOffsetOf("India"), 5.5);
+});
+
+const base = { status: "sent", stage: "sent", followUps: 0, lastOutAt: new Date("2026-12-01T15:00:00Z"), replied: false, optOut: false, bounced: false, threaded: true };
+test("follow-up 1 after 4 days, follow-up 2 after 7 more, then No answer", () => {
+  const day = (d: number) => new Date(base.lastOutAt.getTime() + d * 86400_000);
+  assert.deepEqual(followupState(base, day(3)).kind, "wait");
+  assert.deepEqual(followupState(base, day(FOLLOWUP_DAYS[0])), { kind: "due", step: 1 });
+  assert.deepEqual(followupState({ ...base, followUps: 1 }, day(6)).kind, "wait");
+  assert.deepEqual(followupState({ ...base, followUps: 1 }, day(7)), { kind: "due", step: 2 });
+  assert.equal(followupState({ ...base, followUps: 2 }, day(6)).kind, "wait");
+  assert.equal(followupState({ ...base, followUps: 2 }, day(7)).kind, "ghost");
+});
+
+test("never a follow-up after a reply, opt-out, bounce or without the thread", () => {
+  const late = new Date("2026-12-20T15:00:00Z");
+  for (const c of [{ replied: true }, { optOut: true }, { bounced: true }, { threaded: false }, { status: "replied" }, { stage: "following_up" }]) {
+    assert.equal(followupState({ ...base, ...c }, late).kind, "never", JSON.stringify(c));
+  }
+});
+
+test("follow-up text rules", () => {
+  const ok = "Hi Shapengo team,\n\nBringing my note from last week back up in case it got buried. If adding Year, Make, Model search to your store is on the list, I am happy to set up your first fitment import for you so you can see it working on your own products.\n\nNo pressure either way.";
+  assert.deepEqual(followupProblems(ok), []);
+  assert.ok(followupProblems(ok + " See https://apps.shopify.com/gofitment").includes("contains a link"));
+  assert.ok(followupProblems("Hi, I saw your review of EasySearch and wanted to follow up on my earlier email about the app for your store, it would help a lot with your parts catalogue and customers.").includes("mentions their review"));
+  assert.ok(followupProblems(ok + " It is 50% faster.").includes("uses a banned claim"));
+  assert.ok(followupProblems("Hi, quick note.").some((p) => p.startsWith("length")));
+});
+
+test("the guard pauses on bounces, opt-outs, failures, AI holds or a broken mailbox", () => {
+  const clean = { bounced: false, unsubscribed: false };
+  const g = { recent: Array(10).fill(clean), failuresInRow: 0, holdsInRow: 0, mailboxBroken: null };
+  assert.equal(guardVerdict(g).pause, false);
+  assert.equal(guardVerdict({ ...g, recent: [{ bounced: true, unsubscribed: false }, clean, { bounced: true, unsubscribed: false }] }).pause, true);
+  assert.equal(guardVerdict({ ...g, recent: [{ bounced: true, unsubscribed: false }, ...Array(9).fill(clean)] }).pause, false);
+  assert.equal(guardVerdict({ ...g, recent: Array(3).fill({ bounced: false, unsubscribed: true }) }).pause, true);
+  assert.equal(guardVerdict({ ...g, failuresInRow: 3 }).pause, true);
+  assert.equal(guardVerdict({ ...g, holdsInRow: 5 }).pause, true);
+  assert.match(guardVerdict({ ...g, mailboxBroken: "expired" }).reason ?? "", /Mailbox problem/);
 });

@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 import { env } from "@kit/shared/env";
 
 import { runReplySync } from "@/lib/outreach/replies";
-import { runAutoSend } from "@/lib/outreach/send";
+import { runAutomation } from "@/lib/outreach/send";
 import { extractBearerToken } from "@/lib/tracker/api-key";
 
 export const runtime = "nodejs";
@@ -25,7 +25,7 @@ export async function POST(req: Request) {
   if (!env.CRON_SECRET) return new NextResponse("CRON_SECRET not configured", { status: 500 });
   if (extractBearerToken(req) !== env.CRON_SECRET) return new NextResponse("unauthorized", { status: 401 });
   const q = new URL(req.url).searchParams;
-  const send = q.get("send") === "0" ? null : await runAutoSend();
+  const send = q.get("send") === "0" ? null : await runAutomation();
   const replies = q.get("replies") === "0" ? null : await runReplySync({ force: q.get("replies") === "1" });
   return NextResponse.json({ ok: true, send, replies });
 }

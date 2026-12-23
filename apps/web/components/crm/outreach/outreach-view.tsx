@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { countPipelineSendsSince, getFollowUpsDue, getOutreachById, getOutreachStats, lastOutreachTouch, listCollectedApps, listOutreach, listOutreachEvents, listOutreachLeadStages, listOutreachPage, listOutreachSources, listReviewsOfProspect, type OutreachScope, type OutreachTrackerRow, type WorkspaceRow } from "@kit/database";
+import { countPipelineSendsSince, getFollowUpsDue, listActivity, getOutreachById, getOutreachStats, lastOutreachTouch, listCollectedApps, listOutreach, listOutreachEvents, listOutreachLeadStages, listOutreachPage, listOutreachSources, listReviewsOfProspect, type OutreachScope, type OutreachTrackerRow, type WorkspaceRow } from "@kit/database";
 import { CallIcon, MailIcon, PersonIcon, UserPlusIcon } from "@kit/ui/icons";
 import { cn } from "@kit/ui/lib/utils";
 
@@ -99,6 +99,13 @@ export async function OutreachView({
               mode: boxes.sender.settings.mode,
               cap: boxes.sender.settings.dailyCap,
               sent24h: await countPipelineSendsSince(userId, pinnedWorkspace.id, hoursAgo(24)),
+              paused: ((boxes.sender.conn.config as { paused?: { at: string; reason: string } | null }).paused ?? null),
+              drafts: stageRows.filter((r) => r.stage === "drafted" || r.stage === "approved").reduce((n, r) => n + r.count, 0),
+              inSequence: stageRows.filter((r) => r.stage === "sent").reduce((n, r) => n + r.count, 0),
+              log: (await listActivity(userId, { workspaceId: pinnedWorkspace.id, limit: 120 }))
+                .filter((a) => a.kind === "outreach_auto")
+                .slice(0, 8)
+                .map((a) => ({ at: a.occurredAt.toISOString(), text: a.summary })),
             }
           : null,
         reader: boxes?.reader

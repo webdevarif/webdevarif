@@ -74,3 +74,30 @@ export async function findWorkspaceAppShop(
     .limit(1);
   return row ?? null;
 }
+
+/**
+ * Fit checks that failed because the AI service was down: "fit_retry" rows
+ * whose wait is over, plus older rows parked at "check" with only an AI
+ * error and no result. One at a time, skip locked.
+ */
+export async function claimFitRetry(): Promise<OutreachTrackerRow | null> {
+  return db.transaction(async (tx) => {
+    const [picked] = await tx
+      .select({ id: outreachTracker.id, stage: outreachTracker.leadStage })
+      .from(outreachTracker)
+      .where(
+        sql`((${outreachTracker.leadStage} = 'fit_retry') or (${outreachTracker.leadStage} = 'check' and ${outreachTracker.leadData} ? 'fitError' and not (${outreachTracker.leadData} ? 'fit')))
+          and coalesce((${outreachTracker.leadData} ->> 'fitRetryAfter')::timestamptz, 'epoch'::timestamptz) <= now()`,
+      )
+      .orderBy(outreachTracker.updatedAt)
+      .limit(1)
+      .for("update", { skipLocked: true });
+    if (!picked) return null;
+    const [row] = await tx
+      .update(outreachTracker)
+      .set({ leadStage: "qualifying", updatedAt: new Date() })
+      .where(and(eq(outreachTracker.id, picked.id), eq(outreachTracker.leadStage, picked.stage ?? "")))
+      .returning();
+    return row ?? null;
+  });
+}

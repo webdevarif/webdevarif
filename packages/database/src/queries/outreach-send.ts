@@ -1,8 +1,9 @@
 import "server-only";
 
-import { and, asc, desc, eq, gte, inArray, isNotNull, ne, sql } from "drizzle-orm";
+import { lt, and, asc, desc, eq, gte, inArray, isNotNull, ne, sql } from "drizzle-orm";
 
 import { db } from "../client";
+import { workspaceConnections } from "../schema/crm";
 import { outreachEvents, outreachTracker, type OutreachTrackerRow } from "../schema/outreach-tracker";
 
 /**
@@ -22,13 +23,13 @@ export async function claimForSend(userId: string, id: string, fromStages: strin
   return row ?? null;
 }
 
-/** Mails the pipeline sent for this workspace since a time. */
+/** Mails (first mails and follow-ups) the pipeline sent for this workspace since a time. */
 export async function countPipelineSendsSince(userId: string, workspaceId: string, since: Date): Promise<number> {
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(outreachEvents)
     .innerJoin(outreachTracker, eq(outreachTracker.id, outreachEvents.outreachId))
-    .where(and(eq(outreachEvents.userId, userId), eq(outreachTracker.workspaceId, workspaceId), eq(outreachEvents.kind, "sent"), sql`${outreachEvents.externalId} like 'send:%'`, gte(outreachEvents.occurredAt, since)));
+    .where(and(eq(outreachEvents.userId, userId), eq(outreachTracker.workspaceId, workspaceId), inArray(outreachEvents.kind, ["sent", "followup"]), sql`${outreachEvents.externalId} like 'send:%'`, gte(outreachEvents.occurredAt, since)));
   return r?.n ?? 0;
 }
 
@@ -38,7 +39,7 @@ export async function lastPipelineSendAt(userId: string, workspaceId: string): P
     .select({ at: outreachEvents.occurredAt })
     .from(outreachEvents)
     .innerJoin(outreachTracker, eq(outreachTracker.id, outreachEvents.outreachId))
-    .where(and(eq(outreachEvents.userId, userId), eq(outreachTracker.workspaceId, workspaceId), eq(outreachEvents.kind, "sent"), sql`${outreachEvents.externalId} like 'send:%'`))
+    .where(and(eq(outreachEvents.userId, userId), eq(outreachTracker.workspaceId, workspaceId), inArray(outreachEvents.kind, ["sent", "followup"]), sql`${outreachEvents.externalId} like 'send:%'`))
     .orderBy(desc(outreachEvents.occurredAt))
     .limit(1);
   return r?.at ?? null;
@@ -95,4 +96,80 @@ export async function listDraftsWithBrokenLinks(limit: number): Promise<Outreach
     .from(outreachTracker)
     .where(and(inArray(outreachTracker.leadStage, ["drafted", "approved", "check", "send_failed"]), sql`${outreachTracker.leadData} -> 'draft' ->> 'html' ~ 'href="[^"]*<a '`))
     .limit(limit);
+}
+
+/** Moves a contacted prospect to "following_up" for one follow-up; null when it changed meanwhile. */
+export async function claimForFollowup(userId: string, id: string, followUps: number): Promise<OutreachTrackerRow | null> {
+  const [row] = await db
+    .update(outreachTracker)
+    .set({ leadStage: "following_up", updatedAt: new Date() })
+    .where(and(eq(outreachTracker.id, id), eq(outreachTracker.userId, userId), eq(outreachTracker.leadStage, "sent"), eq(outreachTracker.status, "sent"), eq(outreachTracker.followUpCount, followUps)))
+    .returning();
+  return row ?? null;
+}
+
+/** Contacted prospects of a workspace still in the follow-up sequence (no answer yet). */
+export async function listFollowupCandidates(userId: string, workspaceId: string, limit = 200): Promise<OutreachTrackerRow[]> {
+  return db
+    .select()
+    .from(outreachTracker)
+    .where(and(eq(outreachTracker.userId, userId), eq(outreachTracker.workspaceId, workspaceId), eq(outreachTracker.leadStage, "sent"), eq(outreachTracker.status, "sent")))
+    .orderBy(asc(outreachTracker.sentAt))
+    .limit(limit);
+}
+
+/** When we last wrote to each prospect (sent or follow-up), and whether they ever wrote back. */
+export async function lastTouches(userId: string, ids: string[]): Promise<Map<string, { lastOutAt: Date | null; replied: boolean }>> {
+  const out = new Map<string, { lastOutAt: Date | null; replied: boolean }>();
+  if (!ids.length) return out;
+  const rows = await db
+    .select({
+      id: outreachEvents.outreachId,
+      lastOut: sql<Date | null>`max(case when ${outreachEvents.direction} = 'out' then ${outreachEvents.occurredAt} end)`,
+      replies: sql<number>`count(*) filter (where ${outreachEvents.kind} = 'reply')::int`,
+    })
+    .from(outreachEvents)
+    .where(and(eq(outreachEvents.userId, userId), inArray(outreachEvents.outreachId, ids)))
+    .groupBy(outreachEvents.outreachId);
+  for (const r of rows) out.set(r.id, { lastOutAt: r.lastOut ? new Date(r.lastOut) : null, replied: r.replies > 0 });
+  return out;
+}
+
+/** The workspace's last first-mail sends, newest first, with how each one ended. */
+export async function recentSendOutcomes(userId: string, workspaceId: string, limit = 20): Promise<{ bounced: boolean; unsubscribed: boolean }[]> {
+  const rows = await db
+    .select({ data: outreachTracker.leadData })
+    .from(outreachEvents)
+    .innerJoin(outreachTracker, eq(outreachTracker.id, outreachEvents.outreachId))
+    .where(and(eq(outreachEvents.userId, userId), eq(outreachTracker.workspaceId, workspaceId), eq(outreachEvents.kind, "sent"), sql`${outreachEvents.externalId} like 'send:%'`))
+    .orderBy(desc(outreachEvents.occurredAt))
+    .limit(limit);
+  return rows.map((r) => {
+    const d = (r.data ?? {}) as { bounced?: boolean; ended?: string };
+    return { bounced: d.bounced === true, unsubscribed: d.ended === "unsubscribe" };
+  });
+}
+
+/** Pipeline counts for a workspace in a time range (daily digest). */
+export async function outreachDayCounts(userId: string, workspaceId: string, from: Date, to: Date): Promise<{ sent: number; followups: number; replies: number; bounces: number; holds: number }> {
+  const [r] = await db
+    .select({
+      sent: sql<number>`count(*) filter (where ${outreachEvents.kind} = 'sent' and ${outreachEvents.externalId} like 'send:%')::int`,
+      followups: sql<number>`count(*) filter (where ${outreachEvents.kind} = 'followup' and ${outreachEvents.externalId} like 'send:%')::int`,
+      replies: sql<number>`count(*) filter (where ${outreachEvents.kind} = 'reply')::int`,
+      bounces: sql<number>`count(*) filter (where ${outreachEvents.externalId} like 'bounce:%')::int`,
+      holds: sql<number>`count(*) filter (where ${outreachEvents.subject} = 'Held back from auto send')::int`,
+    })
+    .from(outreachEvents)
+    .innerJoin(outreachTracker, eq(outreachTracker.id, outreachEvents.outreachId))
+    .where(and(eq(outreachEvents.userId, userId), eq(outreachTracker.workspaceId, workspaceId), gte(outreachEvents.occurredAt, from), lt(outreachEvents.occurredAt, to)));
+  return r ?? { sent: 0, followups: 0, replies: 0, bounces: 0, holds: 0 };
+}
+
+/** Merges keys into a connection's config in the database (safe when two jobs touch the same row). */
+export async function patchConnectionConfig(id: string, patch: Record<string, unknown>): Promise<void> {
+  await db
+    .update(workspaceConnections)
+    .set({ config: sql`${workspaceConnections.config} || ${JSON.stringify(patch)}::jsonb`, updatedAt: new Date() })
+    .where(eq(workspaceConnections.id, id));
 }

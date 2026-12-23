@@ -122,9 +122,21 @@ export async function fetchGmail(apiKey: string, account: { id: string; userId: 
   return d.messages ?? [];
 }
 
-export async function sendGmail(apiKey: string, account: { id: string; userId: string }, m: { to: string; subject: string; html: string }): Promise<{ id: string | null }> {
-  const d = await runTool<{ id?: string; response_data?: { id?: string } }>(apiKey, account, "GMAIL_SEND_EMAIL", { recipient_email: m.to, subject: m.subject, body: m.html, is_html: true });
-  return { id: d?.id ?? d?.response_data?.id ?? null };
+type GmailSent = { id?: string; threadId?: string; labelIds?: string[]; response_data?: { id?: string; threadId?: string; labelIds?: string[] } };
+const sentOf = (d: GmailSent | null | undefined) => {
+  const r = d?.response_data ?? d ?? {};
+  return { id: r.id ?? null, threadId: r.threadId ?? null, labelIds: r.labelIds ?? [] };
+};
+
+export async function sendGmail(apiKey: string, account: { id: string; userId: string }, m: { to: string; subject: string; html: string }): Promise<{ id: string | null; threadId: string | null; labelIds: string[] }> {
+  const d = await runTool<GmailSent>(apiKey, account, "GMAIL_SEND_EMAIL", { recipient_email: m.to, subject: m.subject, body: m.html, is_html: true });
+  return sentOf(d);
+}
+
+/** A reply inside an existing thread (plain text), for follow-ups. */
+export async function replyGmail(apiKey: string, account: { id: string; userId: string }, m: { to: string; threadId: string; text: string }): Promise<{ id: string | null; threadId: string | null; labelIds: string[] }> {
+  const d = await runTool<GmailSent>(apiKey, account, "GMAIL_REPLY_TO_THREAD", { thread_id: m.threadId, recipient_email: m.to, message_body: m.text, is_html: false });
+  return sentOf(d);
 }
 
 /** "Name <a@b.com>" → "a@b.com", lower case. */

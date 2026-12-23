@@ -48,7 +48,7 @@ export type StoredDraft = Draft & {
   editedByOwner?: boolean;
 };
 
-const MAX_ATTEMPTS = 3;
+const MAX_ATTEMPTS = 8;
 
 async function briefOf(p: OutreachTrackerRow): Promise<StoreBrief> {
   const data = (p.leadData ?? {}) as LeadData;
@@ -127,8 +127,11 @@ export async function qualifyLead(p: OutreachTrackerRow): Promise<QualifyOutcome
 
   const fitRes = await askJson(FIT_SYSTEM, `${storeBriefText(brief)}\n\nQualify this store.`, FitSchema, 0.1);
   if (!fitRes.ok) {
+    // The free AI service is sometimes down for hours: wait longer each time
+    // (30 min, 1 h, 2 h … up to 12 h) and only ask the owner after 8 tries.
     const stage = attempts >= MAX_ATTEMPTS ? "check" : "fit_retry";
-    await updateOutreach(p.id, p.userId, { leadStage: stage, leadData: { ...data, fitAttempts: attempts, fitError: fitRes.error } });
+    const waitMin = Math.min(12 * 60, 30 * 2 ** (attempts - 1));
+    await updateOutreach(p.id, p.userId, { leadStage: stage, leadData: { ...data, fitAttempts: attempts, fitError: fitRes.error, fitRetryAfter: new Date(Date.now() + waitMin * 60_000).toISOString() } });
     return { stage, note: `AI fit check failed (${fitRes.error}), attempt ${attempts}.` };
   }
   const fit = { ...fitRes.data, at: new Date().toISOString(), model: fitRes.model, attempts };

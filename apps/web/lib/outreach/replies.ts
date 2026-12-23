@@ -95,7 +95,7 @@ async function storeBounce(p: OutreachTrackerRow, messageId: string, res: ReplyS
   await updateOutreach(p.id, p.userId, { nextFollowUpAt: null, leadData: { ...((fresh?.leadData ?? {}) as object), bounced: true, ended: "bounced" } });
 }
 
-/** Scheduled: each workspace with a Composio reader, once every 20 hours (or now when forced). */
+/** Scheduled: each workspace with a Composio reader, every 6 hours (or now when forced), so bounces stop the sequence the same day. */
 export async function runReplySync(opts: { force?: boolean; now?: Date } = {}): Promise<{ workspaces: number; results: ReplySyncResult[] }> {
   const now = opts.now ?? new Date();
   const results: ReplySyncResult[] = [];
@@ -103,7 +103,7 @@ export async function runReplySync(opts: { force?: boolean; now?: Date } = {}): 
     const r = boxes.reader;
     if (!r) continue;
     const last = (r.config as { lastReplySyncAt?: string }).lastReplySyncAt;
-    if (!opts.force && last && now.getTime() - new Date(last).getTime() < 20 * 3600_000) continue;
+    if (!opts.force && last && now.getTime() - new Date(last).getTime() < 6 * 3600_000) continue;
     results.push(await syncReplies(userId, workspaceId, r, now));
   }
   return { workspaces: results.length, results };

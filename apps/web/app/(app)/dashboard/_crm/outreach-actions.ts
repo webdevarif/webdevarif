@@ -13,7 +13,7 @@ import { reviseDraft } from "@/lib/leads/qualify";
 import { mailboxesOf, saveSendSettings } from "@/lib/outreach/mailbox";
 import { syncRepliesFor } from "@/lib/outreach/replies";
 import { MAX_DAILY_CAP, SEND_MODES, type SendMode } from "@/lib/outreach/rules";
-import { sendProspect } from "@/lib/outreach/send";
+import { resumeAutomation, sendProspect } from "@/lib/outreach/send";
 import { pasteLinksFor, requalifyFor, runLeadFinderFor } from "@/lib/leads/run";
 
 /**
@@ -263,6 +263,18 @@ export async function pasteLinksAction(id: string, text: string): Promise<Res> {
   const user = await requireUser();
   try {
     const r = await pasteLinksFor(user.id, id, text);
+    refresh();
+    return r;
+  } catch (err) {
+    return failRes(err);
+  }
+}
+
+/** Resume automatic outreach after the safety guard paused it. */
+export async function resumeAutomationAction(workspaceId: string): Promise<Res> {
+  const user = await requireUser();
+  try {
+    const r = await resumeAutomation(user.id, workspaceId);
     refresh();
     return r;
   } catch (err) {

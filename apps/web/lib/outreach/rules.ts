@@ -142,3 +142,126 @@ Say ok=false if ANY of these is true:
 - it is not about GoFitment
 Answer JSON: {"ok": true|false, "issues": ["short reason", ...]}`;
 }
+
+// ─── Recipient's own office hours ─────────────────────────────────────
+
+/** Standard UTC offsets (hours) by country, winter time; unknown = US Eastern. */
+const UTC_OFFSET: Record<string, number> = {
+  "united states": -5, usa: -5, us: -5, canada: -5, mexico: -6, brazil: -3, argentina: -3, chile: -3, colombia: -5, peru: -5,
+  "united kingdom": 0, uk: 0, ireland: 0, portugal: 0, iceland: 0,
+  germany: 1, france: 1, netherlands: 1, belgium: 1, spain: 1, italy: 1, austria: 1, switzerland: 1, sweden: 1, norway: 1, denmark: 1, poland: 1, czechia: 1, "czech republic": 1, hungary: 1, croatia: 1, slovenia: 1, slovakia: 1, luxembourg: 1,
+  finland: 2, greece: 2, romania: 2, bulgaria: 2, "south africa": 2, israel: 2, egypt: 2, estonia: 2, latvia: 2, lithuania: 2, ukraine: 2,
+  turkey: 3, "saudi arabia": 3, qatar: 3, kuwait: 3, "united arab emirates": 4, uae: 4,
+  pakistan: 5, india: 5.5, bangladesh: 6, thailand: 7, vietnam: 7, indonesia: 7, singapore: 8, malaysia: 8, philippines: 8, "hong kong": 8, china: 8, taiwan: 8,
+  japan: 9, "south korea": 9, korea: 9, australia: 10, "new zealand": 12,
+};
+
+/** Hours from UTC for a prospect's country name. */
+export function utcOffsetOf(country: string | null | undefined): number {
+  const k = (country ?? "").trim().toLowerCase();
+  return UTC_OFFSET[k] ?? -5;
+}
+
+/**
+ * Automatic mails reach people on a weekday between 9:00 and 16:59 in THEIR
+ * country (US Eastern when the country is unknown), never at night or on a
+ * weekend there.
+ */
+export function inRecipientWindow(country: string | null | undefined, now: Date): boolean {
+  const local = new Date(now.getTime() + utcOffsetOf(country) * 3600_000);
+  const day = local.getUTCDay();
+  const h = local.getUTCHours();
+  return day >= 1 && day <= 5 && h >= 9 && h < 17;
+}
+
+// ─── Follow-ups ───────────────────────────────────────────────────────
+
+/** Days to wait before follow-up 1 and 2 (counted from the previous mail). Then the sequence ends. */
+export const FOLLOWUP_DAYS = [4, 7] as const;
+/** Days after the last follow-up with no answer before the prospect is marked "No answer". */
+export const GHOST_AFTER_DAYS = 7;
+
+export type FollowupCandidate = {
+  status: string;
+  stage: string | null;
+  followUps: number;
+  lastOutAt: Date | null;
+  replied: boolean;
+  optOut: boolean;
+  bounced: boolean;
+  threaded: boolean;
+};
+
+export type FollowupState = { kind: "due"; step: number } | { kind: "wait"; until: Date } | { kind: "ghost" } | { kind: "never"; why: string };
+
+/** Where a contacted prospect is in the follow-up sequence. */
+export function followupState(c: FollowupCandidate, now: Date): FollowupState {
+  if (c.replied || c.status !== "sent") return { kind: "never", why: c.replied ? "they replied" : `status is ${c.status}` };
+  if (c.optOut) return { kind: "never", why: "asked not to be contacted" };
+  if (c.bounced) return { kind: "never", why: "the email bounced" };
+  if (c.stage !== "sent") return { kind: "never", why: `stage is ${c.stage}` };
+  if (!c.lastOutAt) return { kind: "never", why: "no sent mail on record" };
+  const step = c.followUps;
+  if (step >= FOLLOWUP_DAYS.length) {
+    const at = new Date(c.lastOutAt.getTime() + GHOST_AFTER_DAYS * 86400_000);
+    return now >= at ? { kind: "ghost" } : { kind: "wait", until: at };
+  }
+  if (!c.threaded) return { kind: "never", why: "the first mail's thread is unknown" };
+  const at = new Date(c.lastOutAt.getTime() + FOLLOWUP_DAYS[step]! * 86400_000);
+  return now >= at ? { kind: "due", step: step + 1 } : { kind: "wait", until: at };
+}
+
+export const FollowupSchema = z.object({ body: z.string().min(40).max(900) });
+
+export function followupSystem(facts: readonly string[], step: number): string {
+  return `You write follow-up number ${step} to a cold email Arif (founder of GoFitment) sent to a Shopify store owner who has not answered.
+It is sent as a reply in the same email thread, so do not repeat the whole pitch and do not write a subject.
+Rules:
+- Plain text, 35 to 90 words, two or three short paragraphs. Start with "Hi" or "Hi <store name> team,".
+- ${step === 1 ? "Gently bring the first email back to the top and offer one concrete, useful thing (for example: setting up their fitment import for them, or a short demo)." : "This is the last message: short and polite, say you will not write again, and leave the door open."}
+- Use ONLY these facts about GoFitment: ${facts.join(" ")}
+- No links at all. No prices other than the free plan and "$19 a month" if needed. No percentages, "guarantee", "unlimited", "best".
+- Never say you read their review or that you track them. No guilt ("I haven't heard back"), no pressure.
+- Do not sign the email (the signature is added).
+Answer JSON: {"body": string}`;
+}
+
+/** Checks a follow-up before it goes out. Empty = fine. */
+export function followupProblems(body: string): string[] {
+  const p: string[] = [];
+  const words = body.trim().split(/\s+/).length;
+  if (words < 25 || words > 120) p.push(`length ${words} words (want 35 to 90)`);
+  if (/https?:\/\/|www\./i.test(body)) p.push("contains a link");
+  if (/\b(guarantee[ds]?|unlimited|number one|best[- ]in)\b|#1\b|\d+\s?%/i.test(body)) p.push("uses a banned claim");
+  if (/\b(your|the) review\b|\byou (wrote|reviewed|left a review)\b/i.test(body)) p.push("mentions their review");
+  if (/\$\s?\d/.test(body) && !/\$19\b/.test(body)) p.push("price other than $19");
+  if (/haven'?t heard back|did you (get|see) my|just following up to see if you ignored/i.test(body)) p.push("guilt-trip wording");
+  return p;
+}
+
+// ─── Safety guard (pauses automation on bad signals) ──────────────────
+
+export type GuardInput = {
+  /** The workspace's last pipeline sends, newest first. */
+  recent: { bounced: boolean; unsubscribed: boolean }[];
+  /** Sending failures since the last successful send. */
+  failuresInRow: number;
+  /** Drafts the AI safety check held back in a row. */
+  holdsInRow: number;
+  /** Composio says the mailbox account is not usable. */
+  mailboxBroken: string | null;
+};
+
+/** Should automatic sending stop until the owner looks? */
+export function guardVerdict(g: GuardInput): { pause: boolean; reason: string | null } {
+  if (g.mailboxBroken) return { pause: true, reason: `Mailbox problem: ${g.mailboxBroken}` };
+  const last10 = g.recent.slice(0, 10);
+  const bounces = last10.filter((r) => r.bounced).length;
+  if (bounces >= 2) return { pause: true, reason: `${bounces} of the last ${last10.length} mails bounced. Check the email addresses the lead finder picks before sending more.` };
+  const last20 = g.recent.slice(0, 20);
+  const unsubs = last20.filter((r) => r.unsubscribed).length;
+  if (unsubs >= 3) return { pause: true, reason: `${unsubs} of the last ${last20.length} stores asked to stop. Read their replies and the drafts before sending more.` };
+  if (g.failuresInRow >= 3) return { pause: true, reason: `${g.failuresInRow} sends failed in a row. Check the mailbox connection.` };
+  if (g.holdsInRow >= 5) return { pause: true, reason: `The AI safety check held back ${g.holdsInRow} drafts in a row. Read a few before turning it back on.` };
+  return { pause: false, reason: null };
+}

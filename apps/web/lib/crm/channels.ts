@@ -304,7 +304,7 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
     group: "email",
     connect: "internal",
     publish: "none",
-    blurb: "Sign in with Google once; sends outreach (when no SMTP is connected) and reads replies once a day",
+    blurb: "Sign in with Google once; sends outreach (when no SMTP is connected) and reads replies every 6 hours",
     connectFields: [],
     postFields: [],
     itemKind: "post",

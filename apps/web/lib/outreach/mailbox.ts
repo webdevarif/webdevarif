@@ -1,12 +1,12 @@
 import "server-only";
 
-import { listAllConnectionsOf, listConnections, updateConnection, type ConnectionRow } from "@kit/database";
+import { listAllConnectionsOf, listConnections, patchConnectionConfig, type ConnectionRow } from "@kit/database";
 
 import { env } from "@kit/shared/env";
 
 import { decryptSecret } from "@/lib/shopify/crypto";
 
-import { ComposioError, fetchGmail, sendGmail, type GmailMessage } from "./composio";
+import { ComposioError, fetchGmail, listGmailAccounts, replyGmail, sendGmail, type GmailMessage } from "./composio";
 import { settingsOf, type SendSettings } from "./rules";
 import { SmtpError, sendSmtp } from "./smtp";
 
@@ -64,21 +64,71 @@ const account = (c: ConnectionRow) => {
   return { id: cfg.accountId ?? c.externalId ?? "", userId: cfg.userId ?? "default" };
 };
 
-/** Sends one mail. Throws MailError with a readable message. */
-export async function sendMail(s: Sender, m: { to: string; subject: string; html: string; text: string }): Promise<{ messageId: string }> {
+export type SentMail = { messageId: string; threadId: string | null; verified: boolean };
+
+/**
+ * Sends one mail. Throws MailError with a readable message. "verified" means
+ * the provider confirmed it: Gmail put it in Sent, or the SMTP server
+ * accepted this recipient. Where Gmail does not return the thread, it is
+ * looked up in Sent (needed for follow-ups in the same thread).
+ */
+export async function sendMail(s: Sender, m: { to: string; subject: string; html: string; text: string }): Promise<SentMail> {
   try {
     if (s.via === "smtp") {
       const c = s.conn.config as { email: string; fromName: string | null; host: string; port: number };
-      return await sendSmtp({ email: c.email, fromName: c.fromName ?? null, host: c.host, port: Number(c.port) }, secretOf(s.conn), {
+      const r = await sendSmtp({ email: c.email, fromName: c.fromName ?? null, host: c.host, port: Number(c.port) }, secretOf(s.conn), {
         ...m,
         unsubscribe: `mailto:${c.email}?subject=unsubscribe`,
       });
+      return { messageId: r.messageId, threadId: r.messageId, verified: r.accepted };
     }
     const r = await sendGmail(secretOf(s.conn), account(s.conn), { to: m.to, subject: m.subject, html: m.html });
-    return { messageId: r.id ?? `composio-${Date.now()}` };
+    let threadId = r.threadId;
+    let verified = r.labelIds.includes("SENT");
+    if (!threadId || !verified) {
+      const found = (await fetchGmail(secretOf(s.conn), account(s.conn), `in:sent to:${m.to} newer_than:1d`, 5).catch(() => [])).find((x) => x.subject === m.subject);
+      if (found) {
+        threadId = threadId ?? found.threadId;
+        verified = true;
+      }
+    }
+    return { messageId: r.id ?? `composio-${Date.now()}`, threadId, verified };
   } catch (err) {
     if (err instanceof SmtpError || err instanceof ComposioError) throw new MailError(err.message);
     throw err;
+  }
+}
+
+/** A follow-up in the first mail's thread. threadId = Gmail thread id, or the first Message-ID for SMTP. */
+export async function sendReply(s: Sender, m: { to: string; subject: string; text: string; threadId: string }): Promise<SentMail> {
+  try {
+    if (s.via === "smtp") {
+      const c = s.conn.config as { email: string; fromName: string | null; host: string; port: number };
+      const r = await sendSmtp({ email: c.email, fromName: c.fromName ?? null, host: c.host, port: Number(c.port) }, secretOf(s.conn), {
+        to: m.to,
+        subject: /^re:/i.test(m.subject) ? m.subject : `Re: ${m.subject}`,
+        text: m.text,
+        unsubscribe: `mailto:${c.email}?subject=unsubscribe`,
+        inReplyTo: m.threadId,
+      });
+      return { messageId: r.messageId, threadId: m.threadId, verified: r.accepted };
+    }
+    const r = await replyGmail(secretOf(s.conn), account(s.conn), { to: m.to, threadId: m.threadId, text: m.text });
+    return { messageId: r.id ?? `composio-${Date.now()}`, threadId: r.threadId ?? m.threadId, verified: r.labelIds.includes("SENT") || !!r.id };
+  } catch (err) {
+    if (err instanceof SmtpError || err instanceof ComposioError) throw new MailError(err.message);
+    throw err;
+  }
+}
+
+/** Is the Composio Gmail account still usable? Null = fine, else a reason. */
+export async function mailboxProblem(s: Sender): Promise<string | null> {
+  if (s.via !== "composio") return null;
+  try {
+    const list = await listGmailAccounts(secretOf(s.conn));
+    return list.some((a) => a.id === account(s.conn).id) ? null : "the Gmail connection in Composio is no longer active (reconnect it)";
+  } catch (err) {
+    return err instanceof ComposioError || err instanceof MailError ? err.message : null;
   }
 }
 
@@ -92,9 +142,10 @@ export async function readMail(reader: ConnectionRow, query: string, max = 50): 
 }
 
 export async function saveSendSettings(conn: ConnectionRow, s: SendSettings): Promise<void> {
-  await updateConnection(conn.id, { config: { ...conn.config, auto: s.mode, dailyCap: s.dailyCap } });
+  // Changing the settings by hand also clears an automatic pause.
+  await patchConnectionConfig(conn.id, { auto: s.mode, dailyCap: s.dailyCap, paused: null, failuresInRow: 0, holdsInRow: 0 });
 }
 
 export async function noteReaderRun(conn: ConnectionRow, patch: Record<string, unknown>): Promise<void> {
-  await updateConnection(conn.id, { config: { ...conn.config, ...patch } });
+  await patchConnectionConfig(conn.id, patch);
 }
