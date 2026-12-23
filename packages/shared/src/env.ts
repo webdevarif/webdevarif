@@ -151,6 +151,14 @@ const EnvSchema = z.object({
   // GoFitment admin MCP (mcp.gofitment.com): the lead pipeline renders
   // prospect emails with its stored templates (template_render, read-only).
   // Unset = drafts are kept as plain text only.
+  // Composio (server-side key): lists the Gmail accounts connected there and
+  // makes the one-click "Connect Gmail" link, so nobody pastes a key in the
+  // CRM. A user key (uak_) or a project key (ak_) both work.
+  COMPOSIO_API_KEY: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
+
   GOFITMENT_ADMIN_MCP_URL: z
     .string()
     .optional()
@@ -203,6 +211,7 @@ function parseEnv(): Env {
       CF_ACCOUNT_ID: undefined,
       CF_API_TOKEN: undefined,
       CRON_SECRET: undefined,
+      COMPOSIO_API_KEY: undefined,
       GOFITMENT_ADMIN_MCP_URL: undefined,
       GOFITMENT_ADMIN_MCP_TOKEN: undefined,
       PINTEREST_APP_ID: undefined,

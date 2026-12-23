@@ -38,7 +38,8 @@ import {
 import { clearPending as clearSocialPending, readPending as readSocialPending } from "./social-oauth";
 import { env } from "@kit/shared/env";
 import { resolveChannel, YoutubeError } from "./youtube";
-import { ComposioError, listGmailAccounts } from "@/lib/outreach/composio";
+import { publicOrigin } from "./pinterest";
+import { ComposioError, createGmailConnectLink, listGmailAccounts } from "@/lib/outreach/composio";
 import { SmtpError, smtpConfigFrom, verifySmtp } from "@/lib/outreach/smtp";
 
 /**
@@ -334,13 +335,26 @@ export async function listAccounts(
       return apps.map((a) => ({ id: a.appGid, label: a.appName, hint: a.lastSyncedAt ? "synced" : "not synced yet" }));
     }
     case "composio": {
-      const accounts = await composioCall(() => listGmailAccounts(need(fields, "apiKey", "The Composio API key")));
-      if (!accounts.length) throw new ChannelError("No Gmail account is connected in Composio yet. Connect Gmail in Composio first.");
+      const accounts = await composioCall(() => listGmailAccounts(composioKey(fields)));
       return accounts.map((a) => ({ id: a.id, label: a.email, hint: a.alias ?? undefined }));
     }
     default:
       return null;
   }
+}
+
+/** One-click Gmail: Composio's hosted Google sign-in, back to our close-the-popup page. */
+export async function composioGmailLink(): Promise<{ url: string }> {
+  const key = composioKey({});
+  const back = `${await publicOrigin()}/api/connect/composio/callback`;
+  return composioCall(() => createGmailConnectLink(key, back));
+}
+
+/** A key pasted in the form, else the server's COMPOSIO_API_KEY. */
+export function composioKey(fields: Record<string, string>): string {
+  const k = (fields.apiKey ?? "").trim() || env.COMPOSIO_API_KEY;
+  if (!k) throw new ChannelError("Composio is not set up on this server (COMPOSIO_API_KEY).");
+  return k;
 }
 
 async function composioCall<T>(fn: () => Promise<T>): Promise<T> {
@@ -488,10 +502,11 @@ export async function verifyAccount(
       };
     }
     case "composio": {
-      const apiKey = need(fields, "apiKey", "The Composio API key");
-      const pick = (await composioCall(() => listGmailAccounts(apiKey))).find((a) => a.id === selectedId);
+      const pasted = (fields.apiKey ?? "").trim();
+      const pick = (await composioCall(() => listGmailAccounts(composioKey(fields)))).find((a) => a.id === selectedId);
       if (!pick) throw new ChannelError("Pick a Gmail account.");
-      return { externalId: pick.id, label: pick.email, secret: seal(apiKey), config: { accountId: pick.id, userId: pick.userId, email: pick.email, dailyCap: 5, auto: "off" } };
+      // With the server's own Composio key nothing secret is stored on the row.
+      return { externalId: pick.id, label: pick.email, secret: pasted ? seal(pasted) : null, config: { accountId: pick.id, userId: pick.userId, email: pick.email, dailyCap: 5, auto: "off" } };
     }
     case "website":
     case "shopify_app": {
@@ -548,7 +563,7 @@ export async function recheckConnection(conn: ConnectionRow): Promise<{ ok: bool
         break;
       }
       case "composio": {
-        const list = await composioCall(() => listGmailAccounts(token ?? ""));
+        const list = await composioCall(() => listGmailAccounts(token ?? composioKey({})));
         if (!list.some((a) => a.id === conn.externalId)) throw new ChannelError("This Gmail account is no longer connected in Composio. Reconnect it there.");
         break;
       }

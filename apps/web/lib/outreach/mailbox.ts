@@ -2,6 +2,8 @@ import "server-only";
 
 import { listAllConnectionsOf, listConnections, updateConnection, type ConnectionRow } from "@kit/database";
 
+import { env } from "@kit/shared/env";
+
 import { decryptSecret } from "@/lib/shopify/crypto";
 
 import { ComposioError, fetchGmail, sendGmail, type GmailMessage } from "./composio";
@@ -52,8 +54,10 @@ export async function allMailboxes(): Promise<{ userId: string; workspaceId: str
 }
 
 const secretOf = (c: ConnectionRow) => {
-  if (!c.secret) throw new MailError("This mailbox has no stored password or key. Connect it again.");
-  return decryptSecret(c.secret);
+  if (c.secret) return decryptSecret(c.secret);
+  // Composio Gmail connected with the server's own key.
+  if (c.provider === "composio" && env.COMPOSIO_API_KEY) return env.COMPOSIO_API_KEY;
+  throw new MailError("This mailbox has no stored password or key. Connect it again.");
 };
 const account = (c: ConnectionRow) => {
   const cfg = c.config as { accountId?: string; userId?: string };

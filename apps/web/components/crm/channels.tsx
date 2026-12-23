@@ -16,6 +16,7 @@ import {
 import { cn } from "@kit/ui/lib/utils";
 
 import {
+  composioGmailLinkAction,
   connectAction,
   disconnectAction,
   listAccountsAction,
@@ -328,6 +329,38 @@ function ConnectForm({
       setSelected(list[0]?.id ?? "");
     });
 
+  // Gmail through Composio: Google sign-in in a popup, then reload the list
+  // and pick the account that was just added.
+  const [waiting, setWaiting] = useState(false);
+  const stopWait = useRef(false);
+  const connectGmail = () =>
+    start(async () => {
+      setMsg(null);
+      const before = new Set((options ?? []).map((o) => o.id));
+      const link = await composioGmailLinkAction(workspaceId);
+      if (!link.ok || !link.data) return setMsg({ ok: false, text: link.ok ? "No sign-in link." : link.message });
+      const w = window.open(link.data.url, "composio-gmail", "width=520,height=700");
+      if (!w) return setMsg({ ok: false, text: "The browser blocked the sign-in window. Allow pop-ups for this site and try again." });
+      stopWait.current = false;
+      setWaiting(true);
+      // Google's pages cut the link to the popup (window.closed is not
+      // readable), so watch for the new account on the server instead.
+      const started = Date.now();
+      let list: { id: string; label: string; hint?: string }[] = options ?? [];
+      let added: (typeof list)[number] | undefined;
+      while (!added && !stopWait.current && Date.now() - started < 4 * 60_000) {
+        await new Promise((res) => setTimeout(res, 3000));
+        const r = await listAccountsAction(workspaceId, p.id, fields);
+        if (!r.ok) continue;
+        list = r.data ?? [];
+        added = list.find((o) => !before.has(o.id));
+      }
+      setWaiting(false);
+      setOptions(list);
+      setSelected(added?.id ?? list[0]?.id ?? "");
+      setMsg(added ? { ok: true, text: `${added.label} is ready. Press Connect.` } : stopWait.current ? null : { ok: false, text: "No new Gmail account came back. If you finished signing in, pick it from the list." });
+    });
+
   const save = () =>
     start(async () => {
       setMsg(null);
@@ -341,7 +374,7 @@ function ConnectForm({
   // Internal sources need no token: load the list straight away, once.
   const autoLoaded = useRef(false);
   useEffect(() => {
-    if (p.connect === "internal" && !autoLoaded.current) {
+    if ((p.connect === "internal" || p.id === "composio") && !autoLoaded.current) {
       autoLoaded.current = true;
       loadOptions();
     }
@@ -370,7 +403,7 @@ function ConnectForm({
             : p.group === "email"
               ? p.id === "smtp"
                 ? "We log in once to check it, then store the app password encrypted. Nothing is sent until you press Send or turn on auto send."
-                : "We list the Gmail accounts connected in your Composio project; pick the one you send outreach from."
+                : "Pick the Gmail you send outreach from, or sign in with Google to add one. Nothing is sent until you press Send or turn on auto send."
               : "Its numbers show up under this workspace's Analytics tab."}
         </DialogDescription>
       </DialogHeader>
@@ -418,6 +451,22 @@ function ConnectForm({
             ))}
           </select>
         </label>
+      ) : null}
+
+      {p.id === "composio" ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {options && !options.length ? <span className="text-[0.8125rem] text-muted-foreground">No Gmail connected yet.</span> : null}
+          <button type="button" disabled={pending} onClick={connectGmail} className="crm-btn crm-btn-secondary">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/google.svg" alt="" className="size-4" />
+            {waiting ? "Waiting for Google…" : options && options.length ? "Add another Gmail" : "Sign in with Google"}
+          </button>
+          {waiting ? (
+            <button type="button" onClick={() => (stopWait.current = true)} className="crm-btn crm-btn-ghost">
+              Stop waiting
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       {p.id === "shopify_app" ? (

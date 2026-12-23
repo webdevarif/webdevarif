@@ -50,16 +50,41 @@ async function req<T>(path: string, headers: Headers, body?: unknown): Promise<T
 
 /** Headers for a key, resolving the org and consumer project for user keys. */
 export async function composioHeaders(apiKey: string): Promise<Headers> {
+  return (await composioContext(apiKey)).headers;
+}
+
+/** Headers plus the user id new connections belong to (the consumer user for uak_ keys). */
+async function composioContext(apiKey: string): Promise<{ headers: Headers; userId: string }> {
   const key = apiKey.trim();
-  if (!key.startsWith("uak_")) return { "x-api-key": key };
+  if (!key.startsWith("uak_")) return { headers: { "x-api-key": key }, userId: "webdevarif-crm" };
   const h: Headers = { "x-user-api-key": key };
   const info = await req<{ project?: { org?: { id?: string } } }>("/auth/session/info", h);
   const org = info.project?.org?.id;
   if (!org) throw new ComposioError("Composio did not say which organisation this key belongs to.");
   h["x-org-id"] = org;
-  const p = await req<{ project_nano_id?: string }>("/org/consumer/project/resolve", h, {});
+  const p = await req<{ project_nano_id?: string; consumer_user_id?: string }>("/org/consumer/project/resolve", h, {});
   if (p.project_nano_id) h["x-project-id"] = p.project_nano_id;
-  return h;
+  return { headers: h, userId: p.consumer_user_id ?? "webdevarif-crm" };
+}
+
+/**
+ * A Composio-hosted page where the owner signs in to Google and allows
+ * Gmail; Composio then sends the browser to callbackUrl. Uses the project's
+ * Composio-managed Gmail auth config (no Google app of our own).
+ */
+export async function createGmailConnectLink(apiKey: string, callbackUrl: string): Promise<{ url: string }> {
+  const { headers, userId } = await composioContext(apiKey);
+  const configs = await req<{ items?: { id: string; status?: string; is_composio_managed?: boolean }[] }>("/auth_configs?toolkit_slug=gmail&limit=20", headers);
+  const usable = (configs.items ?? []).filter((c) => (c.status ?? "ENABLED") === "ENABLED");
+  let configId = (usable.find((c) => c.is_composio_managed) ?? usable[0])?.id;
+  if (!configId) {
+    const made = await req<{ auth_config?: { id?: string } }>("/auth_configs", headers, { toolkit: { slug: "gmail" }, auth_config: { type: "use_composio_managed_auth" } });
+    configId = made.auth_config?.id;
+  }
+  if (!configId) throw new ComposioError("Composio has no Gmail sign-in set up for this project.");
+  const r = await req<{ redirect_url?: string }>("/connected_accounts/link", headers, { auth_config_id: configId, user_id: userId, callback_url: callbackUrl, allow_multiple: true });
+  if (!r.redirect_url) throw new ComposioError("Composio did not return a sign-in link.");
+  return { url: r.redirect_url };
 }
 
 /** Active Gmail accounts connected in Composio for this key. */

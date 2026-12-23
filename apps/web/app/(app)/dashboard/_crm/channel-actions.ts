@@ -15,7 +15,7 @@ import {
 
 import { requireUser } from "@/lib/auth/session";
 import { providerOf, type ProviderId, type PublicConnection } from "@/lib/crm/channels";
-import { ChannelError, listAccounts, publishItem, recheckConnection, verifyAccount, type AccountOption } from "@/lib/crm/connections";
+import { ChannelError, composioGmailLink, listAccounts, publishItem, recheckConnection, verifyAccount, type AccountOption } from "@/lib/crm/connections";
 import { scheduleSocialPost } from "@/lib/crm/post-schedule";
 
 /**
@@ -209,4 +209,16 @@ export async function cancelPostAction(itemId: string): Promise<Result> {
   });
   refresh();
   return { ok: true, message: "Cancelled." };
+}
+
+/** One-click Gmail: a Composio sign-in link that returns to our close-the-popup page. */
+export async function composioGmailLinkAction(workspaceId: string): Promise<Result<{ url: string }>> {
+  const user = await requireUser();
+  try {
+    await ownWorkspace(user.id, workspaceId);
+    const r = await composioGmailLink();
+    return { ok: true, message: "", data: r };
+  } catch (err) {
+    return fail(err);
+  }
 }
