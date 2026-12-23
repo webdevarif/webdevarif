@@ -208,7 +208,6 @@ export function detectFitmentApps(html: string): string[] {
     ["EasySearch YMM", /easysearch|ymm-easysearch|esymm/i],
     ["PartFinder", /partfinder|part-finder/i],
     ["SearchAuto YMM", /searchauto|search-auto-ymm/i],
-    ["Year Make Model widget", /year[\s_-]*make[\s_-]*model/i],
     ["GoFitment", /gofitment/i],
   ];
   for (const [name, re] of checks) if (re.test(html)) found.push(name);

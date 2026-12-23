@@ -45,6 +45,13 @@ export const LEAD_STAGE_LABEL: Record<string, string> = {
   customer: "Already a customer",
   no_site: "No store found",
   needs_search: "Waiting for search",
+  qualifying: "Checking fit",
+  fit_retry: "Fit check retry",
+  not_fit: "Not a fit",
+  fit_no_email: "Fits, no email",
+  drafted: "Draft ready",
+  approved: "Approved",
+  rejected: "Rejected",
 };
 
 export type LeadFindings = {
@@ -60,6 +67,8 @@ export type LeadFindings = {
   tech: string[];
   domainLine: string | null;
   speed: number | null;
+  fit: { fit: string; score: number; reasons: string[]; angle: string; currentTool: string | null } | null;
+  draft: { subject: string; body: string; html: string | null; templateName: string; problems: string[]; renderError: string | null; edited: boolean } | null;
 };
 
 /** What the lead finder stored for a prospect, shaped for the prospect sheet. */
@@ -81,6 +90,27 @@ export function leadFindings(r: Pick<OutreachTrackerRow, "leadStage" | "leadData
       ? `${(products.count ?? 0) >= 30 ? "30+" : products.count ?? 0} products${products.types?.length ? `: ${products.types.slice(0, 4).join(", ")}` : ""}${products.sample?.length ? ` (e.g. ${products.sample.slice(0, 3).join("; ")})` : ""}`
       : null,
     ...checksOf(e.checks),
+    ...fitOf(r.leadData),
+  };
+}
+
+function fitOf(raw: unknown): Pick<LeadFindings, "fit" | "draft"> {
+  const d = (raw ?? {}) as { fit?: Record<string, unknown>; draft?: Record<string, unknown> };
+  const f = d.fit && typeof d.fit.fit === "string" ? d.fit : null;
+  const dr = d.draft && typeof d.draft.subject === "string" ? d.draft : null;
+  return {
+    fit: f ? { fit: String(f.fit), score: Number(f.score ?? 0), reasons: (f.reasons as string[]) ?? [], angle: String(f.angle ?? ""), currentTool: (f.currentTool as string | null) ?? null } : null,
+    draft: dr
+      ? {
+          subject: String(dr.subject),
+          body: String(dr.body ?? ""),
+          html: (dr.html as string | null) ?? null,
+          templateName: String(dr.templateName ?? ""),
+          problems: (dr.problems as string[]) ?? [],
+          renderError: (dr.renderError as string | null) ?? null,
+          edited: !!dr.editedByOwner,
+        }
+      : null,
   };
 }
 

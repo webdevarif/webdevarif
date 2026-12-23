@@ -3,13 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { addOutreachEvent, createOutreach, deleteOutreach, findWorkspace, logActivity, updateOutreach } from "@kit/database";
+import { addOutreachEvent, createOutreach, deleteOutreach, findWorkspace, getOutreachById, logActivity, updateOutreach } from "@kit/database";
 
 import { requireUser } from "@/lib/auth/session";
 import { addDays, dhakaInstant, today } from "@/lib/crm/dates";
 import { EVENT_KINDS, PROSPECT_STATUSES, logProspectEvent, setProspectStatus, type EventKind, type ProspectStatus } from "@/lib/crm/outreach";
 import { CrmError } from "@/lib/crm/service";
-import { runLeadFinderFor } from "@/lib/leads/run";
+import { reviseDraft } from "@/lib/leads/qualify";
+import { requalifyFor, runLeadFinderFor } from "@/lib/leads/run";
 
 /**
  * Outreach (prospects you contact). One set of actions for the global
@@ -162,6 +163,51 @@ export async function findStoreNowAction(id: string): Promise<Res> {
     const r = await runLeadFinderFor(user.id, id);
     if (r.ok) refresh();
     return r;
+  } catch (err) {
+    return failRes(err);
+  }
+}
+
+/** Fresh fit check and draft (Write again). */
+export async function rewriteDraftAction(id: string): Promise<Res> {
+  const user = await requireUser();
+  try {
+    const r = await requalifyFor(user.id, id);
+    if (r.ok) refresh();
+    return r;
+  } catch (err) {
+    return failRes(err);
+  }
+}
+
+/** The owner edits the draft's subject or body. */
+export async function saveDraftAction(id: string, subject: string, body: string): Promise<Res> {
+  const user = await requireUser();
+  try {
+    const p = await getOutreachById(id, user.id);
+    if (!p) return { ok: false, message: "No prospect with that id." };
+    const r = await reviseDraft(p, { subject, body });
+    if (r.ok) refresh();
+    return r;
+  } catch (err) {
+    return failRes(err);
+  }
+}
+
+/** Approve, reject or reopen a draft. Approving sends nothing: sending is a separate, capped step. */
+export async function decideDraftAction(id: string, decision: "approve" | "reject" | "reopen"): Promise<Res> {
+  const user = await requireUser();
+  try {
+    const p = await getOutreachById(id, user.id);
+    if (!p) return { ok: false, message: "No prospect with that id." };
+    const from = p.leadStage ?? "";
+    const allowed = decision === "reopen" ? ["approved", "rejected"] : ["drafted"];
+    if (!allowed.includes(from)) return { ok: false, message: "This draft is not waiting for that." };
+    const to = decision === "approve" ? "approved" : decision === "reject" ? "rejected" : "drafted";
+    await updateOutreach(id, user.id, { leadStage: to });
+    await addOutreachEvent({ userId: user.id, outreachId: id, kind: "note", subject: decision === "approve" ? "Draft approved" : decision === "reject" ? "Draft rejected" : "Draft reopened", body: null, source: "manual" });
+    refresh();
+    return { ok: true, message: decision === "approve" ? "Approved. It goes out with the next daily batch (not built yet)." : decision === "reject" ? "Rejected." : "Back to draft." };
   } catch (err) {
     return failRes(err);
   }

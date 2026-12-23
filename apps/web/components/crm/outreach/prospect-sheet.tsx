@@ -8,7 +8,7 @@ import { CallIcon, CheckIcon, MailIcon, MailSendIcon, NoteIcon, PersonIcon } fro
 import { cn } from "@kit/ui/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@kit/ui/sheet";
 
-import { findStoreNowAction, logProspectEventAction, setFollowUpAction, setProspectStatusAction } from "@/app/(app)/dashboard/_crm/outreach-actions";
+import { decideDraftAction, findStoreNowAction, logProspectEventAction, rewriteDraftAction, saveDraftAction, setFollowUpAction, setProspectStatusAction } from "@/app/(app)/dashboard/_crm/outreach-actions";
 
 import type { LeadFindings } from "@/lib/crm/outreach";
 
@@ -142,6 +142,18 @@ export function ProspectSheet({ detail: d, closeHref }: { detail: ProspectDetail
         </SheetHeader>
 
         {d.reviews.length ? <ReviewSection reviews={d.reviews} /> : null}
+        {d.lead?.fit ? <FitSection lead={d.lead} pending={pending} onRewrite={() => run(() => rewriteDraftAction(d.id))} /> : null}
+        {d.lead?.draft ? (
+          <DraftSection
+            key={`${d.lead.draft.subject}|${d.lead.draft.body.length}`}
+            stage={d.lead.stage}
+            draft={d.lead.draft}
+            to={d.email}
+            pending={pending}
+            onSave={(subject, body) => run(() => saveDraftAction(d.id, subject, body))}
+            onDecide={(x) => run(() => decideDraftAction(d.id, x))}
+          />
+        ) : null}
         {d.lead ? <LeadSection lead={d.lead} pending={pending} onFind={() => run(() => findStoreNowAction(d.id))} /> : null}
 
         <section className="grid grid-cols-1 gap-3 border-b border-[var(--crm-line)] px-5 py-4 sm:grid-cols-2">
@@ -268,6 +280,11 @@ function TimelineRow({ e }: { e: ProspectEvent }) {
 }
 
 const STAGE_TONE: Record<string, string> = {
+  drafted: "bg-[#fff1e9] text-[#b93f08]",
+  approved: "bg-[#e6f6ec] text-[#15803d]",
+  not_fit: "bg-[#f0f0ec] text-[#8a8a82]",
+  rejected: "bg-[#fdecec] text-[#b42318]",
+  fit_no_email: "bg-[#fff6e5] text-[#a16207]",
   enriched: "bg-[#e6f6ec] text-[#15803d]",
   check: "bg-[#fff6e5] text-[#a16207]",
   customer: "bg-[#e8f4fd] text-[#0369a1]",
@@ -374,6 +391,104 @@ function ReviewSection({ reviews }: { reviews: ProspectReview[] }) {
           </article>
         ))}
       </div>
+    </section>
+  );
+}
+
+const FIT_TONE: Record<string, string> = { good: "bg-[#e6f6ec] text-[#15803d]", maybe: "bg-[#fff6e5] text-[#a16207]", no: "bg-[#f0f0ec] text-[#8a8a82]" };
+const FIT_LABEL: Record<string, string> = { good: "Good fit", maybe: "Maybe", no: "Not a fit" };
+
+/** The AI's fit check: does this store need GoFitment, and why. */
+function FitSection({ lead, pending, onRewrite }: { lead: LeadFindings; pending: boolean; onRewrite: () => void }) {
+  const f = lead.fit!;
+  return (
+    <section className="border-b border-[var(--crm-line)] px-5 py-4 text-[0.8125rem]">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h3 className="font-semibold">Fit check</h3>
+        <span className="flex items-center gap-2">
+          <button type="button" disabled={pending} onClick={onRewrite} className="crm-btn crm-btn-secondary crm-btn-sm">
+            {pending ? "Working…" : "Check again"}
+          </button>
+          <span className={cn("rounded-[5px] px-2 py-0.5 text-[0.75rem] font-semibold", FIT_TONE[f.fit] ?? FIT_TONE.no)}>
+            {FIT_LABEL[f.fit] ?? f.fit} · <span className="num">{f.score}</span>/100
+          </span>
+        </span>
+      </div>
+      <ul className="list-disc space-y-0.5 pl-4">
+        {f.reasons.map((r) => (
+          <li key={r}>{r}</li>
+        ))}
+      </ul>
+      {f.currentTool ? <p className="mt-1.5"><span className="text-muted-foreground">Uses now </span>{f.currentTool}</p> : null}
+      {f.angle ? <p className="mt-1"><span className="text-muted-foreground">Angle </span>{f.angle}</p> : null}
+    </section>
+  );
+}
+
+/** The email draft in the store's template: preview, edit, approve or reject. */
+function DraftSection({
+  stage,
+  draft,
+  to,
+  pending,
+  onSave,
+  onDecide,
+}: {
+  stage: string;
+  draft: NonNullable<LeadFindings["draft"]>;
+  to: string | null;
+  pending: boolean;
+  onSave: (subject: string, body: string) => void;
+  onDecide: (x: "approve" | "reject" | "reopen") => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [subject, setSubject] = useState(draft.subject);
+  const [body, setBody] = useState(draft.body);
+  const decided = stage === "approved" || stage === "rejected";
+  return (
+    <section className="border-b border-[var(--crm-line)] px-5 py-4 text-[0.8125rem]">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h3 className="font-semibold">Email draft</h3>
+        <span className="text-muted-foreground">{draft.templateName}{draft.edited ? " · edited by you" : ""}</span>
+      </div>
+      <p className="mb-1"><span className="text-muted-foreground">To </span>{to ?? "no email"}</p>
+      {draft.problems.length ? <p className="mb-2 text-[#a16207]">Check before approving: {draft.problems.join("; ")}.</p> : null}
+      {draft.renderError ? <p className="mb-2 text-[#a16207]">Template preview not available: {draft.renderError}</p> : null}
+      {editing ? (
+        <div className="grid gap-2">
+          <input aria-label="Subject" className="crm-field" value={subject} maxLength={90} onChange={(e) => setSubject(e.target.value)} />
+          <textarea aria-label="Body" className="crm-field" rows={10} maxLength={1500} value={body} onChange={(e) => setBody(e.target.value)} />
+          <div className="flex gap-2">
+            <button type="button" disabled={pending} className="crm-btn crm-btn-primary crm-btn-sm" onClick={() => { onSave(subject, body); setEditing(false); }}>Save</button>
+            <button type="button" className="crm-btn crm-btn-ghost crm-btn-sm" onClick={() => { setSubject(draft.subject); setBody(draft.body); setEditing(false); }}>Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <p className="mb-2 font-medium">{draft.subject}</p>
+          {draft.html ? (
+            <iframe title="Email preview" sandbox="" srcDoc={draft.html} className="h-[520px] w-full rounded-[10px] border border-[var(--crm-line)] bg-white" />
+          ) : (
+            <p className="whitespace-pre-line rounded-[10px] border border-[var(--crm-line)] bg-white p-3">{draft.body}</p>
+          )}
+        </>
+      )}
+      {!editing ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {decided ? (
+            <>
+              <span className={cn("rounded-[5px] px-2 py-1 text-[0.75rem] font-semibold", stage === "approved" ? "bg-[#e6f6ec] text-[#15803d]" : "bg-[#fdecec] text-[#b42318]")}>{stage === "approved" ? "Approved, waiting to send" : "Rejected"}</span>
+              <button type="button" disabled={pending} className="crm-btn crm-btn-ghost crm-btn-sm" onClick={() => onDecide("reopen")}>Undo</button>
+            </>
+          ) : (
+            <>
+              <button type="button" disabled={pending || !to} className="crm-btn crm-btn-primary crm-btn-sm" onClick={() => onDecide("approve")}>Approve</button>
+              <button type="button" disabled={pending} className="crm-btn crm-btn-secondary crm-btn-sm" onClick={() => setEditing(true)}>Edit</button>
+              <button type="button" disabled={pending} className="crm-btn crm-btn-ghost crm-btn-sm text-[#b42318]" onClick={() => onDecide("reject")}>Reject</button>
+            </>
+          )}
+        </div>
+      ) : null}
     </section>
   );
 }

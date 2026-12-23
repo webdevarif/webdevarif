@@ -3,6 +3,7 @@ import "server-only";
 import { claimLeadsAtStage, logActivity, updateOutreach, type OutreachTrackerRow } from "@kit/database";
 
 import { enrichLead, searchesLeft } from "./enrich";
+import { qualifyLead } from "./qualify";
 
 /**
  * Works through prospects waiting for the lead finder, one at a time:
@@ -12,18 +13,32 @@ import { enrichLead, searchesLeft } from "./enrich";
  */
 let running = false;
 
-export type LeadRunResult = { processed: number; found: number; withEmail: number; notFound: number; waiting: number; costUsd: number; seconds: number; skipped?: string };
+export type LeadRunResult = { processed: number; found: number; withEmail: number; notFound: number; waiting: number; qualified: number; drafted: number; notFit: number; costUsd: number; seconds: number; skipped?: string };
 
 export async function runLeadFinder(opts: { limit: number; budgetMs: number }): Promise<LeadRunResult> {
   const started = Date.now();
-  const res: LeadRunResult = { processed: 0, found: 0, withEmail: 0, notFound: 0, waiting: 0, costUsd: 0, seconds: 0 };
+  const res: LeadRunResult = { processed: 0, found: 0, withEmail: 0, notFound: 0, waiting: 0, qualified: 0, drafted: 0, notFit: 0, costUsd: 0, seconds: 0 };
   if (running) return { ...res, skipped: "already running" };
   running = true;
   const touched = new Map<string, { userId: string; workspaceId: string | null; found: number; email: number; none: number }>();
+  let retried = false;
   try {
     while (res.processed < opts.limit && Date.now() - started < opts.budgetMs) {
       const today = new Date().toISOString().slice(0, 10);
       const left = await searchesLeft(today);
+      // Found stores get their fit check and draft first (free LLM, seconds),
+      // then new stores are looked up, then the ones waiting for a search.
+      let [q] = await claimLeadsAtStage("enriched", "qualifying", 1);
+      if (!q && !retried) {
+        // Failed fit checks get one more try per run, after fresh work.
+        [q] = await claimLeadsAtStage("fit_retry", "qualifying", 1);
+        if (q) retried = true;
+      }
+      if (q) {
+        res.processed += 1;
+        await qualifyOne(q, res);
+        continue;
+      }
       let [p] = await claimLeadsAtStage("collected", "enriching", 1);
       if (!p && left > 0) [p] = await claimLeadsAtStage("needs_search", "enriching", 1);
       if (!p) break;
@@ -93,4 +108,33 @@ async function one(p: OutreachTrackerRow, today: string, allowSearch: boolean, r
     // Back in line; the next run tries again.
     await updateOutreach(p.id, p.userId, { leadStage: "collected" });
   }
+}
+
+async function qualifyOne(p: OutreachTrackerRow, res: LeadRunResult) {
+  res.qualified += 1;
+  try {
+    const r = await qualifyLead(p);
+    if (r.stage === "drafted") res.drafted += 1;
+    if (r.stage === "not_fit") res.notFit += 1;
+  } catch {
+    await updateOutreach(p.id, p.userId, { leadStage: "fit_retry" });
+  }
+}
+
+/** "Write again": a fresh fit check and draft for one prospect. */
+export async function requalifyFor(userId: string, id: string): Promise<{ ok: boolean; message: string }> {
+  for (const stage of ["drafted", "check", "fit_no_email", "not_fit", "rejected", "enriched", "fit_retry"]) {
+    const [p] = await claimLeadsAtStage(stage, "qualifying", 1, { onlyId: id });
+    if (!p) continue;
+    if (p.userId !== userId) {
+      await updateOutreach(p.id, p.userId, { leadStage: stage });
+      return { ok: false, message: "Not your prospect." };
+    }
+    const r = await qualifyLead(p).catch(async (e) => {
+      await updateOutreach(p.id, p.userId, { leadStage: stage });
+      throw e;
+    });
+    return { ok: true, message: r.stage === "drafted" ? "New draft written." : r.stage === "not_fit" ? "The AI says this store is not a fit." : r.note };
+  }
+  return { ok: false, message: "Nothing to rewrite for this prospect (or it is running now)." };
 }

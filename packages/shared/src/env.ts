@@ -148,6 +148,18 @@ const EnvSchema = z.object({
     .optional()
     .transform((v) => (v && v.length > 0 ? v : undefined)),
 
+  // GoFitment admin MCP (mcp.gofitment.com): the lead pipeline renders
+  // prospect emails with its stored templates (template_render, read-only).
+  // Unset = drafts are kept as plain text only.
+  GOFITMENT_ADMIN_MCP_URL: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
+  GOFITMENT_ADMIN_MCP_TOKEN: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
+
   CRON_SECRET: z
     .string()
     .optional()
@@ -191,6 +203,8 @@ function parseEnv(): Env {
       CF_ACCOUNT_ID: undefined,
       CF_API_TOKEN: undefined,
       CRON_SECRET: undefined,
+      GOFITMENT_ADMIN_MCP_URL: undefined,
+      GOFITMENT_ADMIN_MCP_TOKEN: undefined,
       PINTEREST_APP_ID: undefined,
       PINTEREST_APP_SECRET: undefined,
       PINTEREST_ENV: undefined,
