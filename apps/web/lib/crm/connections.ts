@@ -38,6 +38,8 @@ import {
 import { clearPending as clearSocialPending, readPending as readSocialPending } from "./social-oauth";
 import { env } from "@kit/shared/env";
 import { resolveChannel, YoutubeError } from "./youtube";
+import { ComposioError, listGmailAccounts } from "@/lib/outreach/composio";
+import { SmtpError, smtpConfigFrom, verifySmtp } from "@/lib/outreach/smtp";
 
 /**
  * Talking to the networks: check a token, list the accounts it can post
@@ -331,8 +333,22 @@ export async function listAccounts(
       if (!apps.length) throw new ChannelError("No Shopify apps yet. Add one with your Partner API credentials first.");
       return apps.map((a) => ({ id: a.appGid, label: a.appName, hint: a.lastSyncedAt ? "synced" : "not synced yet" }));
     }
+    case "composio": {
+      const accounts = await composioCall(() => listGmailAccounts(need(fields, "apiKey", "The Composio API key")));
+      if (!accounts.length) throw new ChannelError("No Gmail account is connected in Composio yet. Connect Gmail in Composio first.");
+      return accounts.map((a) => ({ id: a.id, label: a.email, hint: a.alias ?? undefined }));
+    }
     default:
       return null;
+  }
+}
+
+async function composioCall<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (err instanceof ComposioError) throw new ChannelError(err.message);
+    throw err;
   }
 }
 
@@ -455,6 +471,28 @@ export async function verifyAccount(
       if (!/^@[A-Za-z0-9_.]{1,30}$/.test(handle)) throw new ChannelError("That does not look like a handle.");
       return { externalId: handle.toLowerCase(), label: handle, secret: null, config: {} };
     }
+    case "smtp": {
+      let cfg;
+      try {
+        cfg = smtpConfigFrom(fields);
+        await verifySmtp(cfg, need(fields, "password", "The app password"));
+      } catch (err) {
+        if (err instanceof SmtpError) throw new ChannelError(err.message);
+        throw err;
+      }
+      return {
+        externalId: cfg.email,
+        label: cfg.email,
+        secret: seal(need(fields, "password", "The app password").replace(/\s+/g, "")),
+        config: { ...cfg, dailyCap: 5, auto: "off" },
+      };
+    }
+    case "composio": {
+      const apiKey = need(fields, "apiKey", "The Composio API key");
+      const pick = (await composioCall(() => listGmailAccounts(apiKey))).find((a) => a.id === selectedId);
+      if (!pick) throw new ChannelError("Pick a Gmail account.");
+      return { externalId: pick.id, label: pick.email, secret: seal(apiKey), config: { accountId: pick.id, userId: pick.userId, email: pick.email, dailyCap: 5, auto: "off" } };
+    }
     case "website":
     case "shopify_app": {
       const options = (await listAccounts(userId, provider, fields)) ?? [];
@@ -500,6 +538,20 @@ export async function recheckConnection(conn: ConnectionRow): Promise<{ ok: bool
       case "x":
         await xMe(await xAccess(conn));
         break;
+      case "smtp": {
+        const c = conn.config as { email: string; fromName: string | null; host: string; port: number };
+        try {
+          await verifySmtp({ email: c.email, fromName: c.fromName, host: c.host, port: c.port }, token ?? "");
+        } catch (err) {
+          throw new ChannelError(err instanceof Error ? err.message : "SMTP check failed.");
+        }
+        break;
+      }
+      case "composio": {
+        const list = await composioCall(() => listGmailAccounts(token ?? ""));
+        if (!list.some((a) => a.id === conn.externalId)) throw new ChannelError("This Gmail account is no longer connected in Composio. Reconnect it there.");
+        break;
+      }
       default:
         break;
     }

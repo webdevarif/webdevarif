@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { getFollowUpsDue, getOutreachById, getOutreachStats, lastOutreachTouch, listCollectedApps, listOutreach, listOutreachEvents, listOutreachLeadStages, listOutreachPage, listOutreachSources, listReviewsOfProspect, type OutreachScope, type OutreachTrackerRow, type WorkspaceRow } from "@kit/database";
+import { countPipelineSendsSince, getFollowUpsDue, getOutreachById, getOutreachStats, lastOutreachTouch, listCollectedApps, listOutreach, listOutreachEvents, listOutreachLeadStages, listOutreachPage, listOutreachSources, listReviewsOfProspect, type OutreachScope, type OutreachTrackerRow, type WorkspaceRow } from "@kit/database";
 import { CallIcon, MailIcon, PersonIcon, UserPlusIcon } from "@kit/ui/icons";
 import { cn } from "@kit/ui/lib/utils";
 
@@ -12,6 +12,8 @@ import { colorOf } from "@/lib/crm/palette";
 import { FormDialog } from "../form-dialog";
 import { FollowUpSlider } from "./followup-slider";
 import { OutreachToolbar, type FilterOption } from "./outreach-toolbar";
+import { MailboxBar, type MailboxInfo } from "./mailbox-bar";
+import { mailboxesOf } from "@/lib/outreach/mailbox";
 import { ProspectSheet, type ProspectDetail } from "./prospect-sheet";
 import { Chip, Field, type ChipTone } from "../ui";
 
@@ -43,6 +45,7 @@ export const STATUS_STYLE: Record<string, { label: string; className: string }> 
 };
 const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
 const PAGE = 25;
+const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000);
 const TOUCH: Record<string, string> = { sent: "We wrote", followup: "We followed up", reply: "They replied", note: "Note", call: "Call", meeting: "Meeting" };
 const ago = (d: Date) => {
   const days = Math.floor((Date.now() - d.getTime()) / 86_400_000);
@@ -84,6 +87,30 @@ export async function OutreachView({
   const stages: FilterOption[] = stageRows.filter((r) => r.stage).map((r) => ({ value: r.stage!, label: LEAD_STAGE_LABEL[r.stage!] ?? r.stage!, count: r.count }));
   const touch = await lastOutreachTouch(userId, pageRows.map((r) => r.id));
   const openRow = params.p ? await getOutreachById(params.p, userId) : null;
+  const boxes = pinnedWorkspace ? await mailboxesOf(userId, pinnedWorkspace.id) : null;
+  const openBoxes = openRow?.workspaceId ? (openRow.workspaceId === pinnedWorkspace?.id ? boxes : await mailboxesOf(userId, openRow.workspaceId)) : null;
+  const mailbox: MailboxInfo | null = pinnedWorkspace
+    ? {
+        workspaceId: pinnedWorkspace.id,
+        sender: boxes?.sender
+          ? {
+              email: boxes.sender.email,
+              via: boxes.sender.via,
+              mode: boxes.sender.settings.mode,
+              cap: boxes.sender.settings.dailyCap,
+              sent24h: await countPipelineSendsSince(userId, pinnedWorkspace.id, hoursAgo(24)),
+            }
+          : null,
+        reader: boxes?.reader
+          ? {
+              email: String((boxes.reader.config as { email?: string }).email ?? boxes.reader.label ?? ""),
+              lastSync: ((boxes.reader.config as { lastReplySyncAt?: string }).lastReplySyncAt as string | undefined) ?? null,
+              lastError: ((boxes.reader.config as { lastReplyError?: string }).lastReplyError as string | undefined) ?? null,
+            }
+          : null,
+      }
+    : null;
+  const sentInfo = (openRow?.leadData as { sent?: { at: string; from: string } } | null)?.sent ?? null;
   const detail: ProspectDetail | null = openRow
     ? {
         id: openRow.id,
@@ -123,6 +150,8 @@ export async function OutreachView({
           body: v.body,
           reply: v.developerReply,
         })),
+        mailbox: openBoxes?.sender ? { email: openBoxes.sender.email, mode: openBoxes.sender.settings.mode } : null,
+        sent: sentInfo ? { at: sentInfo.at, from: sentInfo.from } : null,
       }
     : null;
   const link = (o: Partial<OutreachParams>) => {
@@ -251,6 +280,7 @@ export async function OutreachView({
         </FollowUpSlider>
       ) : null}
 
+      {mailbox ? <MailboxBar info={mailbox} /> : null}
       <OutreachToolbar basePath={basePath} status={params.status} q={params.q} sort={sort} source={params.source} stage={params.stage} sources={sources} stages={stages} />
 
       <div className="crm-card mt-3 overflow-hidden">

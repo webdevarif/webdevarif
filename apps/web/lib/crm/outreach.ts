@@ -52,6 +52,9 @@ export const LEAD_STAGE_LABEL: Record<string, string> = {
   drafted: "Draft ready",
   approved: "Approved",
   rejected: "Rejected",
+  sending: "Sending",
+  sent: "Email sent",
+  send_failed: "Sending failed",
 };
 
 export type LeadFindings = {

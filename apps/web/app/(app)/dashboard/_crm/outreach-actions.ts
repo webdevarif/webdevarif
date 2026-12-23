@@ -10,6 +10,10 @@ import { addDays, dhakaInstant, today } from "@/lib/crm/dates";
 import { EVENT_KINDS, PROSPECT_STATUSES, logProspectEvent, setProspectStatus, type EventKind, type ProspectStatus } from "@/lib/crm/outreach";
 import { CrmError } from "@/lib/crm/service";
 import { reviseDraft } from "@/lib/leads/qualify";
+import { mailboxesOf, saveSendSettings } from "@/lib/outreach/mailbox";
+import { syncRepliesFor } from "@/lib/outreach/replies";
+import { MAX_DAILY_CAP, SEND_MODES, type SendMode } from "@/lib/outreach/rules";
+import { sendProspect } from "@/lib/outreach/send";
 import { requalifyFor, runLeadFinderFor } from "@/lib/leads/run";
 
 /**
@@ -201,13 +205,54 @@ export async function decideDraftAction(id: string, decision: "approve" | "rejec
     const p = await getOutreachById(id, user.id);
     if (!p) return { ok: false, message: "No prospect with that id." };
     const from = p.leadStage ?? "";
-    const allowed = decision === "reopen" ? ["approved", "rejected"] : ["drafted"];
+    const allowed = decision === "reopen" ? ["approved", "rejected"] : ["drafted", "check", "send_failed"];
     if (!allowed.includes(from)) return { ok: false, message: "This draft is not waiting for that." };
     const to = decision === "approve" ? "approved" : decision === "reject" ? "rejected" : "drafted";
     await updateOutreach(id, user.id, { leadStage: to });
     await addOutreachEvent({ userId: user.id, outreachId: id, kind: "note", subject: decision === "approve" ? "Draft approved" : decision === "reject" ? "Draft rejected" : "Draft reopened", body: null, source: "manual" });
     refresh();
-    return { ok: true, message: decision === "approve" ? "Approved. It goes out with the next daily batch (not built yet)." : decision === "reject" ? "Rejected." : "Back to draft." };
+    return { ok: true, message: decision === "approve" ? "Approved. It goes out by itself if this workspace's sending mode allows; otherwise press Send." : decision === "reject" ? "Rejected." : "Back to draft." };
+  } catch (err) {
+    return failRes(err);
+  }
+}
+
+/** Send now: mails this prospect's draft from the workspace's mailbox. */
+export async function sendProspectNowAction(id: string): Promise<Res> {
+  const user = await requireUser();
+  try {
+    const r = await sendProspect(user.id, id, "owner");
+    refresh();
+    return r;
+  } catch (err) {
+    return failRes(err);
+  }
+}
+
+/** Sending mode and daily cap for one workspace's mailbox. */
+export async function saveSendSettingsAction(workspaceId: string, mode: string, dailyCap: number): Promise<Res> {
+  const user = await requireUser();
+  try {
+    if (!SEND_MODES.includes(mode as SendMode)) return { ok: false, message: "Unknown sending mode." };
+    const cap = Math.round(Number(dailyCap));
+    if (!Number.isFinite(cap) || cap < 1 || cap > MAX_DAILY_CAP) return { ok: false, message: `The daily limit must be 1 to ${MAX_DAILY_CAP}.` };
+    const { sender } = await mailboxesOf(user.id, workspaceId);
+    if (!sender) return { ok: false, message: "Connect an email to this workspace first." };
+    await saveSendSettings(sender.conn, { mode: mode as SendMode, dailyCap: cap });
+    refresh();
+    return { ok: true, message: mode === "off" ? "Saved. Only the Send button sends." : mode === "approved" ? `Saved. Approved mails go out by themselves, up to ${cap} a day.` : `Saved. Good fits go out after the AI safety check, up to ${cap} a day.` };
+  } catch (err) {
+    return failRes(err);
+  }
+}
+
+/** Check replies now (Composio Gmail). */
+export async function checkRepliesNowAction(workspaceId: string): Promise<Res> {
+  const user = await requireUser();
+  try {
+    const r = await syncRepliesFor(user.id, workspaceId);
+    refresh();
+    return r;
   } catch (err) {
     return failRes(err);
   }

@@ -22,12 +22,14 @@ export type ProviderId =
   | "x"
   | "tiktok"
   | "website"
-  | "shopify_app";
+  | "shopify_app"
+  | "smtp"
+  | "composio";
 
 export type ConnectField = {
   name: string;
   label: string;
-  type?: "text" | "password" | "url";
+  type?: "text" | "password" | "url" | "email" | "number";
   placeholder?: string;
   hint?: string;
   required?: boolean;
@@ -50,7 +52,7 @@ export type Provider = {
   /** Logo in /public/brand, or null for an icon drawn by the UI. */
   logo: string | null;
   color: string;
-  group: "social" | "data";
+  group: "social" | "data" | "email";
   connect: "meta" | "token" | "handle" | "internal" | "oauth";
   publish: "api" | "manual" | "none";
   /** One line under the name in the connect menu. */
@@ -274,8 +276,45 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
     postFields: [],
     itemKind: "post",
   },
+  smtp: {
+    id: "smtp",
+    name: "Email (SMTP)",
+    logo: null,
+    color: "#f25812",
+    group: "email",
+    connect: "token",
+    publish: "none",
+    blurb: "Send outreach emails from your own mailbox with an app password",
+    connectFields: [
+      { name: "email", label: "Email address", type: "email", required: true, placeholder: "you@gmail.com" },
+      { name: "password", label: "App password", type: "password", required: true, placeholder: "16 letters from Google", hint: "Not your normal password. Gmail: Google account → Security → 2-Step Verification → App passwords." },
+      { name: "fromName", label: "Sender name", placeholder: "Arif from GoFitment" },
+      { name: "host", label: "SMTP server", placeholder: "smtp.gmail.com", hint: "Leave empty for Gmail. Outlook: smtp.office365.com (port 587)." },
+      { name: "port", label: "Port", type: "number", placeholder: "465" },
+    ],
+    help: { text: "Make a Gmail app password", url: "https://myaccount.google.com/apppasswords" },
+    postFields: [],
+    itemKind: "post",
+  },
+  composio: {
+    id: "composio",
+    name: "Composio Gmail",
+    logo: null,
+    color: "#111111",
+    group: "email",
+    connect: "token",
+    publish: "none",
+    blurb: "Reads your Gmail once a day for replies from prospects (and can send when no SMTP is connected)",
+    connectFields: [
+      { name: "apiKey", label: "Composio API key", type: "password", required: true, placeholder: "uak_… or ak_…", hint: "Composio dashboard → Settings → API keys. The Gmail account must already be connected in Composio." },
+    ],
+    help: { text: "Open Composio", url: "https://dashboard.composio.dev" },
+    postFields: [],
+    itemKind: "post",
+  },
 };
 
+export const EMAIL_PROVIDERS = Object.values(PROVIDERS).filter((p) => p.group === "email");
 export const SOCIAL_PROVIDERS = Object.values(PROVIDERS).filter((p) => p.group === "social");
 export const DATA_PROVIDERS = Object.values(PROVIDERS).filter((p) => p.group === "data");
 

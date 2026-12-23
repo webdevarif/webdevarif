@@ -42,6 +42,12 @@ export const API_SCOPES = [
     description: "Add and update tracks, releases, chapters, tasks and notes; import CHANGELOG.md.",
   },
   {
+    id: "outreach:send",
+    label: "Outreach — Send",
+    description:
+      "Lets an agent list waiting email drafts and send one from the workspace's connected mailbox (same checks and daily limit as the Send button).",
+  },
+  {
     id: "outreach:import",
     label: "Outreach — Import",
     description:

@@ -8,7 +8,7 @@ import { CallIcon, CheckIcon, MailIcon, MailSendIcon, NoteIcon, PersonIcon } fro
 import { cn } from "@kit/ui/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@kit/ui/sheet";
 
-import { decideDraftAction, findStoreNowAction, logProspectEventAction, rewriteDraftAction, saveDraftAction, setFollowUpAction, setProspectStatusAction } from "@/app/(app)/dashboard/_crm/outreach-actions";
+import { decideDraftAction, findStoreNowAction, sendProspectNowAction, logProspectEventAction, rewriteDraftAction, saveDraftAction, setFollowUpAction, setProspectStatusAction } from "@/app/(app)/dashboard/_crm/outreach-actions";
 
 import type { LeadFindings } from "@/lib/crm/outreach";
 
@@ -43,6 +43,9 @@ export type ProspectDetail = {
   events: ProspectEvent[];
   lead: LeadFindings | null;
   reviews: ProspectReview[];
+  /** The workspace mailbox that would send this draft, if one is connected. */
+  mailbox: { email: string; mode: string } | null;
+  sent: { at: string; from: string } | null;
 };
 export type ProspectReview = {
   id: string;
@@ -149,7 +152,10 @@ export function ProspectSheet({ detail: d, closeHref }: { detail: ProspectDetail
             stage={d.lead.stage}
             draft={d.lead.draft}
             to={d.email}
+            mailbox={d.mailbox}
+            sent={d.sent}
             pending={pending}
+            onSend={() => run(() => sendProspectNowAction(d.id))}
             onSave={(subject, body) => run(() => saveDraftAction(d.id, subject, body))}
             onDecide={(x) => run(() => decideDraftAction(d.id, x))}
           />
@@ -281,6 +287,9 @@ function TimelineRow({ e }: { e: ProspectEvent }) {
 
 const STAGE_TONE: Record<string, string> = {
   drafted: "bg-[#fff1e9] text-[#b93f08]",
+  sent: "bg-[#e6f6ec] text-[#15803d]",
+  sending: "bg-[#fff6e5] text-[#a16207]",
+  send_failed: "bg-[#fdecec] text-[#b42318]",
   approved: "bg-[#e6f6ec] text-[#15803d]",
   not_fit: "bg-[#f0f0ec] text-[#8a8a82]",
   rejected: "bg-[#fdecec] text-[#b42318]",
@@ -406,9 +415,11 @@ function FitSection({ lead, pending, onRewrite }: { lead: LeadFindings; pending:
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="font-semibold">Fit check</h3>
         <span className="flex items-center gap-2">
-          <button type="button" disabled={pending} onClick={onRewrite} className="crm-btn crm-btn-secondary crm-btn-sm">
-            {pending ? "Working…" : "Check again"}
-          </button>
+          {["sent", "sending"].includes(lead.stage) ? null : (
+            <button type="button" disabled={pending} onClick={onRewrite} className="crm-btn crm-btn-secondary crm-btn-sm">
+              {pending ? "Working…" : "Check again"}
+            </button>
+          )}
           <span className={cn("rounded-[5px] px-2 py-0.5 text-[0.75rem] font-semibold", FIT_TONE[f.fit] ?? FIT_TONE.no)}>
             {FIT_LABEL[f.fit] ?? f.fit} · <span className="num">{f.score}</span>/100
           </span>
@@ -430,21 +441,43 @@ function DraftSection({
   stage,
   draft,
   to,
+  mailbox,
+  sent,
   pending,
+  onSend,
   onSave,
   onDecide,
 }: {
   stage: string;
   draft: NonNullable<LeadFindings["draft"]>;
   to: string | null;
+  mailbox: ProspectDetail["mailbox"];
+  sent: ProspectDetail["sent"];
   pending: boolean;
+  onSend: () => void;
   onSave: (subject: string, body: string) => void;
   onDecide: (x: "approve" | "reject" | "reopen") => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [subject, setSubject] = useState(draft.subject);
   const [body, setBody] = useState(draft.body);
-  const decided = stage === "approved" || stage === "rejected";
+  const done = stage === "sent" || stage === "sending";
+  const canSend = !!mailbox && !!to && !draft.problems.length && !!draft.html;
+  const sendBtn = (label: string) => (
+    <button
+      type="button"
+      disabled={pending || !canSend}
+      title={!mailbox ? "Connect an email to this workspace first" : !canSend ? "Fix the draft first" : `Send from ${mailbox.email}`}
+      className="crm-btn crm-btn-primary crm-btn-sm"
+      onClick={() => {
+        if (window.confirm(`Send this email to ${to} from ${mailbox?.email}?`)) onSend();
+      }}
+    >
+      <MailSendIcon /> {pending ? "Sending…" : label}
+    </button>
+  );
+  const chip = (text: string, tone: string) => <span className={cn("rounded-[5px] px-2 py-1 text-[0.75rem] font-semibold", tone)}>{text}</span>;
+  const when = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
   return (
     <section className="border-b border-[var(--crm-line)] px-5 py-4 text-[0.8125rem]">
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -452,7 +485,8 @@ function DraftSection({
         <span className="text-muted-foreground">{draft.templateName}{draft.edited ? " · edited by you" : ""}</span>
       </div>
       <p className="mb-1"><span className="text-muted-foreground">To </span>{to ?? "no email"}</p>
-      {draft.problems.length ? <p className="mb-2 text-[#a16207]">Check before approving: {draft.problems.join("; ")}.</p> : null}
+      <p className="mb-1"><span className="text-muted-foreground">From </span>{sent?.from ?? mailbox?.email ?? "no email connected to this workspace"}</p>
+      {draft.problems.length ? <p className="mb-2 text-[#a16207]">Check before sending: {draft.problems.join("; ")}.</p> : null}
       {draft.renderError ? <p className="mb-2 text-[#a16207]">Template preview not available: {draft.renderError}</p> : null}
       {editing ? (
         <div className="grid gap-2">
@@ -475,20 +509,44 @@ function DraftSection({
       )}
       {!editing ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          {decided ? (
+          {stage === "sent" ? chip(sent ? `Sent ${when(sent.at)}` : "Sent", "bg-[#e6f6ec] text-[#15803d]") : null}
+          {stage === "sending" ? (
             <>
-              <span className={cn("rounded-[5px] px-2 py-1 text-[0.75rem] font-semibold", stage === "approved" ? "bg-[#e6f6ec] text-[#15803d]" : "bg-[#fdecec] text-[#b42318]")}>{stage === "approved" ? "Approved, waiting to send" : "Rejected"}</span>
+              {chip("Sending", "bg-[#fff6e5] text-[#a16207]")}
+              <span className="text-muted-foreground">If this stays, look in the mailbox&apos;s Sent folder before sending again.</span>
+            </>
+          ) : null}
+          {stage === "send_failed" ? (
+            <>
+              {chip("Sending failed (see history)", "bg-[#fdecec] text-[#b42318]")}
+              {sendBtn("Send again")}
+              <button type="button" disabled={pending} className="crm-btn crm-btn-secondary crm-btn-sm" onClick={() => setEditing(true)}>Edit</button>
+            </>
+          ) : null}
+          {stage === "approved" ? (
+            <>
+              {chip(mailbox && mailbox.mode !== "off" ? "Approved, goes out by itself" : "Approved", "bg-[#e6f6ec] text-[#15803d]")}
+              {sendBtn("Send now")}
               <button type="button" disabled={pending} className="crm-btn crm-btn-ghost crm-btn-sm" onClick={() => onDecide("reopen")}>Undo</button>
             </>
-          ) : (
+          ) : null}
+          {stage === "rejected" ? (
             <>
-              <button type="button" disabled={pending || !to} className="crm-btn crm-btn-primary crm-btn-sm" onClick={() => onDecide("approve")}>Approve</button>
+              {chip("Rejected", "bg-[#fdecec] text-[#b42318]")}
+              <button type="button" disabled={pending} className="crm-btn crm-btn-ghost crm-btn-sm" onClick={() => onDecide("reopen")}>Undo</button>
+            </>
+          ) : null}
+          {!done && !["approved", "rejected", "send_failed"].includes(stage) ? (
+            <>
+              {sendBtn("Send now")}
+              <button type="button" disabled={pending || !to} className="crm-btn crm-btn-secondary crm-btn-sm" onClick={() => onDecide("approve")}>Approve</button>
               <button type="button" disabled={pending} className="crm-btn crm-btn-secondary crm-btn-sm" onClick={() => setEditing(true)}>Edit</button>
               <button type="button" disabled={pending} className="crm-btn crm-btn-ghost crm-btn-sm text-[#b42318]" onClick={() => onDecide("reject")}>Reject</button>
             </>
-          )}
+          ) : null}
         </div>
       ) : null}
+      {!mailbox && !done ? <p className="mt-2 text-muted-foreground">To send, connect an email to this workspace: Connect at the top of the workspace → Email outreach.</p> : null}
     </section>
   );
 }

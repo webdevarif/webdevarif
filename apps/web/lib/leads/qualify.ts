@@ -10,7 +10,7 @@ import { z } from "zod";
 import { DraftSchema, FIT_SYSTEM, FitSchema, TEMPLATES, draftProblems, draftSystem, draftUserPrompt, jsonFromText, storeBriefText, type Draft, type Fit, type StoreBrief, type TemplateKey } from "./fit";
 
 /** One JSON answer from the free LLM (falls back to OpenRouter's free/cheap chain when it is not set). */
-async function askJson<T>(system: string, user: string, schema: z.ZodType<T>, temperature: number): Promise<{ ok: true; data: T; model: string } | { ok: false; error: string }> {
+export async function askJson<T>(system: string, user: string, schema: z.ZodType<T>, temperature: number): Promise<{ ok: true; data: T; model: string } | { ok: false; error: string }> {
   const r = await chat([{ role: "user", content: user }], {
     systemPrompt: `${system}\n\nReply with the JSON object only.`,
     json: true,

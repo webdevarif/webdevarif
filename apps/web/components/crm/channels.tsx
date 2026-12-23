@@ -11,7 +11,7 @@ import {
   ReloadIcon,
   UnlinkIcon,
   VerifiedIcon,
-  WebIcon,
+  MailIcon, WebIcon,
 } from "@kit/ui/icons";
 import { cn } from "@kit/ui/lib/utils";
 
@@ -43,7 +43,7 @@ export function ProviderLogo({ provider, size = 18, className }: { provider: Pro
         className={cn("flex shrink-0 items-center justify-center rounded-[5px] text-white", className)}
         style={{ width: size, height: size, background: provider.color }}
       >
-        <WebIcon className="size-[70%]" />
+        {provider.group === "email" ? <MailIcon className="size-[70%]" /> : <WebIcon className="size-[70%]" />}
       </span>
     );
   }
@@ -137,7 +137,7 @@ function ConnectionButton({ conn }: { conn: PublicConnection }) {
             >
               <UnlinkIcon /> Disconnect
             </button>
-            {p.group === "social" ? (
+            {p.group === "social" || p.group === "email" ? (
               <button
                 type="button"
                 disabled={pending}
@@ -211,13 +211,13 @@ export function ConnectDialog({
               <DialogHeader>
                 <DialogTitle className="text-[1.0625rem] font-semibold">Connect an account</DialogTitle>
                 <DialogDescription className="text-[0.8125rem] text-muted-foreground">
-                  Social accounts become places to post from the calendar. Websites and Shopify apps bring their numbers into this workspace.
+                  Social accounts become places to post from the calendar. Websites and Shopify apps bring their numbers into this workspace. Email sends outreach and reads replies.
                 </DialogDescription>
               </DialogHeader>
-              {(["social", "data"] as const).map((group) => (
+              {(["social", "data", "email"] as const).map((group) => (
                 <section key={group}>
                   <h3 className="mb-2 text-[0.75rem] font-semibold uppercase tracking-[0.06em] text-[var(--crm-faint)]">
-                    {group === "social" ? "Post to" : "Analytics"}
+                    {group === "social" ? "Post to" : group === "data" ? "Analytics" : "Email outreach"}
                   </h3>
                   <ul className="grid gap-2 sm:grid-cols-2">
                     {ordered
@@ -315,7 +315,7 @@ function ConnectForm({
   const [selected, setSelected] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
-  const picks = p.connect === "meta" || p.id === "pinterest" || p.connect === "internal";
+  const picks = p.connect === "meta" || p.id === "pinterest" || p.connect === "internal" || p.id === "composio";
   const needLoad = picks && !options;
 
   const loadOptions = () =>
@@ -367,7 +367,11 @@ function ConnectForm({
             ? p.publish === "api"
               ? "Scheduled posts go out by themselves."
               : "Posts stay as reminders; you post them yourself and tick them off."
-            : "Its numbers show up under this workspace's Analytics tab."}
+            : p.group === "email"
+              ? p.id === "smtp"
+                ? "We log in once to check it, then store the app password encrypted. Nothing is sent until you press Send or turn on auto send."
+                : "We list the Gmail accounts connected in your Composio project; pick the one you send outreach from."
+              : "Its numbers show up under this workspace's Analytics tab."}
         </DialogDescription>
       </DialogHeader>
 
@@ -379,7 +383,7 @@ function ConnectForm({
           </span>
           <input
             name={f.name}
-            type={f.type === "password" ? "password" : f.type === "url" ? "url" : "text"}
+            type={f.type === "password" ? "password" : f.type === "url" ? "url" : f.type === "email" ? "email" : f.type === "number" ? "number" : "text"}
             autoComplete="off"
             required={f.required}
             placeholder={f.placeholder}
@@ -403,7 +407,7 @@ function ConnectForm({
       {options ? (
         <label className="block">
           <span className="mb-1.5 block text-[0.8125rem] font-medium text-[var(--crm-ink-2)]">
-            {p.id === "facebook" ? "Page" : p.id === "instagram" ? "Instagram account" : p.id === "pinterest" ? "Board" : p.id === "website" ? "Website" : "App"}
+            {p.id === "facebook" ? "Page" : p.id === "instagram" ? "Instagram account" : p.id === "pinterest" ? "Board" : p.id === "website" ? "Website" : p.id === "composio" ? "Gmail account" : "App"}
           </span>
           <select value={selected} onChange={(e) => setSelected(e.target.value)} className="crm-field">
             {options.map((o) => (
@@ -437,7 +441,7 @@ function ConnectForm({
           Back
         </button>
         <button type="submit" disabled={pending || (!!options && !selected)} className="crm-btn crm-btn-primary">
-          {pending ? "Checking…" : needLoad ? (p.connect === "meta" ? "Find my pages" : p.id === "pinterest" ? "Find my boards" : "Load") : picks ? "Connect" : "Test & connect"}
+          {pending ? "Checking…" : needLoad ? (p.connect === "meta" ? "Find my pages" : p.id === "pinterest" ? "Find my boards" : p.id === "composio" ? "Find my Gmail accounts" : "Load") : picks ? "Connect" : "Test & connect"}
         </button>
       </div>
     </form>
