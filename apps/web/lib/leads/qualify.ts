@@ -7,7 +7,28 @@ import { chat } from "@/lib/ai/openrouter";
 
 import { z } from "zod";
 
-import { DraftSchema, FIT_SYSTEM, FitSchema, TEMPLATES, hasBrokenLinks, protectLinks, restoreLinks, draftProblems, draftSystem, draftUserPrompt, jsonFromText, storeBriefText, type Draft, type Fit, type StoreBrief, type TemplateKey } from "./fit";
+import { fetchPage } from "./enrich";
+import {
+  DraftSchema,
+  FIT_SYSTEM,
+  FitSchema,
+  TEMPLATES,
+  draftProblems,
+  draftSystem,
+  draftUserPrompt,
+  hasBrokenLinks,
+  jsonFromText,
+  protectLinks,
+  restoreLinks,
+  situationOf,
+  storeBriefText,
+  type Draft,
+  type Fit,
+  type Situation,
+  type StoreBrief,
+  type TemplateKey,
+} from "./fit";
+import { detectFitmentApps } from "./store-match";
 
 /** One JSON answer from the free LLM (falls back to OpenRouter's free/cheap chain when it is not set). */
 export async function askJson<T>(system: string, user: string, schema: z.ZodType<T>, temperature: number): Promise<{ ok: true; data: T; model: string } | { ok: false; error: string }> {
@@ -35,6 +56,7 @@ type LeadData = Record<string, unknown> & {
   enrich?: { title?: string | null; siteName?: string | null; domain?: string; products?: StoreBrief["products"]; fitmentApps?: string[]; checks?: { tech?: { name: string }[] | null } };
   fit?: Fit & { at: string; model: string; attempts?: number };
   draft?: StoredDraft;
+  situation?: Situation;
 };
 
 export type StoredDraft = Draft & {
@@ -62,7 +84,7 @@ async function briefOf(p: OutreachTrackerRow): Promise<StoreBrief> {
     products: e.products ?? null,
     fitmentApps: e.fitmentApps ?? [],
     tech: (e.checks?.tech ?? []).map((t) => t.name),
-    reviews: reviews.map((r) => ({ app: r.appName ?? r.appHandle, appHandle: r.appHandle, rating: r.rating, usage: r.usage, body: r.body })),
+    reviews: reviews.map((r) => ({ app: r.appName ?? r.appHandle, appHandle: r.appHandle, rating: r.rating, usage: r.usage, body: r.body, reviewedOn: r.reviewedOn ? String(r.reviewedOn) : null })),
     hasEmail: !!p.contactEmail,
   };
 }
@@ -140,38 +162,54 @@ export async function qualifyLead(p: OutreachTrackerRow): Promise<QualifyOutcome
     await save(p, { leadStage: "not_fit", leadData: { ...data, fit } }, "Not a fit for GoFitment", `${fit.score}/100. ${fit.reasons.join(" ")}`);
     return { stage: "not_fit", note: fit.reasons[0] ?? "" };
   }
+  // What the store runs today, and whether GoFitment has a real reason to write.
+  const situation = await situationFor(brief, data);
+  if (situation.action === "hold") {
+    await save(p, { leadStage: "hold", leadData: { ...data, fit, situation } }, "Held back: no strong reason to write", situation.summary);
+    return { stage: "hold", note: situation.summary };
+  }
   if (!p.contactEmail) {
-    await save(p, { leadStage: "fit_no_email", leadData: { ...data, fit } }, `Fits GoFitment (${fit.score}/100), no email`, `${fit.reasons.join(" ")} No deliverable email on the site: contact by hand (contact form or social).`);
+    await save(p, { leadStage: "fit_no_email", leadData: { ...data, fit, situation } }, `Fits GoFitment (${fit.score}/100), no email`, `${fit.reasons.join(" ")} No deliverable email on the site: contact by hand (contact form or social).`);
     return { stage: "fit_no_email", note: "fits, no email" };
   }
 
-  const draft = await writeDraft(brief, fit);
+  const draft = await writeDraft(brief, fit, situation);
   if (!draft) {
-    await save(p, { leadStage: "check", leadData: { ...data, fit } }, `Fits GoFitment (${fit.score}/100), draft failed`, "The AI could not write a draft that passes the checks. Write one by hand or press Write again.");
+    await save(p, { leadStage: "check", leadData: { ...data, fit, situation } }, `Fits GoFitment (${fit.score}/100), draft failed`, `The AI could not write a draft that passes the checks (${lastDraftFailure || "no answer"}). Write one by hand or press Check again.`);
     return { stage: "check", note: "draft failed" };
   }
   await save(
     p,
-    { leadStage: "drafted", leadData: { ...data, fit, draft } },
+    { leadStage: "drafted", leadData: { ...data, fit, draft, situation } },
     `Draft ready (${fit.fit}, ${fit.score}/100)`,
-    `Template: ${draft.templateName}. Subject: ${draft.subject}${draft.renderError ? `\nHTML not rendered: ${draft.renderError}` : ""}`,
+    `${situation.summary}\nTemplate: ${draft.templateName}. Subject: ${draft.subject}${draft.renderError ? `\nHTML not rendered: ${draft.renderError}` : ""}`,
   );
   return { stage: "drafted", note: draft.subject };
 }
 
 /** Writes a draft; one retry when the first breaks a rule. Null when both fail. */
-export async function writeDraft(brief: StoreBrief, fit: Fit): Promise<StoredDraft | null> {
+export let lastDraftFailure = "";
+
+export async function writeDraft(brief: StoreBrief, fit: Fit, situation?: Situation): Promise<StoredDraft | null> {
   let extra = "";
-  for (let i = 0; i < 2; i++) {
-    const r = await askJson(draftSystem(), draftUserPrompt(brief, fit) + extra, DraftSchema, 0.5);
-    if (!r.ok) continue;
+  lastDraftFailure = "";
+  for (let i = 0; i < 3; i++) {
+    const r = await askJson(draftSystem(), draftUserPrompt(brief, fit, situation) + extra, DraftSchema, 0.5);
+    if (!r.ok) {
+      lastDraftFailure = `the AI did not answer (${r.error})`;
+      continue;
+    }
     const d = { ...r.data, body: r.data.body.trim(), heading: r.data.heading ?? null };
     const problems = draftProblems(d);
-    if (problems.length && i === 0) {
+    if (problems.length && i < 2) {
+      lastDraftFailure = problems.join("; ");
       extra = `\n\nYour previous draft broke these rules: ${problems.join("; ")}. Write it again and fix them.`;
       continue;
     }
-    if (problems.length) return null;
+    if (problems.length) {
+      lastDraftFailure = problems.join("; ");
+      return null;
+    }
     const rendered = await renderDraft(d, fit.template);
     return { ...d, template: fit.template, templateName: TEMPLATES[fit.template].name, html: rendered.html, renderError: rendered.error, problems, at: new Date().toISOString(), model: r.model };
   }
@@ -204,5 +242,37 @@ async function save(p: OutreachTrackerRow, patch: Parameters<typeof updateOutrea
     body,
     source: "pipeline",
     externalId: `qualify:${new Date().toISOString().slice(0, 16)}:${patch.leadStage}`,
+  });
+}
+
+/**
+ * Reads the storefront now (which YMM app runs, if any) and the catalogue
+ * size, then decides the store's situation. A site that cannot be read
+ * counts as "unknown", never as "removed".
+ */
+async function situationFor(brief: StoreBrief, data: LeadData): Promise<Situation> {
+  const domain = brief.domain ?? data.enrich?.domain ?? null;
+  let appsNow: string[] | null = null;
+  let catalogueCount: number | null = null;
+  if (domain) {
+    const home = await fetchPage(`https://${domain}/`);
+    if (home.ok && home.html.length > 20_000 && /shopify/i.test(home.html)) appsNow = detectFitmentApps(home.html);
+    const pj = await fetchPage(`https://${domain}/products.json?limit=250`);
+    if (pj.ok) {
+      try {
+        catalogueCount = ((JSON.parse(pj.html) as { products?: unknown[] }).products ?? []).length;
+      } catch {
+        catalogueCount = null;
+      }
+    }
+  }
+  // Product types and the site title only: "steering wheel cover" is not a wheel store.
+  const words = [...(brief.products?.types ?? []), brief.siteTitle ?? ""].join(" ").replace(/steering wheels?/gi, "");
+  return situationOf({
+    reviews: brief.reviews.map((r) => ({ appHandle: r.appHandle, app: r.app, rating: r.rating, reviewedOn: r.reviewedOn ?? null, usage: r.usage })),
+    appsNow,
+    catalogueCount,
+    sellsWheels: /\b(wheels?|rims?|tyres?|tires?)\b/i.test(words),
+    now: new Date(),
   });
 }

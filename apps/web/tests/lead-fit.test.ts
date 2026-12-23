@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { hasBrokenLinks, protectLinks, restoreLinks, DraftSchema, FitSchema, LISTING_URL, TEMPLATES, draftProblems, draftUserPrompt, jsonFromText, storeBriefText, type StoreBrief } from "../lib/leads/fit";
+import { situationOf, situationBrief, hasBrokenLinks, protectLinks, restoreLinks, DraftSchema, FitSchema, LISTING_URL, TEMPLATES, draftProblems, draftUserPrompt, jsonFromText, storeBriefText, type StoreBrief } from "../lib/leads/fit";
 
 const good = {
   subject: "A YMM parts search for Thyrm",
@@ -81,4 +81,56 @@ test("the listing link survives the template's linkify", () => {
   assert.equal(html, `<p>Learn more at <a href="${LISTING_URL}" style="color:#E85D04;text-decoration:underline">apps.shopify.com/gofitment</a>. Thanks</p>`);
   assert.equal(hasBrokenLinks(html), false);
   assert.equal(hasBrokenLinks('<a href="https://apps.<a href="https://shopify.com/gofitment"" style="x">'), true);
+});
+
+const now = new Date("2026-12-24T12:00:00Z");
+const es = (rating: number, reviewedOn = "2024-03-01") => ({ appHandle: "easysearch", app: "EasySearch YMM Year Make Model", rating, reviewedOn, usage: "24 days using the app" });
+
+test("happy long-time EasySearch user who still runs it: no email", () => {
+  const s = situationOf({ reviews: [es(5)], appsNow: ["EasySearch YMM"], catalogueCount: 250, sellsWheels: false, now });
+  assert.equal(s.kind, "happy");
+  assert.equal(s.action, "hold");
+  assert.equal(s.monthsSinceReview, 34);
+  assert.match(s.summary, /about 3 years ago/);
+});
+
+test("happy user with a small catalogue: write, only about the free plan", () => {
+  const s = situationOf({ reviews: [es(5)], appsNow: ["EasySearch YMM"], catalogueCount: 60, sellsWheels: false, now });
+  assert.equal(s.action, "write");
+  assert.deepEqual(s.hooks, ["small_catalogue"]);
+  assert.match(situationBrief(s, "x.com"), /Free plan/);
+});
+
+test("reviewed a YMM app, storefront has none now: removed, top priority", () => {
+  const s = situationOf({ reviews: [es(5)], appsNow: [], catalogueCount: 250, sellsWheels: false, now });
+  assert.equal(s.kind, "removed");
+  assert.equal(s.action, "write");
+  assert.ok(s.priority >= 90);
+});
+
+test("unreadable storefront is never 'removed'", () => {
+  const s = situationOf({ reviews: [es(5)], appsNow: null, catalogueCount: null, sellsWheels: false, now });
+  assert.equal(s.kind, "happy");
+  assert.equal(s.action, "hold");
+});
+
+test("moved to another app: hold; low rating: write; GoFitment already there: hold", () => {
+  assert.equal(situationOf({ reviews: [es(5)], appsNow: ["PartsFinder"], catalogueCount: 250, sellsWheels: false, now }).kind, "switched");
+  const u = situationOf({ reviews: [es(2)], appsNow: ["EasySearch YMM"], catalogueCount: 250, sellsWheels: false, now });
+  assert.equal(u.kind, "unhappy");
+  assert.equal(u.action, "write");
+  assert.equal(situationOf({ reviews: [es(5)], appsNow: ["GoFitment"], catalogueCount: 250, sellsWheels: false, now }).kind, "customer");
+});
+
+test("no YMM review and no search on the site: onboarding", () => {
+  const s = situationOf({ reviews: [{ app: "Easy Specs", appHandle: "easy-specs", rating: 5, reviewedOn: "2025-01-01", usage: null }], appsNow: [], catalogueCount: 250, sellsWheels: false, now });
+  assert.equal(s.kind, "no_ymm");
+  assert.equal(s.action, "write");
+});
+
+test("observations about the store are fine; review or rival tells are not", () => {
+  const body = (first: string) => `${first}\n\nGoFitment adds a Year/Make/Model search so shoppers pick their vehicle and see only parts that fit. The Free plan covers 100 products, and I set up the first import from your file myself.\n\nWould it help if I set it up this week?`;
+  assert.deepEqual(draftProblems({ subject: "Vehicle search for DaShield", heading: null, body: body("Hi DaShield team,\n\nI noticed your store has no vehicle search right now, so shoppers have to check fit by hand.") }), []);
+  assert.ok(draftProblems({ subject: "x y z", heading: null, body: body("Hi,\n\nI noticed you uninstalled your old search app last year and wanted to reach out.") }).includes("mentions reading their review"));
+  assert.ok(draftProblems({ subject: "x y z", heading: null, body: body("Hi,\n\nUnlike EasySearch, GoFitment is simple and works well for stores like yours.") }).includes("names another app"));
 });

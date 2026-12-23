@@ -7,14 +7,32 @@ import { z } from "zod";
  * tests/lead-fit.test.ts.
  */
 
-/** Only these facts may appear in an email. Checked against the live listing and billing code, Dec 2026. */
+/**
+ * Only these facts may appear in an email. From GoFitment's own App Store
+ * listing and billing code (checked 24 Dec 2026).
+ */
 export const GOFITMENT_FACTS = [
   "GoFitment is a Shopify app that adds a Year/Make/Model (YMM) parts search to the store, so shoppers pick their vehicle and see only parts that fit.",
-  "It can show a 'fits your vehicle' badge and a fitment table on product pages.",
-  "Fitment data can be imported from a CSV file.",
+  "It shows a 'fits your vehicle' badge and a fitment table on product pages.",
+  "Fitment data is imported from a CSV file, or from FTP with a scheduled auto-sync (useful for supplier feeds that change). It maps vehicle data to product variants.",
+  "The search widget can be styled to match the store in an editor.",
+  "A search analytics dashboard shows which vehicles shoppers search for most.",
+  "It was built with wheel and tire stores in mind.",
   "There is a Free plan (100 products with fitment, 1,000 searches a month). Paid plans start at $19 a month, with a 14-day free trial.",
+  "Arif (the founder) personally sets up the first fitment import for a new store if they send their file.",
   "Listing: https://apps.shopify.com/gofitment",
 ] as const;
+
+/**
+ * What rival apps say about themselves on their own App Store listings
+ * (checked 24 Dec 2026). Used only to decide whether GoFitment has a real,
+ * honest reason for a store that already uses one; never to attack them.
+ */
+export const RIVALS: Record<string, { label: string; paidFrom: number | null; freePlan: boolean; ftpSync: boolean; searchAnalytics: boolean; notes: string }> = {
+  easysearch: { label: "EasySearch YMM", paidFrom: 19, freePlan: false, ftpSync: false, searchAnalytics: false, notes: "Built for Shopify; $19/month, unlimited products; CSV import, Turn 14 and Slingshot sync; My Garage; fitment table; 24/7 support and setup help." },
+  vfitz: { label: "vFitz", paidFrom: null, freePlan: false, ftpSync: false, searchAnalytics: false, notes: "Built-in vehicle database plus CSV; fit badge and vehicle chart; cart fit check; My Garage on the 100K plan and up." },
+  "autofit-ai-year-make-model": { label: "AutoFit AI", paidFrom: null, freePlan: false, ftpSync: false, searchAnalytics: false, notes: "YMM plus VIN and number-plate lookup; AI chat assistant; My Garage; CSV import." },
+};
 
 export const LISTING_URL = "https://apps.shopify.com/gofitment";
 
@@ -29,6 +47,118 @@ export const TEMPLATES = {
   news: { id: "a825216e-83de-4692-8fb9-ae51017f72a5", name: "Product news (wheel)", when: "store sells wheels, tyres or rims" },
 } as const;
 export type TemplateKey = keyof typeof TEMPLATES;
+
+// ─── The store's situation: decides whether we write at all, and what ──
+
+export type SituationKind = "customer" | "removed" | "unhappy" | "happy" | "switched" | "uses_other" | "no_ymm";
+export type Hook = "small_catalogue" | "wheels_supplier_feed";
+
+export type Situation = {
+  kind: SituationKind;
+  /** Write an email (with this angle) or hold the store back. */
+  action: "write" | "hold";
+  /** Plain-English summary for the owner. */
+  summary: string;
+  /** The YMM app they reviewed (App Store handle) and what we know about that review. */
+  reviewedApp: string | null;
+  rating: number | null;
+  reviewedOn: string | null;
+  /** Months between the review and today. */
+  monthsSinceReview: number | null;
+  /** YMM apps on their storefront now; null when the site could not be read. */
+  appsNow: string[] | null;
+  hooks: Hook[];
+  /** 0-100: who is worth writing to first. */
+  priority: number;
+  at: string;
+};
+
+export type SituationInput = {
+  reviews: { appHandle?: string; app: string; rating: number | null; reviewedOn: string | null; usage: string | null }[];
+  appsNow: string[] | null;
+  /** Products in the catalogue (capped at 250) when /products.json could be read. */
+  catalogueCount: number | null;
+  sellsWheels: boolean;
+  now: Date;
+};
+
+const RIVAL_LABEL_RE: Record<string, RegExp> = { easysearch: /easysearch/i, vfitz: /vfitz/i, "autofit-ai-year-make-model": /autofit/i };
+
+const months = (from: string | null, now: Date) => {
+  if (!from) return null;
+  const d = new Date(from);
+  return Number.isNaN(d.getTime()) ? null : Math.max(0, Math.round((now.getTime() - d.getTime()) / (30.44 * 86400_000)));
+};
+const ageText = (m: number | null) => (m == null ? "at an unknown date" : m < 12 ? `${m} month${m === 1 ? "" : "s"} ago` : `about ${Math.round(m / 6) / 2} years ago`);
+
+/**
+ * Where a store stands, from its App Store review and what its storefront
+ * runs today. A store that is happy with a rival app and still runs it gets
+ * no email unless GoFitment has a concrete, honest reason for it (a small
+ * catalogue the free plan covers, or a wheel/tyre store with a supplier
+ * feed GoFitment can sync over FTP). Pure; tested.
+ */
+export function situationOf(i: SituationInput): Situation {
+  const ymm = i.reviews.filter((r) => isYmmApp(`${r.appHandle ?? ""} ${r.app}`)).sort((a, b) => (b.reviewedOn ?? "").localeCompare(a.reviewedOn ?? ""));
+  const rv = ymm[0] ?? null;
+  const handle = rv ? (rv.appHandle ?? rv.app).toLowerCase() : null;
+  const rival = handle ? RIVALS[handle] : undefined;
+  const label = rival?.label ?? rv?.app ?? null;
+  const apps = i.appsNow;
+  const theirs = apps && handle ? apps.filter((a) => (RIVAL_LABEL_RE[handle] ?? /$^/).test(a)) : [];
+  const others = apps ? apps.filter((a) => !/gofitment/i.test(a) && !theirs.includes(a)) : [];
+  const m = months(rv?.reviewedOn ?? null, i.now);
+  const base = { reviewedApp: handle, rating: rv?.rating ?? null, reviewedOn: rv?.reviewedOn ?? null, monthsSinceReview: m, appsNow: apps, at: i.now.toISOString() };
+  const hooks: Hook[] = [];
+  const paysForRival = rival ? rival.paidFrom != null || !rival.freePlan : true;
+  if (i.catalogueCount != null && i.catalogueCount > 0 && i.catalogueCount <= 100 && paysForRival) hooks.push("small_catalogue");
+  if (i.sellsWheels && !(rival?.ftpSync ?? false)) hooks.push("wheels_supplier_feed");
+  const usage = rv?.usage ? ` (${rv.usage} at the time)` : "";
+
+  if (apps?.some((a) => /gofitment/i.test(a))) return { ...base, kind: "customer", action: "hold", hooks, priority: 0, summary: "GoFitment already runs on their storefront." };
+
+  if (rv) {
+    const review = `Reviewed ${label} ${rv.rating ?? "?"}★ ${ageText(m)}${usage}.`;
+    if (apps && !apps.length)
+      return { ...base, kind: "removed", action: "write", hooks, priority: 90, summary: `${review} Their storefront has no vehicle search now: the app was removed.` };
+    if (others.length && !theirs.length)
+      return { ...base, kind: "switched", action: "hold", hooks, priority: 15, summary: `${review} They have since moved to ${others.join(", ")}. Not worth a cold email now.` };
+    if ((rv.rating ?? 5) <= 3)
+      return { ...base, kind: "unhappy", action: "write", hooks, priority: 80, summary: `${review} ${theirs.length ? `Still runs ${label}.` : apps ? "" : "Could not read the storefront."}`.trim() };
+    const still = theirs.length ? `Still runs ${label}` : "Storefront could not be read; probably still runs it";
+    if (hooks.length)
+      return { ...base, kind: "happy", action: "write", hooks, priority: 45, summary: `${review} ${still}. Write only about: ${hooks.map(hookText).join("; ")}.` };
+    return { ...base, kind: "happy", action: "hold", hooks, priority: 10, summary: `${review} ${still}, happily. GoFitment has nothing they lack (${rival?.notes ?? "same core features"}), so no email.` };
+  }
+
+  if (apps?.length) {
+    if (hooks.length) return { ...base, kind: "uses_other", action: "write", hooks, priority: 40, summary: `Runs ${apps.join(", ")}. Write only about: ${hooks.map(hookText).join("; ")}.` };
+    return { ...base, kind: "uses_other", action: "hold", hooks, priority: 10, summary: `Already runs ${apps.join(", ")} and GoFitment has no clear reason to offer, so no email.` };
+  }
+  return { ...base, kind: "no_ymm", action: "write", hooks, priority: apps ? 70 : 50, summary: apps ? "No vehicle search on the storefront." : "Storefront could not be read for a vehicle search." };
+}
+
+export function hookText(h: Hook): string {
+  return h === "small_catalogue" ? "a catalogue of 100 products or fewer, which GoFitment's Free plan covers at no cost" : "a wheel/tyre store: GoFitment can pull a supplier's fitment file over FTP on a schedule";
+}
+
+/** What the email must be about, per situation. Fed to the draft prompt. */
+export function situationBrief(s: Situation, domain: string | null): string {
+  const site = domain ?? "their store";
+  switch (s.kind) {
+    case "removed":
+      return `SITUATION: ${site} has no Year/Make/Model search on its storefront right now, though it sells vehicle parts. Open with that observation (you looked at the store). Then: GoFitment can bring one back quickly; the Free plan or 14-day trial; Arif sets up the first import from their file. Do not mention any app they used before.${(s.rating ?? 5) <= 3 ? " Their old tool disappointed them (see the review text: e.g. empty vehicle data, price, support). Speak to that worry in general words, without saying how you know: e.g. you load their fitment data with them so the search is not empty, and the Free plan costs nothing." : ""}`;
+    case "unhappy":
+      return `SITUATION: they had problems with the fitment app they use (see the review text for what went wrong). Without mentioning any review or that app's name, write about that kind of problem: offer what GoFitment does about it using only the facts (e.g. Arif sets up the first import personally; FTP auto-sync; free plan). Do not promise anything else.`;
+    case "happy":
+    case "uses_other":
+      return `SITUATION: they already have a working vehicle search and are happy with it. Do NOT pitch switching in general. Write ONLY about this concrete reason: ${s.hooks.map(hookText).join("; ")}. Be modest: "if that is useful", "worth a look when you next review your apps". Never criticise their current app.`;
+    case "no_ymm":
+      return `SITUATION: no vehicle search was found on ${site}. Explain in one line how a Year/Make/Model search helps their shoppers find parts that fit, then the Free plan / trial and Arif setting up the first import.`;
+    default:
+      return "SITUATION: do not write.";
+  }
+}
 
 export const FitSchema = z.object({
   sellsVehicleParts: z.boolean(),
@@ -57,7 +187,7 @@ export type StoreBrief = {
   products: { count?: number; sample?: string[]; types?: string[]; vendors?: string[] } | null;
   fitmentApps: string[];
   tech: string[];
-  reviews: { app: string; appHandle?: string; rating: number | null; usage: string | null; body: string | null }[];
+  reviews: { app: string; appHandle?: string; rating: number | null; usage: string | null; body: string | null; reviewedOn?: string | null }[];
   hasEmail: boolean;
 };
 
@@ -77,7 +207,7 @@ export function storeBriefText(b: StoreBrief): string {
     `Other tools on the site: ${b.tech.slice(0, 12).join(", ") || "unknown"}`,
     ...b.reviews.map(
       (r, i) =>
-        `App Store review ${i + 1} (public, written by this store about the app "${r.app}", ${isYmmApp(`${r.appHandle ?? ""} ${r.app}`) ? "a Year/Make/Model fitment app" : "NOT a fitment app (e.g. spec tables or comparison)"}): ${r.rating ?? "?"} of 5 stars${r.usage ? `, ${r.usage}` : ""}. Text: """${clip(r.body, 700) || "(no text)"}"""`,
+        `App Store review ${i + 1} (public, written by this store about the app "${r.app}", ${isYmmApp(`${r.appHandle ?? ""} ${r.app}`) ? "a Year/Make/Model fitment app" : "NOT a fitment app (e.g. spec tables or comparison)"}): ${r.rating ?? "?"} of 5 stars${r.reviewedOn ? `, written ${r.reviewedOn}` : ""}${r.usage ? `, ${r.usage}` : ""}. Text: """${clip(r.body, 700) || "(no text)"}"""`,
     ),
   ];
   return lines.join("\n");
@@ -102,7 +232,8 @@ Rules:
 ${GOFITMENT_FACTS.map((f) => `  * ${f}`).join("\n")}
 - At most one link, and only ${LISTING_URL}.
 - Do not say you read their review or that you track them. You may say you work with stores that sell parts like theirs.
-- If they already use another YMM app, do not attack it; offer GoFitment as an option worth comparing (free plan, trial).
+- Follow the SITUATION line exactly: it says what this email is about. Never criticise another app.
+- The first sentence must be about their store (what you saw on it), not about GoFitment.
 - End with one easy question. Do not sign the email (the template adds the signature, opt-out line and address).
 - No "guarantee", "unlimited", "best", "#1", or percentages.
 - Subject: under 60 characters, plain, no clickbait, no emoji.
@@ -110,12 +241,14 @@ ${GOFITMENT_FACTS.map((f) => `  * ${f}`).join("\n")}
 Answer JSON: {"subject":string,"heading":string|null,"body":string}`;
 }
 
-export function draftUserPrompt(b: StoreBrief, fit: Fit): string {
-  return `${storeBriefText(b)}\n\nQualification: ${fit.fit} (${fit.score}/100). Current tool: ${fit.currentTool ?? "none"}. Angle: ${fit.angle}\nWrite the email.`;
+export function draftUserPrompt(b: StoreBrief, fit: Fit, situation?: Situation): string {
+  return `${storeBriefText(b)}\n\nQualification: ${fit.fit} (${fit.score}/100). Current tool: ${fit.currentTool ?? "none"}. Angle: ${fit.angle}${situation ? `\n${situationBrief(situation, b.domain)}` : ""}\nWrite the email.`;
 }
 
 const BANNED = /\b(guarantee[ds]?|unlimited|number one|best[- ]in)\b|#1\b|\d+\s?%/i;
-const REVIEW_TELL = /\b(your|the) review\b|\byou (wrote|reviewed|left a review)\b|\bI (saw|read|noticed) (your|that you)/i;
+// "I noticed your store has no vehicle search" is fine (it is on their site); "I read your review" is not.
+const REVIEW_TELL = /\b(your|the|their) (app store )?(review|rating)s?\b|\byou (wrote|reviewed|rated|left a review)\b|\bI (saw|read|noticed) (that )?you (wrote|reviewed|rated|left|tried|used|uninstalled|removed)\b/i;
+const RIVAL_NAME = /\b(easy ?search|vfitz|autofit|convermax|parts? ?finder|searchauto)\b/i;
 
 /** Checks a draft before the owner sees it. Returns problems; empty means it may be shown. */
 export function draftProblems(d: Draft): string[] {
@@ -125,6 +258,7 @@ export function draftProblems(d: Draft): string[] {
   if (d.subject.length > 70) p.push("subject too long");
   if (BANNED.test(`${d.subject} ${d.body}`)) p.push("uses a banned claim (guarantee, unlimited, best, percentage)");
   if (REVIEW_TELL.test(d.body)) p.push("mentions reading their review");
+  if (RIVAL_NAME.test(`${d.subject} ${d.body}`)) p.push("names another app");
   const links = d.body.match(/https?:\/\/[^\s)>\]]+/g) ?? [];
   const bad = links.filter((l) => l.replace(/[.,;:!?]+$/, "") !== LISTING_URL);
   if (bad.length) p.push(`link not allowed: ${bad[0]}`);

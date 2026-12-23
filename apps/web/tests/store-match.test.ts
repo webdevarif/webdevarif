@@ -126,3 +126,10 @@ https://wa.me/447000000 https://x.com/mmxperf logo.png`);
   assert.ok(!r.websites.some((w) => /google|shopify\.com|wa\.me|mmxperformance\.co\.uk\./.test(w.replace("myshopify.com", ""))));
   assert.deepEqual(parsePastedLinks("nothing useful here").websites, []);
 });
+
+test("detects vFitz, PartsFinder, AutoFit and unnamed YMM forms", () => {
+  assert.deepEqual(detectFitmentApps('<script src="https://vfitz.tirewheelconnect.com/whapi/shopify/faceshop/js"></script>'), ["vFitz"]);
+  assert.deepEqual(detectFitmentApps('<script src="https://cdn.partsfindersoftware.com/x.js"></script>'), ["PartsFinder"]);
+  assert.deepEqual(detectFitmentApps('<div data-ymm-init="1"></div>'), ["Other YMM search"]);
+  assert.deepEqual(detectFitmentApps("<p>no search here</p>"), []);
+});

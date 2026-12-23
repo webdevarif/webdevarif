@@ -207,11 +207,16 @@ export function detectFitmentApps(html: string): string[] {
   const checks: [string, RegExp][] = [
     ["Convermax", /convermax/i],
     ["EasySearch YMM", /easysearch|ymm-easysearch|esymm/i],
-    ["PartFinder", /partfinder|part-finder/i],
+    ["vFitz", /vfitz|tirewheelconnect/i],
+    ["AutoFit AI", /autofitai|autofit-ai/i],
+    ["PartsFinder", /partsfinder|partfinder|part-finder/i],
     ["SearchAuto YMM", /searchauto|search-auto-ymm/i],
+    ["Carthike", /carthike/i],
     ["GoFitment", /gofitment/i],
   ];
   for (const [name, re] of checks) if (re.test(html)) found.push(name);
+  // A Year/Make/Model form from an app we do not know by name.
+  if (!found.length && /data-ymm-|class="[^"]*\bymm[-_]|gf-ymm-|id="ymm/i.test(html)) found.push("Other YMM search");
   return found;
 }
 

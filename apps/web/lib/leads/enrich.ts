@@ -50,7 +50,7 @@ const CONTACT_PATHS = ["/pages/contact", "/pages/contact-us", "/policies/contact
 
 type Page = { ok: true; status: number; finalUrl: string; html: string } | { ok: false; status: number | "network" | "timeout"; finalUrl: string | null };
 
-async function fetchPage(url: string): Promise<Page> {
+export async function fetchPage(url: string): Promise<Page> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {

@@ -56,6 +56,7 @@ export const LEAD_STAGE_LABEL: Record<string, string> = {
   sent: "Email sent",
   send_failed: "Sending failed",
   following_up: "Sending follow-up",
+  hold: "Held back",
   followup_failed: "Follow-up failed",
   ended: "Sequence ended",
 };
@@ -74,6 +75,7 @@ export type LeadFindings = {
   domainLine: string | null;
   speed: number | null;
   fit: { fit: string; score: number; reasons: string[]; angle: string; currentTool: string | null } | null;
+  situation: { kind: string; action: string; summary: string; priority: number } | null;
   draft: { subject: string; body: string; html: string | null; templateName: string; problems: string[]; renderError: string | null; edited: boolean } | null;
 };
 
@@ -97,7 +99,13 @@ export function leadFindings(r: Pick<OutreachTrackerRow, "leadStage" | "leadData
       : null,
     ...checksOf(e.checks),
     ...fitOf(r.leadData),
+    situation: situationView(r.leadData),
   };
+}
+
+function situationView(raw: unknown): LeadFindings["situation"] {
+  const s = ((raw ?? {}) as { situation?: { kind?: string; action?: string; summary?: string; priority?: number } }).situation;
+  return s?.kind ? { kind: s.kind, action: s.action ?? "write", summary: s.summary ?? "", priority: Number(s.priority ?? 0) } : null;
 }
 
 function fitOf(raw: unknown): Pick<LeadFindings, "fit" | "draft"> {

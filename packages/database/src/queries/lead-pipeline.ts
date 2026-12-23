@@ -101,3 +101,22 @@ export async function claimFitRetry(): Promise<OutreachTrackerRow | null> {
     return row ?? null;
   });
 }
+
+/**
+ * Drafts written before the situation check (no "situation" in lead_data),
+ * not approved, not edited by the owner and never sent: back to the fit
+ * check so they are judged and written again. A few per run.
+ */
+export async function requeueDraftsWithoutSituation(limit: number): Promise<number> {
+  const rows = await db
+    .update(outreachTracker)
+    .set({ leadStage: "enriched", updatedAt: new Date() })
+    .where(
+      sql`${outreachTracker.id} in (select id from ${outreachTracker} where ${outreachTracker.leadStage} in ('drafted', 'fit_no_email', 'check') and ${outreachTracker.status} = 'draft'
+        and ${outreachTracker.leadData} ? 'fit' and not (${outreachTracker.leadData} ? 'situation')
+        and coalesce(${outreachTracker.leadData} -> 'draft' ->> 'editedByOwner', 'false') <> 'true'
+        order by ${outreachTracker.updatedAt} limit ${limit} for update skip locked)`,
+    )
+    .returning({ id: outreachTracker.id });
+  return rows.length;
+}

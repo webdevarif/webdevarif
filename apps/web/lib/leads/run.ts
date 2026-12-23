@@ -1,6 +1,6 @@
 import "server-only";
 
-import { claimFitRetry, claimLeadsAtStage, logActivity, updateOutreach, type OutreachTrackerRow } from "@kit/database";
+import { claimFitRetry, claimLeadsAtStage, logActivity, requeueDraftsWithoutSituation, updateOutreach, type OutreachTrackerRow } from "@kit/database";
 
 import { enrichFromPaste, enrichLead, searchesLeft } from "./enrich";
 import { qualifyLead, repairBrokenDrafts } from "./qualify";
@@ -13,7 +13,7 @@ import { qualifyLead, repairBrokenDrafts } from "./qualify";
  */
 let running = false;
 
-export type LeadRunResult = { processed: number; found: number; withEmail: number; notFound: number; waiting: number; qualified: number; drafted: number; notFit: number; repaired?: number; costUsd: number; seconds: number; skipped?: string };
+export type LeadRunResult = { processed: number; found: number; withEmail: number; notFound: number; waiting: number; qualified: number; drafted: number; notFit: number; repaired?: number; requeued?: number; costUsd: number; seconds: number; skipped?: string };
 
 export async function runLeadFinder(opts: { limit: number; budgetMs: number }): Promise<LeadRunResult> {
   const started = Date.now();
@@ -24,6 +24,8 @@ export async function runLeadFinder(opts: { limit: number; budgetMs: number }): 
   let retried = 0;
   try {
     res.repaired = await repairBrokenDrafts(10).catch(() => 0);
+    // Drafts written before the situation check are judged and written again.
+    res.requeued = await requeueDraftsWithoutSituation(8).catch(() => 0);
     while (res.processed < opts.limit && Date.now() - started < opts.budgetMs) {
       const today = new Date().toISOString().slice(0, 10);
       const left = await searchesLeft(today);

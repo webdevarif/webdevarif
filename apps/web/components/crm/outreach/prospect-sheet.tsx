@@ -306,6 +306,7 @@ const STAGE_TONE: Record<string, string> = {
   send_failed: "bg-[#fdecec] text-[#b42318]",
   approved: "bg-[#e6f6ec] text-[#15803d]",
   not_fit: "bg-[#f0f0ec] text-[#8a8a82]",
+  hold: "bg-[#f0f0ec] text-[#8a8a82]",
   rejected: "bg-[#fdecec] text-[#b42318]",
   fit_no_email: "bg-[#fff6e5] text-[#a16207]",
   enriched: "bg-[#e6f6ec] text-[#15803d]",
@@ -486,6 +487,15 @@ function ReviewSection({ reviews }: { reviews: ProspectReview[] }) {
 
 const FIT_TONE: Record<string, string> = { good: "bg-[#e6f6ec] text-[#15803d]", maybe: "bg-[#fff6e5] text-[#a16207]", no: "bg-[#f0f0ec] text-[#8a8a82]" };
 const FIT_LABEL: Record<string, string> = { good: "Good fit", maybe: "Maybe", no: "Not a fit" };
+const SITUATION_LABEL: Record<string, string> = {
+  removed: "Removed their vehicle search",
+  unhappy: "Unhappy with their app",
+  happy: "Happy with their app",
+  switched: "Moved to another app",
+  uses_other: "Has a vehicle search",
+  no_ymm: "No vehicle search",
+  customer: "Already a customer",
+};
 
 /** The AI's fit check: does this store need GoFitment, and why. */
 function FitSection({ lead, pending, onRewrite }: { lead: LeadFindings; pending: boolean; onRewrite: () => void }) {
@@ -510,6 +520,12 @@ function FitSection({ lead, pending, onRewrite }: { lead: LeadFindings; pending:
           <li key={r}>{r}</li>
         ))}
       </ul>
+      {lead.situation ? (
+        <p className={cn("mt-2 rounded-[7px] px-2.5 py-1.5", lead.situation.action === "hold" ? "bg-[#f0f0ec]" : "bg-[#fff1e9]")}>
+          <span className="font-semibold">{SITUATION_LABEL[lead.situation.kind] ?? lead.situation.kind}. </span>
+          {lead.situation.summary}
+        </p>
+      ) : null}
       {f.currentTool ? <p className="mt-1.5"><span className="text-muted-foreground">Uses now </span>{f.currentTool}</p> : null}
       {f.angle ? <p className="mt-1"><span className="text-muted-foreground">Angle </span>{f.angle}</p> : null}
     </section>
