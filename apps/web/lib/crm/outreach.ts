@@ -32,10 +32,18 @@ export const STATUS_LABEL: Record<string, string> = {
 };
 export const EVENT_KINDS = ["sent", "reply", "followup", "note", "call", "meeting"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
-type Source = "manual" | "hermes" | "mcp" | "email";
+type Source = "manual" | "hermes" | "mcp" | "email" | "extension";
 
 const RANK: Record<string, number> = { draft: 0, sent: 1, opened: 1, ghosted: 1, replied: 2, interested: 3, won: 4, lost: 4 };
 const FOLLOW: Partial<Record<ProspectStatus, number>> = { sent: 3, interested: 2, ghosted: 7 };
+/** "review:spec-compare" → "Review of spec-compare"; other sources as typed. */
+export function sourceLabel(source: string | null | undefined): string | null {
+  if (!source) return null;
+  return source.startsWith("review:") ? `Review of ${source.slice(7)}` : source;
+}
+/** Second line for a prospect with no contact yet: where it came from and its country. */
+export const originLine = (r: Pick<OutreachTrackerRow, "source" | "country">) =>
+  [sourceLabel(r.source), r.country].filter(Boolean).join(" · ");
 export const who = (r: OutreachTrackerRow) => r.companyName ?? r.contactName ?? r.contactEmail ?? "Prospect";
 const followAt = (days: number) => dhakaInstant(addDays(today(), days), "10:00");
 const actSource = (s: Source) => (s === "email" ? "system" : s);

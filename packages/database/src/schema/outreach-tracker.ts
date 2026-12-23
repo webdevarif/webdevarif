@@ -3,6 +3,7 @@ import {
   index,
   uniqueIndex,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -66,6 +67,17 @@ export const outreachTracker = pgTable(
     notes: text("notes"),
     tags: text("tags"), // comma-separated for simplicity
 
+    /** Country as the prospect shows it (App Store review, site footer). */
+    country: varchar("country", { length: 80 }),
+    /**
+     * Where an automatically found lead stands in the hands-free pipeline:
+     * collected → enriched | no_site | not_shopify → qualified | not_fit →
+     * drafted → approved. Null for prospects added by hand.
+     */
+    leadStage: varchar("lead_stage", { length: 24 }),
+    /** What the pipeline found: domains, socials, emails, evidence. */
+    leadData: jsonb("lead_data").$type<Record<string, unknown>>(),
+
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -80,6 +92,7 @@ export const outreachTracker = pgTable(
     index("outreach_tracker_next_follow_up_idx").on(table.nextFollowUpAt),
     index("outreach_tracker_priority_idx").on(table.priority),
     index("outreach_tracker_created_at_idx").on(table.createdAt),
+    index("outreach_tracker_lead_stage_idx").on(table.userId, table.leadStage),
   ]
 );
 
@@ -110,7 +123,7 @@ export const outreachEvents = pgTable(
     fromStatus: varchar("from_status", { length: 50 }),
     toStatus: varchar("to_status", { length: 50 }),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
-    /** manual | hermes | mcp | email */
+    /** manual | hermes | mcp | email | extension */
     source: varchar("source", { length: 12 }).notNull().default("manual"),
     externalId: varchar("external_id", { length: 200 }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

@@ -42,6 +42,12 @@ export const API_SCOPES = [
     description: "Add and update tracks, releases, chapters, tasks and notes; import CHANGELOG.md.",
   },
   {
+    id: "outreach:import",
+    label: "Outreach — Import",
+    description:
+      "Lets the browser extension add App Store reviews you collect as outreach prospects. Nothing else.",
+  },
+  {
     id: "summary:read",
     label: "Project Summary",
     description:

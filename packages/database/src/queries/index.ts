@@ -20,6 +20,7 @@ export * from "./resumes";
 export * from "./user-profiles";
 export * from "./social-posts";
 export * from "./outreach-tracker";
+export * from "./app-store-reviews";
 export * from "./english-drills";
 export * from "./tracker";
 export * from "./tracker-analytics";

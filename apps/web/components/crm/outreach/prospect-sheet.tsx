@@ -60,7 +60,7 @@ const KINDS = [
   { id: "note", label: "Note" },
 ] as const;
 
-const SOURCE: Record<string, string> = { manual: "you", hermes: "Hermes", mcp: "Hermes", email: "email" };
+const SOURCE: Record<string, string> = { manual: "you", hermes: "Hermes", mcp: "Hermes", email: "email", extension: "Cockpit extension" };
 const dhakaDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
 const dhakaTime = () => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
 const when = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dhaka" }).format(new Date(iso));

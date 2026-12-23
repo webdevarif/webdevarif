@@ -29,6 +29,7 @@ export * from "./resumes";
 export * from "./user-profiles";
 export * from "./social-posts";
 export * from "./outreach-tracker";
+export * from "./app-store-reviews";
 export * from "./english-drills";
 export * from "./tracked-sites";
 export * from "./track-sessions";

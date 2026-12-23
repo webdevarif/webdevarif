@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cockpit</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<header class="top">
+  <img src="icons/48.png" alt="" class="logo">
+  <div class="brand">
+    <strong>Cockpit</strong>
+    <span id="conn" class="conn off">Not connected</span>
+  </div>
+  <button id="openSettings" class="btn btn-sm ghost" title="Connection settings">Settings</button>
+</header>
+
+<main>
+  <section id="settingsCard" class="card" hidden>
+    <h2>Connect your CRM</h2>
+    <p class="hint">In the CRM open API keys, create a key with only <b>Outreach — Import</b>, and paste it here.</p>
+    <label class="field-label" for="crmUrl">CRM address</label>
+    <select id="crmUrl" class="field"></select>
+    <label class="field-label" for="apiKey">API key</label>
+    <input id="apiKey" class="field" type="password" autocomplete="off" placeholder="tm_…">
+    <div class="row">
+      <button id="saveSettings" class="btn primary">Save and test</button>
+      <button id="cancelSettings" class="btn ghost">Cancel</button>
+    </div>
+    <p id="settingsMsg" class="msg" hidden></p>
+  </section>
+
+  <section id="collectCard" class="card" hidden>
+    <h2>Collect reviews</h2>
+    <div id="appBox" class="appbox">
+      <div class="muted">No app found in this tab.</div>
+    </div>
+    <label class="field-label" for="manual">Or paste an App Store link</label>
+    <input id="manual" class="field" placeholder="https://apps.shopify.com/app-name">
+    <label class="field-label" for="workspace">Add prospects to</label>
+    <select id="workspace" class="field"></select>
+    <button id="startBtn" class="btn primary wide" disabled>Collect reviews</button>
+    <p class="hint">One page about every 30 to 60 seconds, in a background tab. It stops by itself at the last page, at reviews you already have, at a captcha, or after <span id="cap">80</span> pages a day.</p>
+  </section>
+
+  <section id="jobCard" class="card" hidden>
+    <div class="job-head">
+      <h2 id="jobName">Job</h2>
+      <span id="jobStatus" class="chip">running</span>
+    </div>
+    <div class="stats">
+      <div><b id="sPages">0</b><span>pages</span></div>
+      <div><b id="sReviews">0</b><span>reviews read</span></div>
+      <div><b id="sNew">0</b><span>new prospects</span></div>
+      <div><b id="sKnown">0</b><span>already had</span></div>
+    </div>
+    <p id="jobMsg" class="msg-line"></p>
+    <div class="row" id="jobButtons">
+      <button id="pauseBtn" class="btn btn-sm">Pause</button>
+      <button id="resumeBtn" class="btn btn-sm primary">Resume</button>
+      <button id="stopBtn" class="btn btn-sm danger">Stop</button>
+      <button id="clearBtn" class="btn btn-sm ghost">Close</button>
+    </div>
+    <a id="openOutreach" class="link" target="_blank">Open outreach in the CRM</a>
+  </section>
+
+  <section id="collectedCard" class="card" hidden>
+    <h2>Collected so far</h2>
+    <ul id="collected" class="list"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Log</h2>
+    <ul id="log" class="list log"></ul>
+  </section>
+</main>
+<script type="module" src="panel.js"></script>
+</body>
+</html>

@@ -6,6 +6,7 @@ import { cn } from "@kit/ui/lib/utils";
 
 import { createProspectAction, moveProspectAction } from "@/app/(app)/dashboard/_crm/outreach-actions";
 import { dayOf, relDay, today } from "@/lib/crm/dates";
+import { originLine, sourceLabel } from "@/lib/crm/outreach";
 import { colorOf } from "@/lib/crm/palette";
 
 import { FormDialog } from "../form-dialog";
@@ -91,7 +92,7 @@ export async function OutreachView({
         status: openRow.status,
         priority: openRow.priority,
         value: openRow.actualValue ?? openRow.estimatedValue,
-        source: openRow.source,
+        source: [sourceLabel(openRow.source), openRow.country].filter(Boolean).join(" · ") || null,
         workspace: wsName(workspaces, openRow.workspaceId),
         nextFollowUp: openRow.nextFollowUpAt ? dayOf(openRow.nextFollowUpAt) : null,
         followUps: openRow.followUpCount,
@@ -271,7 +272,7 @@ export async function OutreachView({
                             <span className="truncate font-semibold text-foreground">{who(r)}</span>
                             {r.priority === "high" || r.priority === "hot" ? <Chip tone={p.tone}>{p.label}</Chip> : null}
                           </span>
-                          <span className="block truncate text-[0.75rem] text-muted-foreground">{[r.contactName !== who(r) ? r.contactName : null, r.contactEmail].filter(Boolean).join(" · ") || r.website || ""}</span>
+                          <span className="block truncate text-[0.75rem] text-muted-foreground">{[r.contactName !== who(r) ? r.contactName : null, r.contactEmail].filter(Boolean).join(" · ") || r.website || originLine(r)}</span>
                         </span>
                       </Link>
                     </td>
