@@ -1,8 +1,9 @@
 import "server-only";
 
-import { claimFitRetry, claimLeadsAtStage, logActivity, requeueDraftsWithoutSituation, updateOutreach, type OutreachTrackerRow } from "@kit/database";
+import { claimFitRetry, claimLeadsAtStage, listProspectsWithPreview, logActivity, requeueDraftsWithoutPreview, requeueDraftsWithoutSituation, updateOutreach, type OutreachTrackerRow } from "@kit/database";
 
 import { enrichFromPaste, enrichLead, searchesLeft } from "./enrich";
+import { refreshPreviewViews } from "./preview";
 import { qualifyLead, repairBrokenDrafts } from "./qualify";
 
 /**
@@ -26,6 +27,10 @@ export async function runLeadFinder(opts: { limit: number; budgetMs: number }): 
     res.repaired = await repairBrokenDrafts(10).catch(() => 0);
     // Drafts written before the situation check are judged and written again.
     res.requeued = await requeueDraftsWithoutSituation(8).catch(() => 0);
+    // Drafts for stores we write to, made before store previews: written again around their own preview.
+    res.requeued = (res.requeued ?? 0) + (await requeueDraftsWithoutPreview(3).catch(() => 0));
+    // Who opened their preview (a note on the prospect the first time).
+    for (const p of await listProspectsWithPreview(10).catch(() => [])) await refreshPreviewViews(p).catch(() => null);
     while (res.processed < opts.limit && Date.now() - started < opts.budgetMs) {
       const today = new Date().toISOString().slice(0, 10);
       const left = await searchesLeft(today);

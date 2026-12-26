@@ -103,6 +103,38 @@ export async function claimFitRetry(): Promise<OutreachTrackerRow | null> {
 }
 
 /**
+ * Drafts for stores we write to (no vehicle search now, or unhappy) that were
+ * written before store previews existed: back to the fit check, so they are
+ * written again around their own preview link. Never owner-edited ones.
+ */
+export async function requeueDraftsWithoutPreview(limit: number): Promise<number> {
+  const rows = await db
+    .update(outreachTracker)
+    .set({ leadStage: "enriched", updatedAt: new Date() })
+    .where(
+      sql`${outreachTracker.id} in (select id from ${outreachTracker} where ${outreachTracker.leadStage} in ('drafted', 'check') and ${outreachTracker.status} = 'draft'
+        and ${outreachTracker.contactEmail} is not null
+        and ${outreachTracker.leadData} -> 'situation' ->> 'action' = 'write'
+        and ${outreachTracker.leadData} -> 'situation' ->> 'kind' in ('removed', 'no_ymm', 'unhappy')
+        and not (${outreachTracker.leadData} ? 'preview')
+        and coalesce(${outreachTracker.leadData} -> 'draft' ->> 'editedByOwner', 'false') <> 'true'
+        order by (${outreachTracker.leadData} -> 'situation' ->> 'priority')::int desc nulls last, ${outreachTracker.updatedAt} limit ${limit} for update skip locked)`,
+    )
+    .returning({ id: outreachTracker.id });
+  return rows.length;
+}
+
+/** Contacted prospects with a store preview, least recently checked first (for view counts). */
+export async function listProspectsWithPreview(limit: number): Promise<OutreachTrackerRow[]> {
+  return db
+    .select()
+    .from(outreachTracker)
+    .where(sql`${outreachTracker.status} in ('sent', 'replied', 'interested') and ${outreachTracker.leadData} -> 'preview' ->> 'id' is not null and ${outreachTracker.leadData} -> 'preview' ->> 'url' is not null`)
+    .orderBy(sql`${outreachTracker.leadData} -> 'preview' ->> 'viewsAt' asc nulls first`)
+    .limit(limit);
+}
+
+/**
  * Drafts written before the situation check (no "situation" in lead_data),
  * not approved, not edited by the owner and never sent: back to the fit
  * check so they are judged and written again. A few per run.

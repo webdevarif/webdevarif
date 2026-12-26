@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { situationOf, situationBrief, hasBrokenLinks, protectLinks, restoreLinks, DraftSchema, FitSchema, LISTING_URL, TEMPLATES, draftProblems, draftUserPrompt, jsonFromText, storeBriefText, type StoreBrief } from "../lib/leads/fit";
+import { situationOf, situationBrief, hasBrokenLinks, protectLinks, restoreLinks, DraftSchema, FitSchema, LISTING_URL, TEMPLATES, draftProblems, draftSystem, draftUserPrompt, isPreviewLink, jsonFromText, previewLinkIn, storeBriefText, type StoreBrief } from "../lib/leads/fit";
 import { followupProblems } from "../lib/outreach/rules";
 
 const good = {
@@ -145,4 +145,32 @@ test("observations about the store are fine; review or rival tells are not", () 
 test("follow-ups never claim unbuilt features", () => {
   const p = followupProblems("Hi Majestic team,\n\nJust bringing my note back up. GoFitment can keep your fitment fresh with an FTP auto-sync from your supplier, and I can set up the first import for you from your file this week if that helps.\n\nWorth a quick look?");
   assert.ok(p.some((x) => /does not have yet/.test(x)));
+});
+
+const PV = "https://gofitment.com/p/L3s4KIgAkrF_InbqgtW1UQ";
+const body = (first: string) => `${first}\n\nGoFitment adds a Year/Make/Model search so shoppers pick their vehicle and see only parts that fit. The Free plan covers 100 products, and I set up the first import from your file myself.\n\nWould it help if I set it up this week?`;
+
+test("store preview: the draft must carry its own preview link and no other", () => {
+  const ok = body(`Hi DaShield team,\n\nI noticed your store has no vehicle search right now, so shoppers check fit by hand. I made a private preview of your own store with GoFitment added:\n${PV}\n\nWould you have a look?`);
+  assert.deepEqual(draftProblems({ subject: "A preview of DaShield with a vehicle search", heading: null, body: ok }, PV), []);
+  const missing = draftProblems({ subject: "x y z", heading: null, body: body("Hi DaShield team,\n\nI noticed your store has no vehicle search right now, so shoppers check fit by hand.") }, PV);
+  assert.ok(missing.includes("leaves out the preview link"));
+  const listing = draftProblems({ subject: "x y z", heading: null, body: body(`Hi,\n\nSee it here ${PV} and install from ${LISTING_URL}.`) }, PV);
+  assert.ok(listing.some((x) => x.startsWith("link not allowed")));
+  // Without a preview, a preview link is not allowed either.
+  assert.ok(draftProblems({ subject: "x y z", heading: null, body: body(`Hi,\n\nLook: ${PV}`) }).some((x) => x.startsWith("link not allowed")));
+  assert.ok(isPreviewLink(PV) && !isPreviewLink(`${PV}/x`) && !isPreviewLink("https://evil.com/p/L3s4KIgAkrF_InbqgtW1UQ"));
+  assert.match(draftSystem(PV), /exact link on its own line: https:\/\/gofitment\.com\/p\//);
+  assert.doesNotMatch(draftSystem(), /gofitment\.com\/p\//);
+});
+
+test("store preview link survives the template: a plain token, one clean link back", () => {
+  const b = `Hi,\n\nYour preview:\n${PV}\n\nThanks`;
+  const prot = protectLinks(b);
+  assert.ok(!prot.includes("gofitment.com/p/") && !prot.includes("_"), "no underscore or link for markdown/linkify to bend");
+  // The admin template wraps text in HTML; the token comes back as one link.
+  const html = restoreLinks(`<p>${prot.replace(/\n/g, "<br>")}</p>`, previewLinkIn(b));
+  assert.ok(html.includes(`<a href="${PV}"`));
+  assert.ok(!hasBrokenLinks(html));
+  assert.equal((html.match(/<a /g) ?? []).length, 1);
 });

@@ -1,13 +1,14 @@
 import "server-only";
 
-import { addOutreachEvent, listDraftsWithBrokenLinks, listReviewsOfProspect, updateOutreach, type OutreachTrackerRow } from "@kit/database";
-import { env } from "@kit/shared/env";
+import { addOutreachEvent, getOutreachById, listDraftsWithBrokenLinks, listReviewsOfProspect, updateOutreach, type OutreachTrackerRow } from "@kit/database";
 
 import { chat } from "@/lib/ai/openrouter";
 
 import { z } from "zod";
 
 import { fetchPage } from "./enrich";
+import { adminTool } from "./gofitment-admin";
+import { ensurePreview, previewWorthy } from "./preview";
 import {
   DraftSchema,
   FIT_SYSTEM,
@@ -18,6 +19,7 @@ import {
   draftUserPrompt,
   hasBrokenLinks,
   jsonFromText,
+  previewLinkIn,
   protectLinks,
   restoreLinks,
   situationOf,
@@ -68,6 +70,8 @@ export type StoredDraft = Draft & {
   at: string;
   model: string;
   editedByOwner?: boolean;
+  /** The personal store preview this draft links to, if one was made. */
+  previewUrl?: string | null;
 };
 
 const MAX_ATTEMPTS = 8;
@@ -89,28 +93,6 @@ async function briefOf(p: OutreachTrackerRow): Promise<StoreBrief> {
   };
 }
 
-/** Calls the GoFitment admin MCP. Read-only tools only. */
-async function adminTool<T>(name: string, args: Record<string, unknown>): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
-  if (!env.GOFITMENT_ADMIN_MCP_URL || !env.GOFITMENT_ADMIN_MCP_TOKEN) return { ok: false, error: "GoFitment admin is not connected (GOFITMENT_ADMIN_MCP_URL/TOKEN)." };
-  try {
-    const res = await fetch(env.GOFITMENT_ADMIN_MCP_URL, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${env.GOFITMENT_ADMIN_MCP_TOKEN}`, "content-type": "application/json", accept: "application/json, text/event-stream" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
-      signal: AbortSignal.timeout(30_000),
-      cache: "no-store",
-    });
-    const raw = await res.text();
-    const line = raw.split("\n").find((l) => l.startsWith("data:"))?.slice(5) ?? raw;
-    const msg = JSON.parse(line) as { result?: { content?: { text?: string }[]; isError?: boolean }; error?: { message?: string } };
-    const text = msg.result?.content?.[0]?.text ?? "";
-    if (msg.error || msg.result?.isError) return { ok: false, error: (msg.error?.message ?? text).slice(0, 300) };
-    return { ok: true, data: JSON.parse(text) as T };
-  } catch (e) {
-    return { ok: false, error: String((e as Error).message ?? e).slice(0, 300) };
-  }
-}
-
 /** Renders a draft with the stored GoFitment template. */
 export async function renderDraft(d: Draft, template: TemplateKey): Promise<{ html: string | null; error: string | null }> {
   const r = await adminTool<{ html: string }>("template_render", {
@@ -120,7 +102,8 @@ export async function renderDraft(d: Draft, template: TemplateKey): Promise<{ ht
     ...(d.heading ? { heading: d.heading } : {}),
   });
   if (!r.ok) return { html: null, error: r.error };
-  const html = restoreLinks(r.data.html);
+  const html = restoreLinks(r.data.html, previewLinkIn(d.body));
+  if (/GFPREVIEWLINKTOKEN|GFLISTINGLINKTOKEN/.test(html)) return { html: null, error: "The template dropped a link in this email; press Check again." };
   return hasBrokenLinks(html) ? { html: null, error: "The template broke a link in this email; edit the text or press Check again." } : { html, error: null };
 }
 
@@ -173,16 +156,20 @@ export async function qualifyLead(p: OutreachTrackerRow): Promise<QualifyOutcome
     return { stage: "fit_no_email", note: "fits, no email" };
   }
 
-  const draft = await writeDraft(brief, fit, situation);
+  // Stores we write to get their own preview link (GoFitment admin); the mail goes without one if it fails.
+  const previewUrl = previewWorthy(situation) ? await ensurePreview(p).catch(() => null) : null;
+  // ensurePreview stores the preview (or why it failed) on the prospect: keep it.
+  const kept = { ...data, preview: ((await getOutreachById(p.id, p.userId))?.leadData as { preview?: unknown } | null)?.preview ?? (data as { preview?: unknown }).preview };
+  const draft = await writeDraft(brief, fit, situation, previewUrl);
   if (!draft) {
-    await save(p, { leadStage: "check", leadData: { ...data, fit, situation } }, `Fits GoFitment (${fit.score}/100), draft failed`, `The AI could not write a draft that passes the checks (${lastDraftFailure || "no answer"}). Write one by hand or press Check again.`);
+    await save(p, { leadStage: "check", leadData: { ...kept, fit, situation } }, `Fits GoFitment (${fit.score}/100), draft failed`, `The AI could not write a draft that passes the checks (${lastDraftFailure || "no answer"}). Write one by hand or press Check again.`);
     return { stage: "check", note: "draft failed" };
   }
   await save(
     p,
-    { leadStage: "drafted", leadData: { ...data, fit, draft, situation } },
+    { leadStage: "drafted", leadData: { ...kept, fit, draft, situation } },
     `Draft ready (${fit.fit}, ${fit.score}/100)`,
-    `${situation.summary}\nTemplate: ${draft.templateName}. Subject: ${draft.subject}${draft.renderError ? `\nHTML not rendered: ${draft.renderError}` : ""}`,
+    `${situation.summary}\nTemplate: ${draft.templateName}. Subject: ${draft.subject}${draft.previewUrl ? `\nStore preview: ${draft.previewUrl}` : ""}${draft.renderError ? `\nHTML not rendered: ${draft.renderError}` : ""}`,
   );
   return { stage: "drafted", note: draft.subject };
 }
@@ -190,17 +177,17 @@ export async function qualifyLead(p: OutreachTrackerRow): Promise<QualifyOutcome
 /** Writes a draft; one retry when the first breaks a rule. Null when both fail. */
 export let lastDraftFailure = "";
 
-export async function writeDraft(brief: StoreBrief, fit: Fit, situation?: Situation): Promise<StoredDraft | null> {
+export async function writeDraft(brief: StoreBrief, fit: Fit, situation?: Situation, previewUrl?: string | null): Promise<StoredDraft | null> {
   let extra = "";
   lastDraftFailure = "";
   for (let i = 0; i < 3; i++) {
-    const r = await askJson(draftSystem(), draftUserPrompt(brief, fit, situation) + extra, DraftSchema, 0.5);
+    const r = await askJson(draftSystem(previewUrl), draftUserPrompt(brief, fit, situation, previewUrl) + extra, DraftSchema, 0.5);
     if (!r.ok) {
       lastDraftFailure = `the AI did not answer (${r.error})`;
       continue;
     }
     const d = { ...r.data, body: r.data.body.trim(), heading: r.data.heading ?? null };
-    const problems = draftProblems(d);
+    const problems = draftProblems(d, previewUrl);
     if (problems.length && i < 2) {
       lastDraftFailure = problems.join("; ");
       extra = `\n\nYour previous draft broke these rules: ${problems.join("; ")}. Write it again and fix them.`;
@@ -211,7 +198,7 @@ export async function writeDraft(brief: StoreBrief, fit: Fit, situation?: Situat
       return null;
     }
     const rendered = await renderDraft(d, fit.template);
-    return { ...d, template: fit.template, templateName: TEMPLATES[fit.template].name, html: rendered.html, renderError: rendered.error, problems, at: new Date().toISOString(), model: r.model };
+    return { ...d, template: fit.template, templateName: TEMPLATES[fit.template].name, html: rendered.html, renderError: rendered.error, problems, at: new Date().toISOString(), model: r.model, previewUrl: previewUrl ?? null };
   }
   return null;
 }
@@ -224,7 +211,7 @@ export async function reviseDraft(p: OutreachTrackerRow, edit: { subject: string
   const d: Draft = { subject: edit.subject.trim(), body: edit.body.trim(), heading: old.heading ?? null };
   const parsed = DraftSchema.safeParse(d);
   if (!parsed.success) return { ok: false, message: "Subject needs 3 to 90 characters and the body 80 to 1500." };
-  const problems = draftProblems(d);
+  const problems = draftProblems(d, old.previewUrl ?? null);
   const rendered = await renderDraft(d, old.template);
   await updateOutreach(p.id, p.userId, {
     leadData: { ...data, draft: { ...old, ...d, html: rendered.html, renderError: rendered.error, problems, at: new Date().toISOString(), editedByOwner: true } },

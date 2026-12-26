@@ -39,6 +39,12 @@ export const RIVALS: Record<string, { label: string; paidFrom: number | null; fr
 };
 
 export const LISTING_URL = "https://apps.shopify.com/gofitment";
+/** A personal store preview made by the GoFitment admin (gofitment.com/p/<token>). */
+export const PREVIEW_LINK_RE = /https:\/\/gofitment\.com\/p\/[A-Za-z0-9_-]{8,}/;
+export const isPreviewLink = (s: string) => new RegExp(`^${PREVIEW_LINK_RE.source}$`).test(s);
+/** The one sentence about previews the writer and the safety check may rely on. */
+export const PREVIEW_FACT =
+  "Arif made a private preview of this store with GoFitment added: a copy of their own home page and one product page with the vehicle search, garage and fit badge, at the gofitment.com/p/ link given. It is a copy, not their live site, and nothing was installed on their store.";
 
 /** App Store handles of Year/Make/Model fitment apps (GoFitment's direct rivals). Any other reviewed app is not a fitment tool. */
 const YMM_APP = /(ymm|year-make-model|fitment|easysearch|vfitz|autofit|convermax|partfinder|part-finder|search-auto)/i;
@@ -227,13 +233,19 @@ angle: one sentence on what would matter to THIS store (e.g. complaint in their 
 template: "news" if they sell wheels/tyres/rims, "onboarding" if no YMM search was detected and they did not review a YMM app, else "letter".
 Answer JSON: {"sellsVehicleParts":bool,"fit":"good"|"maybe"|"no","score":0-100,"reasons":[1-3 short strings],"currentTool":string|null,"angle":string,"template":"letter"|"onboarding"|"news"}`;
 
-export function draftSystem(): string {
+export function draftSystem(previewUrl?: string | null): string {
+  const facts = previewUrl ? [...GOFITMENT_FACTS, PREVIEW_FACT] : [...GOFITMENT_FACTS];
   return `You write one short cold email from Arif, founder of GoFitment, to a Shopify store owner.
 Rules:
 - Plain text. 70 to 130 words. Two to four short paragraphs. No greeting line with a person's name (we do not know it); start with "Hi" or "Hi <store name> team,".
 - Use ONLY these facts about GoFitment, never anything else (no numbers, results, customer counts or promises that are not here):
-${GOFITMENT_FACTS.map((f) => `  * ${f}`).join("\n")}
-- At most one link, and only ${LISTING_URL}.
+${facts.map((f) => `  * ${f}`).join("\n")}
+${
+  previewUrl
+    ? `- The email is built around their personal preview: say in one plain sentence that you made a private preview of their own store with GoFitment added, and put this exact link on its own line: ${previewUrl}
+  Ask them to have a look. No other link (no App Store link).`
+    : `- At most one link, and only ${LISTING_URL}.`
+}
 - Do not say you read their review or that you track them. You may say you work with stores that sell parts like theirs.
 - Follow the SITUATION line exactly: it says what this email is about. Never criticise another app.
 - The first sentence must be about their store (what you saw on it), not about GoFitment.
@@ -244,8 +256,10 @@ ${GOFITMENT_FACTS.map((f) => `  * ${f}`).join("\n")}
 Answer JSON: {"subject":string,"heading":string|null,"body":string}`;
 }
 
-export function draftUserPrompt(b: StoreBrief, fit: Fit, situation?: Situation): string {
-  return `${storeBriefText(b)}\n\nQualification: ${fit.fit} (${fit.score}/100). Current tool: ${fit.currentTool ?? "none"}. Angle: ${fit.angle}${situation ? `\n${situationBrief(situation, b.domain)}` : ""}\nWrite the email.`;
+export function draftUserPrompt(b: StoreBrief, fit: Fit, situation?: Situation, previewUrl?: string | null): string {
+  return `${storeBriefText(b)}\n\nQualification: ${fit.fit} (${fit.score}/100). Current tool: ${fit.currentTool ?? "none"}. Angle: ${fit.angle}${situation ? `\n${situationBrief(situation, b.domain)}` : ""}${
+    previewUrl ? `\nPREVIEW: their personal preview is ready at ${previewUrl} (their own home page and one product page, with the GoFitment vehicle search, garage and fit badge added). Make it the main point and the one link.` : ""
+  }\nWrite the email.`;
 }
 
 const BANNED = /\b(guarantee[ds]?|unlimited|number one|best[- ]in)\b|#1\b|\d+\s?%/i;
@@ -256,7 +270,7 @@ const RIVAL_NAME = /\b(easy ?search|vfitz|autofit|convermax|parts? ?finder|searc
 export const UNBUILT_CLAIM = /\bFTP\b|auto[- ]?sync|scheduled (supplier )?(sync|import|feed)|supplier feed sync|(number|licen[cs]e|registration)[- ]plate|built[- ]in vehicle database/i;
 
 /** Checks a draft before the owner sees it. Returns problems; empty means it may be shown. */
-export function draftProblems(d: Draft): string[] {
+export function draftProblems(d: Draft, previewUrl?: string | null): string[] {
   const p: string[] = [];
   const words = d.body.trim().split(/\s+/).length;
   if (words < 50 || words > 170) p.push(`length ${words} words (want 70 to 130)`);
@@ -265,10 +279,12 @@ export function draftProblems(d: Draft): string[] {
   if (REVIEW_TELL.test(d.body)) p.push("mentions reading their review");
   if (RIVAL_NAME.test(`${d.subject} ${d.body}`)) p.push("names another app");
   if (UNBUILT_CLAIM.test(`${d.subject} ${d.body}`)) p.push("claims a feature GoFitment does not have yet (scheduled/FTP sync, plate lookup, vehicle database)");
-  const links = d.body.match(/https?:\/\/[^\s)>\]]+/g) ?? [];
-  const bad = links.filter((l) => l.replace(/[.,;:!?]+$/, "") !== LISTING_URL);
+  const links = (d.body.match(/https?:\/\/[^\s)>\]]+/g) ?? []).map((l) => l.replace(/[.,;:!?]+$/, ""));
+  const allowed = previewUrl ? [previewUrl] : [LISTING_URL];
+  const bad = links.filter((l) => !allowed.includes(l));
   if (bad.length) p.push(`link not allowed: ${bad[0]}`);
   if (links.length > 1) p.push("more than one link");
+  if (previewUrl && !links.includes(previewUrl)) p.push("leaves out the preview link");
   if (/\$\s?\d/.test(d.body) && !/\$19\b/.test(d.body)) p.push("price other than $19");
   if (/(regards|cheers|best wishes|sincerely|thanks,)\s*\n+\s*arif/i.test(d.body)) p.push("signs the email (the template does)");
   return p;
@@ -317,8 +333,18 @@ export function jsonFromText<T>(text: string, schema: z.ZodType<T>): T | null {
  * for a token before rendering and put back as one clean link after.
  */
 export const LINK_TOKEN = "GFLISTINGLINKTOKEN";
-export const protectLinks = (body: string) => body.split(LISTING_URL).join(LINK_TOKEN);
-export const restoreLinks = (html: string) =>
-  html.split(LINK_TOKEN).join(`<a href="${LISTING_URL}" style="color:#E85D04;text-decoration:underline">${LISTING_URL.replace(/^https:\/\//, "")}</a>`);
+const PREVIEW_TOKEN = "GFPREVIEWLINKTOKEN";
+// The preview path has "_" and "-" (markdown and linkify would bend it): the whole link becomes a plain token.
+export const previewLinkIn = (body: string) => body.match(PREVIEW_LINK_RE)?.[0] ?? null;
+export const protectLinks = (body: string) => {
+  const preview = previewLinkIn(body);
+  const out = body.split(LISTING_URL).join(LINK_TOKEN);
+  return preview ? out.split(preview).join(PREVIEW_TOKEN) : out;
+};
+const anchor = (href: string, text: string) => `<a href="${href}" style="color:#E85D04;text-decoration:underline">${text}</a>`;
+export const restoreLinks = (html: string, previewUrl?: string | null) => {
+  const out = html.split(LINK_TOKEN).join(anchor(LISTING_URL, LISTING_URL.replace(/^https:\/\//, "")));
+  return previewUrl ? out.split(PREVIEW_TOKEN).join(anchor(previewUrl, previewUrl.replace(/^https:\/\//, ""))) : out;
+};
 /** True when the stored HTML has the nested-link damage. */
 export const hasBrokenLinks = (html: string | null | undefined) => !!html && /href="[^"]*<a /.test(html);

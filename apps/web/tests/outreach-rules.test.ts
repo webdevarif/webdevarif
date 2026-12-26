@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { FOLLOWUP_DAYS, ReplySchema, SafetySchema, bouncedAddresses, followupProblems, followupState, guardVerdict, inRecipientWindow, inSendWindow, utcOffsetOf, matchSender, matchThread, replyQueries, returnDateOf, followupAfterAway, sendBlockers, sendableStages, settingsOf, type SendCandidate } from "../lib/outreach/rules";
+import { FOLLOWUP_DAYS, ReplySchema, SafetySchema, bouncedAddresses, followupProblems, followupState, followupSystem, guardVerdict, inRecipientWindow, inSendWindow, utcOffsetOf, matchSender, matchThread, replyQueries, returnDateOf, followupAfterAway, sendBlockers, sendableStages, settingsOf, type SendCandidate } from "../lib/outreach/rules";
 
 const ready: SendCandidate = {
   email: "cs@thyrm.com",
@@ -166,4 +166,17 @@ test("replies from a helpdesk subdomain or another address in our thread find th
   assert.equal(matchThread("t-other", ps), ps[1]);
   assert.equal(matchThread("t-unknown", ps), null);
   assert.equal(matchThread(undefined, ps), null);
+});
+
+test("follow-ups: only the prospect's own preview link, and follow-up 1 must carry it when the first mail did not", () => {
+  const PV = "https://gofitment.com/p/L3s4KIgAkrF_InbqgtW1UQ";
+  const fu = `Hi Majestic team,\n\nBringing my note back up. I made a private preview of your own store with GoFitment added, so you can see the vehicle search on your pages:\n${PV}\n\nWorth a quick look?`;
+  assert.deepEqual(followupProblems(fu, PV, true), []);
+  assert.ok(followupProblems(fu).includes("contains a link"), "no preview stored: no link at all");
+  const without = "Hi Majestic team,\n\nBringing my note back up. I can set up your first fitment import for you from your file this week if that helps you get started.\n\nWorth a quick look?";
+  assert.ok(followupProblems(without, PV, true).includes("leaves out the preview link"));
+  assert.deepEqual(followupProblems(without, PV, false), []);
+  assert.ok(followupProblems(`${fu}\nhttps://apps.shopify.com/gofitment`, PV).includes("contains a link"));
+  assert.match(followupSystem(["fact"], 1, { url: PV, inFirstEmail: false }), /exact link on its own line: https:\/\/gofitment\.com\/p\//);
+  assert.match(followupSystem(["fact"], 1, null), /No links at all/);
 });

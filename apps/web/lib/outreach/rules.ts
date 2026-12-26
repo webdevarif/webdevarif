@@ -264,25 +264,33 @@ export function followupState(c: FollowupCandidate, now: Date): FollowupState {
 
 export const FollowupSchema = z.object({ body: z.string().min(40).max(900) });
 
-export function followupSystem(facts: readonly string[], step: number): string {
+export function followupSystem(facts: readonly string[], step: number, preview?: { url: string; inFirstEmail: boolean } | null): string {
+  const offer = preview
+    ? preview.inFirstEmail
+      ? `Gently bring the first email back to the top and point again to their private store preview, with this exact link on its own line: ${preview.url}`
+      : `Gently bring the first email back to the top, then the one new thing: you made a private preview of their own store with GoFitment added (a copy of their home page and one product page, not their live site). Put this exact link on its own line: ${preview.url}`
+    : "Gently bring the first email back to the top and offer one concrete, useful thing (for example: setting up their fitment import for them, or a short demo).";
   return `You write follow-up number ${step} to a cold email Arif (founder of GoFitment) sent to a Shopify store owner who has not answered.
 It is sent as a reply in the same email thread, so do not repeat the whole pitch and do not write a subject.
 Rules:
 - Plain text, 35 to 90 words, two or three short paragraphs. Start with "Hi" or "Hi <store name> team,".
-- ${step === 1 ? "Gently bring the first email back to the top and offer one concrete, useful thing (for example: setting up their fitment import for them, or a short demo)." : "This is the last message: short and polite, say you will not write again, and leave the door open."}
+- ${step === 1 ? offer : `This is the last message: short and polite, say you will not write again, and leave the door open.${preview ? ` You may mention the preview stays at ${preview.url} for a few weeks.` : ""}`}
 - Use ONLY these facts about GoFitment: ${facts.join(" ")}
-- No links at all. No prices other than the free plan and "$19 a month" if needed. No percentages, "guarantee", "unlimited", "best".
+- ${preview ? `The only link allowed is ${preview.url}, at most once.` : "No links at all."} No prices other than the free plan and "$19 a month" if needed. No percentages, "guarantee", "unlimited", "best".
 - Never say you read their review or that you track them. No guilt ("I haven't heard back"), no pressure.
 - Do not sign the email (the signature is added).
 Answer JSON: {"body": string}`;
 }
 
 /** Checks a follow-up before it goes out. Empty = fine. */
-export function followupProblems(body: string): string[] {
+export function followupProblems(body: string, previewUrl?: string | null, needPreview = false): string[] {
   const p: string[] = [];
   const words = body.trim().split(/\s+/).length;
   if (words < 25 || words > 120) p.push(`length ${words} words (want 35 to 90)`);
-  if (/https?:\/\/|www\./i.test(body)) p.push("contains a link");
+  const links = (body.match(/https?:\/\/[^\s)>\]]+|www\.[^\s)>\]]+/gi) ?? []).map((l) => l.replace(/[.,;:!?]+$/, ""));
+  if (links.some((l) => l !== previewUrl)) p.push("contains a link");
+  if (links.length > 1) p.push("more than one link");
+  if (needPreview && previewUrl && !links.includes(previewUrl)) p.push("leaves out the preview link");
   if (/\b(guarantee[ds]?|unlimited|number one|best[- ]in)\b|#1\b|\d+\s?%/i.test(body)) p.push("uses a banned claim");
   if (/\b(your|the) review\b|\byou (wrote|reviewed|left a review)\b/i.test(body)) p.push("mentions their review");
   if (/\$\s?\d/.test(body) && !/\$19\b/.test(body)) p.push("price other than $19");

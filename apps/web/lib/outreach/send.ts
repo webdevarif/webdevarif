@@ -21,7 +21,8 @@ import {
 } from "@kit/database";
 
 import { logProspectEvent, setProspectStatus, who } from "@/lib/crm/outreach";
-import { GOFITMENT_FACTS } from "@/lib/leads/fit";
+import { GOFITMENT_FACTS, PREVIEW_FACT, previewLinkIn, type Situation } from "@/lib/leads/fit";
+import { ensurePreview, previewWorthy } from "@/lib/leads/preview";
 import { askJson } from "@/lib/leads/qualify";
 
 import { textOf } from "./composio";
@@ -52,7 +53,7 @@ import {
  */
 
 type By = "owner" | "mcp" | "auto";
-type Lead = { fit?: { fit: string; score: number }; draft?: { subject: string; body: string; html: string | null; problems?: string[] }; optOut?: boolean };
+type Lead = { fit?: { fit: string; score: number }; draft?: { subject: string; body: string; html: string | null; problems?: string[] }; optOut?: boolean; situation?: Situation };
 
 const candidate = (p: OutreachTrackerRow): SendCandidate => {
   const d = (p.leadData ?? {}) as Lead;
@@ -86,7 +87,8 @@ export async function sendProspect(userId: string, id: string, by: By, sender?: 
 
   // Nobody read an auto-mode draft: a second free-LLM pass checks it first.
   if (by === "auto" && p.leadStage === "drafted") {
-    const verdict = await askJson(safetySystem(GOFITMENT_FACTS), `Store: ${who(p)} (${p.website ?? "no site"})\nSubject: ${c.draft!.subject}\n\nEmail:\n"""${c.draft!.body}"""`, SafetySchema, 0);
+    const facts = previewLinkIn(c.draft!.body) ? [...GOFITMENT_FACTS, PREVIEW_FACT] : GOFITMENT_FACTS;
+    const verdict = await askJson(safetySystem(facts), `Store: ${who(p)} (${p.website ?? "no site"})\nSubject: ${c.draft!.subject}\n\nEmail:\n"""${c.draft!.body}"""`, SafetySchema, 0);
     if (!verdict.ok || !verdict.data.ok) {
       const why = verdict.ok ? verdict.data.issues.join("; ") || "no reason given" : `the check did not answer (${verdict.error})`;
       await updateOutreach(p.id, userId, { leadStage: "check" });
@@ -157,11 +159,17 @@ export async function sendFollowup(p: OutreachTrackerRow, step: number, s: Sende
     return { ok: false, message: `Held: could not check the inbox first (${(err as Error).message?.slice(0, 120)}).` };
   }
 
-  const r = await askJson(followupSystem(GOFITMENT_FACTS, step), `Store: ${who(p)}\nFirst email subject: ${d.sent?.subject ?? d.draft?.subject ?? ""}\nFirst email:\n"""${(d.draft?.body ?? "").slice(0, 1500)}"""\nWrite follow-up ${step}.`, FollowupSchema, 0.4);
+  // Stores we had a reason to write to get their personal preview with the first follow-up.
+  const firstBody = d.draft?.body ?? "";
+  const inFirst = previewLinkIn(firstBody);
+  const previewUrl = inFirst ?? (previewWorthy(d.situation) ? await ensurePreview(p).catch(() => null) : null);
+  const preview = previewUrl ? { url: previewUrl, inFirstEmail: !!inFirst } : null;
+  const facts = preview ? [...GOFITMENT_FACTS, PREVIEW_FACT] : GOFITMENT_FACTS;
+  const r = await askJson(followupSystem(facts, step, preview), `Store: ${who(p)}\nFirst email subject: ${d.sent?.subject ?? d.draft?.subject ?? ""}\nFirst email:\n"""${firstBody.slice(0, 1500)}"""\nWrite follow-up ${step}.`, FollowupSchema, 0.4);
   const body = r.ok ? r.data.body.trim() : "";
-  const problems = r.ok ? followupProblems(body) : [`the AI did not answer (${r.error})`];
+  const problems = r.ok ? followupProblems(body, previewUrl, step === 1 && !!preview && !preview.inFirstEmail) : [`the AI did not answer (${r.error})`];
   if (!problems.length) {
-    const v = await askJson(safetySystem(GOFITMENT_FACTS), `Store: ${who(p)} (${p.website ?? "no site"})\nThis is follow-up ${step}, a reply in an existing thread.\n\nEmail:\n"""${body}"""`, SafetySchema, 0);
+    const v = await askJson(safetySystem(facts), `Store: ${who(p)} (${p.website ?? "no site"})\nThis is follow-up ${step}, a reply in an existing thread.\n\nEmail:\n"""${body}"""`, SafetySchema, 0);
     if (!v.ok) problems.push(`safety check did not answer (${v.error})`);
     else if (!v.data.ok) problems.push(...(v.data.issues.length ? v.data.issues : ["safety check said no"]));
   }
