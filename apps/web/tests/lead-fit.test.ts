@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { situationOf, situationBrief, hasBrokenLinks, protectLinks, restoreLinks, DraftSchema, FitSchema, LISTING_URL, TEMPLATES, draftProblems, draftUserPrompt, jsonFromText, storeBriefText, type StoreBrief } from "../lib/leads/fit";
+import { followupProblems } from "../lib/outreach/rules";
 
 const good = {
   subject: "A YMM parts search for Thyrm",
@@ -136,4 +137,12 @@ test("observations about the store are fine; review or rival tells are not", () 
   assert.deepEqual(draftProblems({ subject: "Vehicle search for DaShield", heading: null, body: body("Hi DaShield team,\n\nI noticed your store has no vehicle search right now, so shoppers have to check fit by hand.") }), []);
   assert.ok(draftProblems({ subject: "x y z", heading: null, body: body("Hi,\n\nI noticed you uninstalled your old search app last year and wanted to reach out.") }).includes("mentions reading their review"));
   assert.ok(draftProblems({ subject: "x y z", heading: null, body: body("Hi,\n\nUnlike EasySearch, GoFitment is simple and works well for stores like yours.") }).includes("names another app"));
+  // Scheduled/FTP sync is "coming soon" in GoFitment (26 Dec 2026): the 25 Dec FI Performance mail pitched it.
+  const ftp = draftProblems({ subject: "Schedule FTP Fitment for Special Order Parts", heading: null, body: body("Hi FI Performance team,\n\nI noticed you sell wheels, and GoFitment can pull a supplier feed with a scheduled auto-sync.") });
+  assert.ok(ftp.some((x) => /does not have yet/.test(x)));
+});
+
+test("follow-ups never claim unbuilt features", () => {
+  const p = followupProblems("Hi Majestic team,\n\nJust bringing my note back up. GoFitment can keep your fitment fresh with an FTP auto-sync from your supplier, and I can set up the first import for you from your file this week if that helps.\n\nWorth a quick look?");
+  assert.ok(p.some((x) => /does not have yet/.test(x)));
 });

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { UNBUILT_CLAIM } from "../leads/fit";
+
 /**
  * Step 4, pure parts: when a mail may go out, the per-workspace sending
  * settings, Gmail queries for replies, and the shapes the free LLM answers
@@ -285,6 +287,7 @@ export function followupProblems(body: string): string[] {
   if (/\b(your|the) review\b|\byou (wrote|reviewed|left a review)\b/i.test(body)) p.push("mentions their review");
   if (/\$\s?\d/.test(body) && !/\$19\b/.test(body)) p.push("price other than $19");
   if (/haven'?t heard back|did you (get|see) my|just following up to see if you ignored/i.test(body)) p.push("guilt-trip wording");
+  if (UNBUILT_CLAIM.test(body)) p.push("claims a feature GoFitment does not have yet");
   return p;
 }
 

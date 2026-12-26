@@ -8,17 +8,21 @@ import { z } from "zod";
  */
 
 /**
- * Only these facts may appear in an email. From GoFitment's own App Store
- * listing and billing code (checked 24 Dec 2026).
+ * Only these facts may appear in an email. Checked against GoFitment's code
+ * by the GoFitment agent (26 Dec 2026, origin/main 3acc7ea9; section 8 of
+ * research/gofitment-growth/store-preview-plan-2026-12-26.md). Never claim:
+ * scheduled FTP/supplier sync (still "coming soon"), plate lookup, a built-in
+ * vehicle database, more than 50K products, reviews, Built for Shopify.
  */
 export const GOFITMENT_FACTS = [
   "GoFitment is a Shopify app that adds a Year/Make/Model (YMM) parts search to the store, so shoppers pick their vehicle and see only parts that fit.",
   "It shows a 'fits your vehicle' badge and a fitment table on product pages.",
-  "Fitment data is imported from a CSV file, or from FTP with a scheduled auto-sync (useful for supplier feeds that change). It maps vehicle data to product variants.",
-  "The search widget can be styled to match the store in an editor.",
-  "A search analytics dashboard shows which vehicles shoppers search for most.",
-  "It was built with wheel and tire stores in mind.",
-  "There is a Free plan (100 products with fitment, 1,000 searches a month). Paid plans start at $19 a month, with a 14-day free trial.",
+  "Fitment data is imported from a CSV file. The merchant chooses to add to or replace existing data, and can download the SKUs that matched no product.",
+  "Nine ready-made search designs (seven free) and 'Match my theme', which takes the store's fonts and colours.",
+  "Shoppers can save their vehicle (My Garage) on the Growth plan ($49 a month) or Starter plus a $14 add-on.",
+  "When no part fits, shoppers can send a quote request (from the Starter plan).",
+  "A search analytics view shows which vehicles shoppers search for most and which found no parts.",
+  "There is a Free plan on a live store with no time limit (100 products with fitment, 1,000 searches a month). Paid plans start at $19 a month, with a 14-day free trial.",
   "Arif (the founder) personally sets up the first fitment import for a new store if they send their file.",
   "Listing: https://apps.shopify.com/gofitment",
 ] as const;
@@ -138,7 +142,7 @@ export function situationOf(i: SituationInput): Situation {
 }
 
 export function hookText(h: Hook): string {
-  return h === "small_catalogue" ? "a catalogue of 100 products or fewer, which GoFitment's Free plan covers at no cost" : "a wheel/tyre store: GoFitment can pull a supplier's fitment file over FTP on a schedule";
+  return h === "small_catalogue" ? "a catalogue of 100 products or fewer, which GoFitment's Free plan covers at no cost" : "a wheel/tyre store (no extra GoFitment feature to offer: scheduled supplier sync is not built yet)";
 }
 
 /** What the email must be about, per situation. Fed to the draft prompt. */
@@ -148,7 +152,7 @@ export function situationBrief(s: Situation, domain: string | null): string {
     case "removed":
       return `SITUATION: ${site} has no Year/Make/Model search on its storefront right now, though it sells vehicle parts. Open with that observation (you looked at the store). Then: GoFitment can bring one back quickly; the Free plan or 14-day trial; Arif sets up the first import from their file. Do not mention any app they used before.${(s.rating ?? 5) <= 3 ? " Their old tool disappointed them (see the review text: e.g. empty vehicle data, price, support). Speak to that worry in general words, without saying how you know: e.g. you load their fitment data with them so the search is not empty, and the Free plan costs nothing." : ""}`;
     case "unhappy":
-      return `SITUATION: they had problems with the fitment app they use (see the review text for what went wrong). Without mentioning any review or that app's name, write about that kind of problem: offer what GoFitment does about it using only the facts (e.g. Arif sets up the first import personally; FTP auto-sync; free plan). Do not promise anything else.`;
+      return `SITUATION: they had problems with the fitment app they use (see the review text for what went wrong). Without mentioning any review or that app's name, write about that kind of problem: offer what GoFitment does about it using only the facts (e.g. Arif sets up the first import personally; the free plan). Do not promise anything else.`;
     case "happy":
     case "uses_other":
       return `SITUATION: they already have a working vehicle search and are happy with it. Do NOT pitch switching in general. Write ONLY about this concrete reason: ${s.hooks.map(hookText).join("; ")}. Be modest: "if that is useful", "worth a look when you next review your apps". Never criticise their current app.`;
@@ -248,6 +252,8 @@ const BANNED = /\b(guarantee[ds]?|unlimited|number one|best[- ]in)\b|#1\b|\d+\s?
 // "I noticed your store has no vehicle search" is fine (it is on their site); "I read your review" is not.
 const REVIEW_TELL = /\b(your|the|their) (app store )?(review|rating)s?\b|\byou (wrote|reviewed|rated|left a review)\b|\bI (saw|read|noticed) (that )?you (wrote|reviewed|rated|left|tried|used|uninstalled|removed)\b/i;
 const RIVAL_NAME = /\b(easy ?search|vfitz|autofit|convermax|parts? ?finder|searchauto)\b/i;
+// Not built yet (GoFitment agent, 26 Dec 2026): never promised in a mail.
+export const UNBUILT_CLAIM = /\bFTP\b|auto[- ]?sync|scheduled (supplier )?(sync|import|feed)|supplier feed sync|(number|licen[cs]e|registration)[- ]plate|built[- ]in vehicle database/i;
 
 /** Checks a draft before the owner sees it. Returns problems; empty means it may be shown. */
 export function draftProblems(d: Draft): string[] {
@@ -258,6 +264,7 @@ export function draftProblems(d: Draft): string[] {
   if (BANNED.test(`${d.subject} ${d.body}`)) p.push("uses a banned claim (guarantee, unlimited, best, percentage)");
   if (REVIEW_TELL.test(d.body)) p.push("mentions reading their review");
   if (RIVAL_NAME.test(`${d.subject} ${d.body}`)) p.push("names another app");
+  if (UNBUILT_CLAIM.test(`${d.subject} ${d.body}`)) p.push("claims a feature GoFitment does not have yet (scheduled/FTP sync, plate lookup, vehicle database)");
   const links = d.body.match(/https?:\/\/[^\s)>\]]+/g) ?? [];
   const bad = links.filter((l) => l.replace(/[.,;:!?]+$/, "") !== LISTING_URL);
   if (bad.length) p.push(`link not allowed: ${bad[0]}`);
