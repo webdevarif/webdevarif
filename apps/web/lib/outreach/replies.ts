@@ -7,7 +7,7 @@ import { askJson } from "@/lib/leads/qualify";
 
 import { addressOf, textOf, type GmailMessage } from "./composio";
 import { MailError, allMailboxes, mailboxesOf, noteReaderRun, readMail } from "./mailbox";
-import { REPLY_SYSTEM, ReplySchema, bouncedAddresses, matchSender, replyQueries } from "./rules";
+import { REPLY_SYSTEM, ReplySchema, bouncedAddresses, followupAfterAway, matchSender, matchThread, replyQueries, returnDateOf } from "./rules";
 
 /**
  * Step 4: replies. Once a day (or on "Check replies now") the workspace's
@@ -32,9 +32,14 @@ export async function syncReplies(userId: string, workspaceId: string, reader: C
     if (prospects.length) {
       for (const q of replyQueries(prospects.map((p) => p.contactEmail!), days)) {
         for (const m of await readMail(reader, q, 50)) {
-          const p = matchSender(addressOf(m.sender), prospects);
+          const p = matchSender(addressOf(m.sender), prospects) ?? matchThread(m.threadId, prospects);
           if (p) await storeReply(p, m, res);
         }
+      }
+      // Answers from another address in our thread (helpdesks, out-of-office tools): match by thread.
+      for (const m of await readMail(reader, `in:inbox newer_than:${Math.max(1, Math.min(30, days))}d -in:sent -from:(mailer-daemon OR postmaster)`, 50)) {
+        const p = matchThread(m.threadId, prospects);
+        if (p) await storeReply(p, m, res);
       }
       const emails = prospects.map((p) => p.contactEmail!);
       for (const m of await readMail(reader, `from:(mailer-daemon OR postmaster) newer_than:${Math.min(30, days)}d`, 30)) {
@@ -68,6 +73,17 @@ async function storeReply(p: OutreachTrackerRow, m: GmailMessage, res: ReplySync
 
   if (intent === "auto_reply") {
     await addOutreachEvent({ userId: p.userId, outreachId: p.id, kind: "note", direction: "in", subject: `Auto-reply: ${m.subject}`.slice(0, 300), body, occurredAt: when, source: "email", externalId: ext });
+    // "Closed until 4 Jan": no follow-up before two days after they are back.
+    const said = sorted.ok && sorted.data.backOn ? new Date(`${sorted.data.backOn}T00:00:00Z`) : null;
+    const back = said && !Number.isNaN(said.getTime()) && said > when ? said : returnDateOf(body, when);
+    if (back && p.status === "sent") {
+      const fresh = await getOutreachById(p.id, p.userId);
+      const after = followupAfterAway(back);
+      if (fresh && (!fresh.nextFollowUpAt || fresh.nextFollowUpAt < after)) {
+        await updateOutreach(p.id, p.userId, { nextFollowUpAt: after, leadData: { ...((fresh.leadData ?? {}) as object), awayUntil: back.toISOString().slice(0, 10) } });
+        await addOutreachEvent({ userId: p.userId, outreachId: p.id, kind: "note", subject: `Away until ${back.toISOString().slice(0, 10)}`, body: `Their auto-reply says they are back on ${back.toISOString().slice(0, 10)}. The next follow-up waits until ${after.toISOString().slice(0, 10)}.`, source: "pipeline", externalId: `away:${m.messageId}`.slice(0, 200) });
+      }
+    }
     return;
   }
   res.replies += 1;

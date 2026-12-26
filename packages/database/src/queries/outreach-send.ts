@@ -45,8 +45,26 @@ export async function lastPipelineSendAt(userId: string, workspaceId: string): P
   return r?.at ?? null;
 }
 
-/** True when another prospect with this address was already written to, or asked to be left alone. */
-export async function addressAlreadyUsed(userId: string, email: string, exceptId: string): Promise<boolean> {
+/** Host of a store URL without "www.", lower case; null when it is not a URL. */
+export function storeHost(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    return new URL(/^https?:\/\//i.test(url) ? url : `https://${url}`).hostname.toLowerCase().replace(/^www\./, "") || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * True when another prospect with this address, or for the same store
+ * (website host), was already written to, lost, or asked to be left alone:
+ * a store that said no is never mailed again from a duplicate prospect.
+ */
+export async function addressAlreadyUsed(userId: string, email: string, exceptId: string, website?: string | null): Promise<boolean> {
+  const host = storeHost(website);
+  const sameStore = host
+    ? sql`(lower(${outreachTracker.contactEmail}) = ${email.toLowerCase()} or regexp_replace(regexp_replace(lower(coalesce(${outreachTracker.website}, '')), '^https?://', ''), '^www[.]|/.*$', '', 'g') = ${host})`
+    : sql`lower(${outreachTracker.contactEmail}) = ${email.toLowerCase()}`;
   const [r] = await db
     .select({ id: outreachTracker.id })
     .from(outreachTracker)
@@ -54,7 +72,7 @@ export async function addressAlreadyUsed(userId: string, email: string, exceptId
       and(
         eq(outreachTracker.userId, userId),
         ne(outreachTracker.id, exceptId),
-        sql`lower(${outreachTracker.contactEmail}) = ${email.toLowerCase()}`,
+        sameStore,
         sql`(${outreachTracker.status} <> 'draft' or ${outreachTracker.leadData} ->> 'optOut' = 'true' or ${outreachTracker.leadStage} in ('sending','sent'))`,
       ),
     )

@@ -77,7 +77,7 @@ export async function sendProspect(userId: string, id: string, by: By, sender?: 
 
   const c = candidate(p);
   const blockers = sendBlockers(c, by, s.settings.mode);
-  if (!blockers.length && (await addressAlreadyUsed(userId, c.email!, p.id))) blockers.push("this address was already contacted from another prospect");
+  if (!blockers.length && (await addressAlreadyUsed(userId, c.email!, p.id, p.website))) blockers.push("this store or address was already contacted from another prospect");
   if (!blockers.length) {
     const sent = await countPipelineSendsSince(userId, p.workspaceId, new Date(Date.now() - 24 * 3600_000));
     if (sent >= s.settings.dailyCap) blockers.push(`the daily limit (${s.settings.dailyCap} in 24 hours) is reached`);
@@ -239,7 +239,7 @@ export async function runAutomation(now = new Date()): Promise<AutoRunResult> {
       const t = touches.get(p.id);
       const d = (p.leadData ?? {}) as { optOut?: boolean; bounced?: boolean; sent?: SentInfo };
       const state = followupState(
-        { status: p.status, stage: p.leadStage, followUps: p.followUpCount ?? 0, lastOutAt: t?.lastOutAt ?? null, replied: !!t?.replied, optOut: d.optOut === true, bounced: d.bounced === true, threaded: !!d.sent?.threadId },
+        { status: p.status, stage: p.leadStage, followUps: p.followUpCount ?? 0, lastOutAt: t?.lastOutAt ?? null, replied: !!t?.replied, optOut: d.optOut === true, bounced: d.bounced === true, threaded: !!d.sent?.threadId, notBefore: p.nextFollowUpAt ?? null },
         now,
       );
       if (state.kind === "ghost") {

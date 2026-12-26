@@ -57,6 +57,7 @@ export const LEAD_STAGE_LABEL: Record<string, string> = {
   send_failed: "Sending failed",
   following_up: "Sending follow-up",
   hold: "Held back",
+  away: "Away (auto-reply)",
   followup_failed: "Follow-up failed",
   ended: "Sequence ended",
 };

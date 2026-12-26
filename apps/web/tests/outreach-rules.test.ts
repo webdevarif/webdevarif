@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { FOLLOWUP_DAYS, ReplySchema, SafetySchema, bouncedAddresses, followupProblems, followupState, guardVerdict, inRecipientWindow, inSendWindow, utcOffsetOf, matchSender, replyQueries, sendBlockers, sendableStages, settingsOf, type SendCandidate } from "../lib/outreach/rules";
+import { FOLLOWUP_DAYS, ReplySchema, SafetySchema, bouncedAddresses, followupProblems, followupState, guardVerdict, inRecipientWindow, inSendWindow, utcOffsetOf, matchSender, matchThread, replyQueries, returnDateOf, followupAfterAway, sendBlockers, sendableStages, settingsOf, type SendCandidate } from "../lib/outreach/rules";
 
 const ready: SendCandidate = {
   email: "cs@thyrm.com",
@@ -133,4 +133,37 @@ test("the guard pauses on bounces, opt-outs, failures, AI holds or a broken mail
   assert.equal(guardVerdict({ ...g, failuresInRow: 3 }).pause, true);
   assert.equal(guardVerdict({ ...g, holdsInRow: 5 }).pause, true);
   assert.match(guardVerdict({ ...g, mailboxBroken: "expired" }).reason ?? "", /Mailbox problem/);
+});
+
+test("away notices: Holdcom's 'reopen on 4th of January 2027' and other shapes", () => {
+  const now = new Date("2026-12-24T00:20:41Z");
+  const holdcom = "Thanks for contacting HOLDCOM AUTO PARTS. We're closed for a short break and will reopen on 4th of January 2027. We've received your email and will respond when we reopen.";
+  assert.equal(returnDateOf(holdcom, now)?.toISOString().slice(0, 10), "2027-01-04");
+  assert.equal(returnDateOf("I am out of the office until January 5, back in the shop then.", now)?.toISOString().slice(0, 10), "2027-01-05");
+  assert.equal(returnDateOf("Returning 2027-01-07.", now)?.toISOString().slice(0, 10), "2027-01-07");
+  assert.equal(returnDateOf("Thanks, we got your ticket #4412 and will answer soon.", now), null);
+  assert.equal(returnDateOf("Back on 3 March 2029", now), null, "too far ahead");
+  assert.equal(followupAfterAway(new Date("2027-01-04T00:00:00Z")).toISOString().slice(0, 10), "2027-01-06");
+});
+
+test("follow-up waits for a later 'not before' date, never earlier", () => {
+  const base = { status: "sent", stage: "sent", followUps: 0, lastOutAt: new Date("2026-12-24T00:20:00Z"), replied: false, optOut: false, bounced: false, threaded: true };
+  const dec29 = new Date("2026-12-29T00:00:00Z");
+  assert.equal(followupState(base, dec29).kind, "due");
+  const away = followupState({ ...base, notBefore: new Date("2027-01-06T04:00:00Z") }, dec29);
+  assert.equal(away.kind, "wait");
+  assert.equal(away.kind === "wait" && away.until.toISOString().slice(0, 10), "2027-01-06");
+  assert.equal(followupState({ ...base, notBefore: new Date("2026-12-25T00:00:00Z") }, dec29).kind, "due");
+});
+
+test("replies from a helpdesk subdomain or another address in our thread find the prospect", () => {
+  const ps = [
+    { contactEmail: "contact@holdcom.com.au", leadData: { sent: { threadId: "t-holdcom" } } },
+    { contactEmail: "info@other.com", leadData: { sent: { threadId: "t-other" } } },
+  ];
+  assert.equal(matchSender("notifications@restocked.holdcom.com.au", ps), ps[0]);
+  assert.equal(matchSender("x@notholdcom.com.au", ps), null);
+  assert.equal(matchThread("t-other", ps), ps[1]);
+  assert.equal(matchThread("t-unknown", ps), null);
+  assert.equal(matchThread(undefined, ps), null);
 });

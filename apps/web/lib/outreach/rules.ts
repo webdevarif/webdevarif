@@ -98,8 +98,51 @@ export function matchSender<T extends { contactEmail: string | null }>(from: str
   if (exact) return exact;
   const d = a.split("@")[1];
   if (!d || FREE_MAIL.test(d)) return null;
-  const same = prospects.filter((p) => p.contactEmail?.toLowerCase().endsWith(`@${d}`));
+  // Same domain, or a subdomain of it (helpdesk tools send from e.g. notifications@restocked.holdcom.com.au).
+  const same = prospects.filter((p) => {
+    const pd = p.contactEmail?.toLowerCase().split("@")[1];
+    return !!pd && !FREE_MAIL.test(pd) && (d === pd || d.endsWith(`.${pd}`));
+  });
   return same.length === 1 ? same[0]! : null;
+}
+
+/** The prospect whose first mail started this Gmail thread (catches replies from any address). */
+export function matchThread<T extends { leadData: unknown }>(threadId: string | null | undefined, prospects: T[]): T | null {
+  if (!threadId) return null;
+  return prospects.find((p) => (p.leadData as { sent?: { threadId?: string | null } } | null)?.sent?.threadId === threadId) ?? null;
+}
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/**
+ * When an out-of-office says they are back ("reopen on 4th of January 2027",
+ * "back on Jan 5", "returning 2027-01-04"). Only dates after now and within
+ * 120 days count; null when none is found.
+ */
+export function returnDateOf(text: string, now: Date): Date | null {
+  const t = text.toLowerCase();
+  const cue = /(reopen|re-open|return|back|until|resume|respond when|closed)/;
+  if (!cue.test(t)) return null;
+  const found: Date[] = [];
+  const mon = "(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?";
+  const dm = new RegExp(`\\b(\\d{1,2})(?!\\d)(?:st|nd|rd|th)?(?:\\s+of)?\\s+${mon}(?:,?\\s+(\\d{4}))?`, "g");
+  const md = new RegExp(`\\b${mon}\\s+(\\d{1,2})(?!\\d)(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?`, "g");
+  const mk = (y: number | null, m: number, d: number) => {
+    if (m < 0 || d < 1 || d > 31) return;
+    let at = new Date(Date.UTC(y ?? now.getUTCFullYear(), m, d));
+    if (y == null && at < now) at = new Date(Date.UTC(now.getUTCFullYear() + 1, m, d));
+    found.push(at);
+  };
+  for (const x of t.matchAll(dm)) mk(x[3] ? Number(x[3]) : null, MONTHS.indexOf(x[2]!.slice(0, 3)), Number(x[1]));
+  for (const x of t.matchAll(md)) mk(x[3] ? Number(x[3]) : null, MONTHS.indexOf(x[1]!.slice(0, 3)), Number(x[2]));
+  for (const x of t.matchAll(/\b(20\d\d)-(\d\d)-(\d\d)\b/g)) mk(Number(x[1]), Number(x[2]) - 1, Number(x[3]));
+  const ok = found.filter((d) => d.getTime() > now.getTime() - 86400_000 && d.getTime() < now.getTime() + 120 * 86400_000).sort((a, b) => b.getTime() - a.getTime());
+  return ok[0] ?? null;
+}
+
+/** First follow-up after an away notice: two days after they are back. */
+export function followupAfterAway(back: Date): Date {
+  return new Date(back.getTime() + 2 * 86400_000 + 4 * 3600_000);
 }
 
 /** Addresses of ours that a bounce message names. */
@@ -111,6 +154,8 @@ export function bouncedAddresses(text: string, emails: string[]): string[] {
 export const ReplySchema = z.object({
   intent: z.enum(["interested", "question", "not_now", "no", "unsubscribe", "auto_reply", "other"]),
   summary: z.string().max(300),
+  /** For auto_reply: the date they say they are back, YYYY-MM-DD. */
+  backOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
 });
 export type Reply = z.infer<typeof ReplySchema>;
 
@@ -125,7 +170,8 @@ intent:
 - "auto_reply": out-of-office, ticket receipt, automatic acknowledgement
 - "other": anything else
 summary: one short sentence in plain English.
-Answer JSON: {"intent": "...", "summary": "..."}`;
+backOn: only for "auto_reply" that says when they are back or reopen: that date as YYYY-MM-DD; otherwise null.
+Answer JSON: {"intent": "...", "summary": "...", "backOn": null}`;
 
 export const SafetySchema = z.object({ ok: z.boolean(), issues: z.array(z.string().max(200)).max(5) });
 export type Safety = z.infer<typeof SafetySchema>;
@@ -190,6 +236,8 @@ export type FollowupCandidate = {
   optOut: boolean;
   bounced: boolean;
   threaded: boolean;
+  /** Owner- or reply-set date before which nothing goes (e.g. "closed until 4 Jan"); null = none. */
+  notBefore?: Date | null;
 };
 
 export type FollowupState = { kind: "due"; step: number } | { kind: "wait"; until: Date } | { kind: "ghost" } | { kind: "never"; why: string };
@@ -202,12 +250,13 @@ export function followupState(c: FollowupCandidate, now: Date): FollowupState {
   if (c.stage !== "sent") return { kind: "never", why: `stage is ${c.stage}` };
   if (!c.lastOutAt) return { kind: "never", why: "no sent mail on record" };
   const step = c.followUps;
+  const later = (d: Date) => (c.notBefore && c.notBefore > d ? c.notBefore : d);
   if (step >= FOLLOWUP_DAYS.length) {
-    const at = new Date(c.lastOutAt.getTime() + GHOST_AFTER_DAYS * 86400_000);
+    const at = later(new Date(c.lastOutAt.getTime() + GHOST_AFTER_DAYS * 86400_000));
     return now >= at ? { kind: "ghost" } : { kind: "wait", until: at };
   }
   if (!c.threaded) return { kind: "never", why: "the first mail's thread is unknown" };
-  const at = new Date(c.lastOutAt.getTime() + FOLLOWUP_DAYS[step]! * 86400_000);
+  const at = later(new Date(c.lastOutAt.getTime() + FOLLOWUP_DAYS[step]! * 86400_000));
   return now >= at ? { kind: "due", step: step + 1 } : { kind: "wait", until: at };
 }
 

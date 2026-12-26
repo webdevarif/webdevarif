@@ -94,11 +94,14 @@ test("happy long-time EasySearch user who still runs it: no email", () => {
   assert.match(s.summary, /about 3 years ago/);
 });
 
-test("happy user with a small catalogue: write, only about the free plan", () => {
-  const s = situationOf({ reviews: [es(5)], appsNow: ["EasySearch YMM"], catalogueCount: 60, sellsWheels: false, now });
-  assert.equal(s.action, "write");
-  assert.deepEqual(s.hooks, ["small_catalogue"]);
-  assert.match(situationBrief(s, "x.com"), /Free plan/);
+test("happy user with a small catalogue or wheel feed: still no email (extras too weak)", () => {
+  const s = situationOf({ reviews: [es(5)], appsNow: ["EasySearch YMM"], catalogueCount: 60, sellsWheels: true, now });
+  assert.equal(s.kind, "happy");
+  assert.equal(s.action, "hold");
+  assert.ok(s.hooks.includes("small_catalogue"));
+  const other = situationOf({ reviews: [], appsNow: ["PartsFinder"], catalogueCount: 40, sellsWheels: true, now });
+  assert.equal(other.kind, "uses_other");
+  assert.equal(other.action, "hold");
 });
 
 test("reviewed a YMM app, storefront has none now: removed, top priority", () => {

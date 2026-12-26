@@ -93,10 +93,9 @@ const ageText = (m: number | null) => (m == null ? "at an unknown date" : m < 12
 
 /**
  * Where a store stands, from its App Store review and what its storefront
- * runs today. A store that is happy with a rival app and still runs it gets
- * no email unless GoFitment has a concrete, honest reason for it (a small
- * catalogue the free plan covers, or a wheel/tyre store with a supplier
- * feed GoFitment can sync over FTP). Pure; tested.
+ * runs today. A store that is happy with a rival app (or runs another YMM
+ * app) gets no email: we write only to stores with no vehicle search now
+ * (removed or never had one) and to unhappy reviewers. Pure; tested.
  */
 export function situationOf(i: SituationInput): Situation {
   const ymm = i.reviews.filter((r) => isYmmApp(`${r.appHandle ?? ""} ${r.app}`)).sort((a, b) => (b.reviewedOn ?? "").localeCompare(a.reviewedOn ?? ""));
@@ -126,13 +125,13 @@ export function situationOf(i: SituationInput): Situation {
     if ((rv.rating ?? 5) <= 3)
       return { ...base, kind: "unhappy", action: "write", hooks, priority: 80, summary: `${review} ${theirs.length ? `Still runs ${label}.` : apps ? "" : "Could not read the storefront."}`.trim() };
     const still = theirs.length ? `Still runs ${label}` : "Storefront could not be read; probably still runs it";
-    if (hooks.length)
-      return { ...base, kind: "happy", action: "write", hooks, priority: 45, summary: `${review} ${still}. Write only about: ${hooks.map(hookText).join("; ")}.` };
-    return { ...base, kind: "happy", action: "hold", hooks, priority: 10, summary: `${review} ${still}, happily. GoFitment has nothing they lack (${rival?.notes ?? "same core features"}), so no email.` };
+    // A happy user of a rival is never emailed: small extras (free plan, FTP sync) read as a generic pitch
+    // and drew "not interested" in the first live sends (Dec 2026). Hooks stay recorded for a later, better offer.
+    const extra = hooks.length ? ` Possible extras (${hooks.map(hookText).join("; ")}) are too weak to write about.` : "";
+    return { ...base, kind: "happy", action: "hold", hooks, priority: 10, summary: `${review} ${still}, happily. GoFitment has nothing they lack (${rival?.notes ?? "same core features"}), so no email.${extra}` };
   }
 
   if (apps?.length) {
-    if (hooks.length) return { ...base, kind: "uses_other", action: "write", hooks, priority: 40, summary: `Runs ${apps.join(", ")}. Write only about: ${hooks.map(hookText).join("; ")}.` };
     return { ...base, kind: "uses_other", action: "hold", hooks, priority: 10, summary: `Already runs ${apps.join(", ")} and GoFitment has no clear reason to offer, so no email.` };
   }
   return { ...base, kind: "no_ymm", action: "write", hooks, priority: apps ? 70 : 50, summary: apps ? "No vehicle search on the storefront." : "Storefront could not be read for a vehicle search." };
