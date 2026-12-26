@@ -6,6 +6,7 @@ import { PlusIcon, TaskIcon, TargetIcon } from "@kit/ui/icons";
 import { createGoalAction, createItemAction, logNoteAction, updateGoalValueAction } from "@/app/(app)/dashboard/_crm/actions";
 import { ActionForm } from "@/components/crm/action-form";
 import { ConnectDialog } from "@/components/crm/channels";
+import { FacebookStrip } from "@/components/crm/facebook/page-view";
 import { ChannelStrip } from "@/components/crm/youtube/channel-view";
 import { FormDialog } from "@/components/crm/form-dialog";
 import { PagedList } from "@/components/crm/paged-list";
@@ -18,6 +19,7 @@ import { fmtNum, goalProgress } from "@/lib/crm/format";
 import { buildOverview, type Health } from "@/lib/crm/insights";
 import { colorOf } from "@/lib/crm/palette";
 import { toPublic } from "@/lib/crm/public";
+import { loadFacebookPage } from "@/lib/crm/facebook";
 import { loadChannel } from "@/lib/crm/youtube";
 import { DatePicker } from "@/components/crm/pickers";
 
@@ -50,7 +52,8 @@ export default async function WorkspaceOverview({ params }: { params: Promise<{ 
   const t = today();
   const conns = await listConnections(user.id, { workspaceId: ws.id });
   const yt = conns.find((c) => c.provider === "youtube");
-  const channel = yt ? await loadChannel(yt) : null;
+  const fbConn = conns.find((c) => c.provider === "facebook");
+  const [channel, fb] = await Promise.all([yt ? loadChannel(yt) : null, fbConn ? loadFacebookPage(fbConn) : null]);
   const [open, done, goals, activity, overview] = await Promise.all([
     listWorkItems(user.id, { workspaceId: ws.id, statuses: ["todo", "doing"], limit: 200 }),
     listWorkItems(user.id, { workspaceId: ws.id, statuses: ["done"], completedSince: startOfDay(addDays(t, -13)), limit: 50 }),
@@ -89,6 +92,13 @@ export default async function WorkspaceOverview({ params }: { params: Promise<{ 
           </div>
           <ConnectDialog workspaceId={ws.id} connections={conns.map(toPublic)} suggest={["youtube"]} label="Connect YouTube" />
         </section>
+      ) : null}
+      {fb?.ok ? (
+        <FacebookStrip live={fb.data} href={`/dashboard/workspaces/${ws.slug}/analytics`} />
+      ) : fb ? (
+        <p className="mb-3 rounded-[var(--crm-r-card)] border border-[#f3d0cc] bg-[#fdecec] px-3.5 py-2.5 text-[0.8125rem] text-[#b42318]">
+          Facebook Page: {fb.error}
+        </p>
       ) : null}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="flex items-center gap-2 text-[0.875rem] text-muted-foreground">

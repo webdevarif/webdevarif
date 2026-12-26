@@ -34,7 +34,8 @@ const GRAPH_VERSION = "v21.0";
 const TIMEOUT_MS = 15_000;
 
 const META_SCOPES: Record<string, string[]> = {
-  facebook: ["pages_show_list", "pages_read_engagement", "pages_manage_posts"],
+  // pages_read_user_content + read_insights: Page analytics (every post with reactions/comments/shares, post views).
+  facebook: ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "pages_read_user_content", "read_insights"],
   instagram: ["pages_show_list", "pages_read_engagement", "instagram_basic", "instagram_content_publish", "business_management"],
 };
 

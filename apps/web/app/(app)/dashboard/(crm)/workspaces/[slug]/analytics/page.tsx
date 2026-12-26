@@ -8,6 +8,7 @@ import { cn } from "@kit/ui/lib/utils";
 import { ConnectDialog, ProviderLogo } from "@/components/crm/channels";
 import { ShopifyAppActions } from "@/components/crm/shopify-app-actions";
 import { EmptyState, PageShell } from "@/components/crm/ui";
+import { FacebookAnalytics } from "@/components/crm/facebook/page-view";
 import { ChannelAnalytics } from "@/components/crm/youtube/channel-view";
 import { requireUser } from "@/lib/auth/session";
 import { appSummary, siteSummary, type AppSummary, type SiteSummary } from "@/lib/crm/analytics";
@@ -17,6 +18,7 @@ import { toPublic } from "@/lib/crm/public";
 import { GoogleAnalytics } from "@/components/crm/google-view";
 import { VideosInProduction } from "@/components/crm/youtube/videos-in-production";
 import { loadGoogle } from "@/lib/crm/google-data";
+import { loadFacebookPage } from "@/lib/crm/facebook";
 import { loadChannel } from "@/lib/crm/youtube";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +40,8 @@ export default async function WorkspaceAnalytics({ params }: { params: Promise<{
   );
   const base = `/dashboard/workspaces/${ws.slug}/analytics`;
   const yt = connections.find((c) => c.provider === "youtube");
-  const channel = yt ? await loadChannel(yt) : null;
+  const fbConns = connections.filter((c) => c.provider === "facebook");
+  const [channel, pages] = await Promise.all([yt ? loadChannel(yt) : null, Promise.all(fbConns.map((c) => loadFacebookPage(c)))]);
   const production = await Promise.all(
     (await listTemplatedItems(user.id, ws.id, "youtube_video")).map(async (item) => ({ item, steps: await listSteps(user.id, item.id) })),
   );
@@ -62,6 +65,17 @@ export default async function WorkspaceAnalytics({ params }: { params: Promise<{
           action={<ConnectDialog workspaceId={ws.id} connections={connections.map(toPublic)} suggest={["youtube"]} label="Connect YouTube" />}
         />
       ) : null}
+      {pages.map((fb, i) =>
+        fb.ok ? (
+          <div key={fbConns[i]!.id} className="mb-3">
+            <FacebookAnalytics live={fb.data} />
+          </div>
+        ) : (
+          <p key={fbConns[i]!.id} className="mb-3 rounded-[var(--crm-r-card)] border border-[#f3d0cc] bg-[#fdecec] px-3.5 py-2.5 text-[0.8125rem] text-[#b42318]">
+            Facebook Page {fbConns[i]!.label}: {fb.error} Open the Facebook button in the header to reconnect it.
+          </p>
+        ),
+      )}
       {production.length ? (
         <div className="mb-3">
           <VideosInProduction rows={production} />
@@ -72,7 +86,7 @@ export default async function WorkspaceAnalytics({ params }: { params: Promise<{
           <GoogleAnalytics live={google} />
         </div>
       ) : null}
-      {summaries.filter(Boolean).length === 0 ? channel || google || production.length || ws.type === "youtube" ? null : (
+      {summaries.filter(Boolean).length === 0 ? channel || pages.length || google || production.length || ws.type === "youtube" ? null : (
         <EmptyState
           title="Nothing connected to measure yet"
           body="Connect a website from the tracker or a Shopify app. Its visitors, installs, MRR and churn then show up here on their own."
