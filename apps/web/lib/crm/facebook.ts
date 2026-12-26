@@ -70,6 +70,8 @@ export type PageLive = {
   posts: PostStat[];
   /** false = an older connection without pages_read_user_content: only photos and videos are listed. */
   allPosts: boolean;
+  /** Videos and Reels uploaded but not public yet (scheduled in Meta Business Suite, or drafts). Not in posts or totals. */
+  scheduled: number;
   /** true when Meta returned any Insights number (Pages with 100+ likes). */
   insights: boolean;
   history: { day: string; followers: number; views: number }[];
@@ -107,6 +109,8 @@ type RawVideo = {
   permalink_url?: string;
   length?: number;
   views?: number;
+  /** false = uploaded and scheduled (Meta Business Suite) or a draft: not public yet. */
+  published?: boolean;
   picture?: string;
   likes?: Summary;
   comments?: Summary;
@@ -205,9 +209,14 @@ export function mergePosts(posts: RawPost[], videos: RawVideo[], photos: RawPhot
   return { rows, insights };
 }
 
+/** Public videos vs ones uploaded for later (published: false). A missing flag counts as public. */
+export function splitScheduled<T extends { published?: boolean }>(videos: T[]): { live: T[]; later: T[] } {
+  return { live: videos.filter((v) => v.published !== false), later: videos.filter((v) => v.published === false) };
+}
+
 const POST_FIELDS =
   "id,message,created_time,permalink_url,full_picture,status_type,shares,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0),attachments{media_type,type,title,target{id}}";
-const VIDEO_FIELDS = "id,title,description,created_time,permalink_url,length,views,picture,likes.summary(total_count).limit(0),comments.summary(total_count).limit(0)";
+const VIDEO_FIELDS = "id,title,description,created_time,permalink_url,length,views,published,picture,likes.summary(total_count).limit(0),comments.summary(total_count).limit(0)";
 const PHOTO_FIELDS = "id,created_time,link,name,images,likes.summary(total_count).limit(0),comments.summary(total_count).limit(0)";
 
 /** Missing permission (#10 / #200) or an unknown metric (#100): read less instead of failing. */
@@ -229,7 +238,7 @@ async function readPosts(pageId: string, token: string, limit: number): Promise<
   }
 }
 
-export async function fetchPage(pageId: string, token: string, limit = 50): Promise<{ info: PageInfo; posts: PostStat[]; allPosts: boolean; insights: boolean }> {
+export async function fetchPage(pageId: string, token: string, limit = 50): Promise<{ info: PageInfo; posts: PostStat[]; allPosts: boolean; insights: boolean; scheduled: number }> {
   const page = await graph<{ id: string; name: string; link?: string; followers_count?: number; fan_count?: number; picture?: { data?: { url?: string } }; published_posts?: Summary }>(
     `${pageId}?fields=id,name,link,followers_count,fan_count,picture.type(large){url},published_posts.limit(0).summary(total_count)`,
     token,
@@ -241,10 +250,12 @@ export async function fetchPage(pageId: string, token: string, limit = 50): Prom
       token,
     );
   });
-  const [posts, videos] = await Promise.all([
+  const [posts, allVideos] = await Promise.all([
     readPosts(pageId, token, limit),
     graph<{ data?: RawVideo[] }>(`${pageId}/videos?limit=${limit}&fields=${VIDEO_FIELDS}`, token).then((d) => d.data ?? []),
   ]);
+  // The video list also holds Reels uploaded for later (created_time = upload day, 0 views): keep them out.
+  const { live: videos, later } = splitScheduled(allVideos);
   const photos = posts ? [] : await graph<{ data?: RawPhoto[] }>(`${pageId}/photos?type=uploaded&limit=${limit}&fields=${PHOTO_FIELDS}`, token).then((d) => d.data ?? []);
   const { rows, insights } = mergePosts(posts ?? [], videos, photos);
   return {
@@ -260,6 +271,7 @@ export async function fetchPage(pageId: string, token: string, limit = 50): Prom
     posts: rows.slice(0, limit),
     allPosts: posts != null,
     insights,
+    scheduled: later.length,
   };
 }
 
@@ -286,7 +298,7 @@ export async function loadFacebookPage(conn: ConnectionRow): Promise<{ ok: true;
   try {
     const token = conn.secret ? decryptSecret(conn.secret) : null;
     if (!token || !conn.externalId) return { ok: false, error: "This connection has no Page token. Reconnect the Page." };
-    const { info, posts, allPosts, insights } = await fetchPage(conn.externalId, token);
+    const { info, posts, allPosts, insights, scheduled } = await fetchPage(conn.externalId, token);
     const views = videoViews(posts);
     await saveYoutubeSnapshot({ connectionId: conn.id, day: dayKey(), subscribers: info.followers, views, videos: info.posts ?? posts.length });
     const rows = await listYoutubeSnapshots(conn.id, dayKey(120));
@@ -296,6 +308,7 @@ export async function loadFacebookPage(conn: ConnectionRow): Promise<{ ok: true;
       posts,
       allPosts,
       insights,
+      scheduled,
       history,
       followersGain7: deltaFrom(history, "followers", info.followers, 7),
       followersGain28: deltaFrom(history, "followers", info.followers, 28),

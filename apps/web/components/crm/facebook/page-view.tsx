@@ -122,7 +122,8 @@ export function FacebookAnalytics({ live }: { live: PageLive }) {
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--crm-line)] px-4 py-3">
           <h2 className="text-[0.9375rem] font-semibold">Posts</h2>
           <p className="text-[0.75rem] text-muted-foreground">
-            Latest {posts.length}
+            Latest {posts.length} published
+            {live.scheduled ? ` · ${live.scheduled} more scheduled, not public yet` : ""}
             {top ? (
               <>
                 {" "}· best:{" "}
@@ -175,7 +176,7 @@ export function FacebookAnalytics({ live }: { live: PageLive }) {
       </section>
 
       <p className="px-1 text-[0.75rem] text-muted-foreground">
-        Live from the Facebook Page. Video and Reel views are play counts. Views of photo and text posts come from Page Insights, which Meta
+        Live from the Facebook Page. Only published posts are listed; Reels scheduled in Meta Business Suite show up here once they go public. Video and Reel views are play counts. Views of photo and text posts come from Page Insights, which Meta
         fills only for Pages with 100 or more likes, about once a day.
         {!live.allPosts ? " This Page was connected before full post reading was added: reconnect it from the header to list every post with shares." : ""}
       </p>

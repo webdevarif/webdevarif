@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { insightValue, mergePosts, videoViews } from "../lib/crm/facebook";
+import { insightValue, mergePosts, splitScheduled, videoViews } from "../lib/crm/facebook";
 
 const reel = { id: "v1", description: "Will it fit my truck?", created_time: "2026-12-17T16:08:45+0000", permalink_url: "/reel/v1/", length: 35, views: 8, picture: "p.jpg", likes: { summary: { total_count: 2 } }, comments: { summary: { total_count: 1 } } };
 const video = { id: "v2", title: "Install guide", created_time: "2026-12-10T10:00:00+0000", permalink_url: "/gofitment/videos/v2/", views: 40 };
@@ -38,4 +38,15 @@ test("Page Insights: a missing or empty metric is null, never 0", () => {
   assert.equal(insightValue([], "post_media_view"), null);
   assert.equal(insightValue([{ name: "post_media_view", values: [] }], "post_media_view"), null);
   assert.equal(insightValue([{ name: "post_media_view", values: [{ value: 0 }] }], "post_media_view"), 0);
+});
+
+test("Reels scheduled in Meta Business Suite (published: false) stay out of the list", () => {
+  const vids = [
+    { id: "a", created_time: "2026-12-26T14:00:00+0000", published: true, views: 18 },
+    { id: "b", created_time: "2026-12-24T18:34:00+0000", published: false, views: 0 },
+    { id: "c", created_time: "2026-12-24T14:00:00+0000", views: 336 },
+  ];
+  const { live, later } = splitScheduled(vids);
+  assert.deepEqual(live.map((v) => v.id), ["a", "c"]);
+  assert.deepEqual(later.map((v) => v.id), ["b"]);
 });
