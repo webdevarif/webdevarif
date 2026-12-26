@@ -8,7 +8,7 @@ import { z } from "zod";
 
 import { fetchPage } from "./enrich";
 import { adminTool } from "./gofitment-admin";
-import { ensurePreview, previewWorthy } from "./preview";
+import { ensurePreview, isHeadlessError, previewWorthy, type StoredPreview } from "./preview";
 import {
   DraftSchema,
   FIT_SYSTEM,
@@ -159,7 +159,12 @@ export async function qualifyLead(p: OutreachTrackerRow): Promise<QualifyOutcome
   // Stores we write to get their own preview link (GoFitment admin); the mail goes without one if it fails.
   const previewUrl = previewWorthy(situation) ? await ensurePreview(p).catch(() => null) : null;
   // ensurePreview stores the preview (or why it failed) on the prospect: keep it.
-  const kept = { ...data, preview: ((await getOutreachById(p.id, p.userId))?.leadData as { preview?: unknown } | null)?.preview ?? (data as { preview?: unknown }).preview };
+  const kept = { ...data, preview: ((await getOutreachById(p.id, p.userId))?.leadData as { preview?: StoredPreview } | null)?.preview ?? (data as { preview?: StoredPreview }).preview };
+  if (isHeadlessError(kept.preview?.error)) {
+    const why = "Headless Shopify storefront (no theme): GoFitment's search, garage and badges run in a Shopify theme, so they cannot work here.";
+    await save(p, { leadStage: "not_fit", leadData: { ...kept, fit, situation } }, "Not a fit for GoFitment", why);
+    return { stage: "not_fit", note: why };
+  }
   const draft = await writeDraft(brief, fit, situation, previewUrl);
   if (!draft) {
     await save(p, { leadStage: "check", leadData: { ...kept, fit, situation } }, `Fits GoFitment (${fit.score}/100), draft failed`, `The AI could not write a draft that passes the checks (${lastDraftFailure || "no answer"}). Write one by hand or press Check again.`);

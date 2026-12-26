@@ -174,3 +174,13 @@ test("store preview link survives the template: a plain token, one clean link ba
   assert.ok(!hasBrokenLinks(html));
   assert.equal((html.match(/<a /g) ?? []).length, 1);
 });
+
+test("store preview errors: headless is never retried, blocked in an hour, busy in 12 hours", async () => {
+  const { retryAfterMs, isHeadlessError } = await import("../lib/leads/preview");
+  const headless = "not_shopify: That store runs a custom (headless) Shopify storefront, not a Shopify theme.";
+  assert.ok(isHeadlessError(headless) && !isHeadlessError("fetch_failed: Could not read the store's products."));
+  assert.equal(retryAfterMs(headless), Number.POSITIVE_INFINITY);
+  assert.equal(retryAfterMs("blocked: try again later"), 3600_000);
+  assert.equal(retryAfterMs("fetch_failed: Could not read the store's products. Try again later."), 12 * 3600_000);
+  assert.equal(retryAfterMs("password: store is password protected"), 7 * 86_400_000);
+});

@@ -15,8 +15,15 @@ import { adminTool } from "./gofitment-admin";
 
 /** What the preview shows: search where theirs would be, garage, advisor, fit badge and table. */
 const WIDGETS = ["search", "garage", "advisor", "badge", "table"];
-/** A store that cannot be copied (not Shopify, password page, blocked) waits a week; a busy or throttled fetch, half a day. */
-const retryAfterMs = (error: string) => (/daily_cap|fetch_failed|timed? ?out|did not answer|reach/i.test(error) ? 12 * 3600_000 : 7 * 86_400_000);
+/** A headless Shopify store (no theme): GoFitment's widgets cannot run there, so it is not a fit. */
+export const isHeadlessError = (error: string | null | undefined) => !!error && /not_shopify|headless/i.test(error);
+/** When to try a failed preview again: blocked in an hour, busy or throttled in 12 hours, headless never, other failures in a week. */
+export function retryAfterMs(error: string): number {
+  if (isHeadlessError(error)) return Number.POSITIVE_INFINITY;
+  if (/\bblocked\b/i.test(error)) return 3600_000;
+  if (/daily_cap|fetch_failed|timed? ?out|did not answer|reach/i.test(error)) return 12 * 3600_000;
+  return 7 * 86_400_000;
+}
 
 export type StoredPreview = {
   id: string | null;
