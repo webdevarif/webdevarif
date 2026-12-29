@@ -36,6 +36,8 @@ export type PinCard = {
 
 export type PinterestOverview = {
   connection: { id: string; label: string | null; board: string | null; sandbox: boolean } | null;
+  /** The palette pin engine, when set up on this account. */
+  engine: { enabled: boolean; board: string; perDay: number; capUsd: number } | null;
   account: PinAccount | null;
   accountError: string | null;
   upcoming: PinCard[];
@@ -108,6 +110,10 @@ export async function loadPinterestOverview(userId: string, ws: WorkspaceRow, co
   const week = Date.now() + 7 * 86_400_000;
   return {
     connection: conn ? { id: conn.id, label: conn.label, board, sandbox: (conn.config as { env?: string }).env === "sandbox" } : null,
+    engine: (() => {
+      const e = conn ? (conn.config as { engine?: { enabled?: boolean; boardName?: string; times?: string[]; capUsd?: number } }).engine : null;
+      return e ? { enabled: !!e.enabled, board: e.boardName ?? "Website Color Palettes", perDay: e.times?.length ?? 3, capUsd: e.capUsd ?? 5 } : null;
+    })(),
     account,
     accountError,
     upcoming,

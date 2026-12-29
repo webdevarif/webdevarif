@@ -176,6 +176,12 @@ async function ensureBoard(conn: ConnectionRow, cfg: EngineConfig): Promise<stri
   return id;
 }
 
+/** PNG from next/og to JPEG (about a tenth of the size: the grid and Pinterest upload load fast). */
+export function pngToJpeg(png: Uint8Array, quality = 88): Uint8Array {
+  const p = PNG.sync.read(Buffer.from(png));
+  return new Uint8Array(jpeg.encode({ data: p.data, width: p.width, height: p.height }, quality).data);
+}
+
 /** One finished pin, stored in R2 and scheduled. */
 async function makeOne(conn: ConnectionRow, cfg: EngineConfig, boardId: string, topic: PaletteTopic, at: Date) {
   const photo = await moodPhoto(cfg.model, topic.scene);
@@ -183,9 +189,9 @@ async function makeOne(conn: ConnectionRow, cfg: EngineConfig, boardId: string, 
   const palette = extractPalette(px.data, px.width, px.height).map(hexOf);
   if (palette.length < 3) throw new EngineError(`${topic.key}: the photo gave only ${palette.length} colours.`);
   const fonts = FONT_PAIRS[topic.mood]!;
-  const png = await renderPalettePin(photo, topic, palette, fonts);
-  const key = buildPostImageKey(conn.userId, "image/png");
-  await putObject(key, png, "image/png");
+  const pin = pngToJpeg(await renderPalettePin(photo, topic, palette, fonts));
+  const key = buildPostImageKey(conn.userId, "image/jpeg");
+  await putObject(key, pin, "image/jpeg");
   const copy = pinCopy(topic, palette, fonts);
   const engine: EnginePayload = { kind: "palette", topic: topic.key, palette, fonts: `${fonts.heading} + ${fonts.body}`, model: cfg.model, cost: photo.cost };
   const item = await createWorkItem({

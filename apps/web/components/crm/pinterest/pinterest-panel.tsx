@@ -83,7 +83,11 @@ export function PinterestPanel({ o, workspaceId, hasIcon, calendarHref }: { o: P
               {o.connection?.sandbox || a?.sandbox ? <span className="ml-2 rounded-[5px] bg-[#fff7e6] px-1.5 py-0.5 text-[0.6875rem] font-medium text-[#a16207]">Trial: pins visible only to you</span> : null}
             </h2>
             <p className="text-[0.75rem] text-muted-foreground">
-              {o.connection?.board ? `Pins go to the board “${o.connection.board}”. ` : ""}
+              {o.engine?.enabled
+                ? `Pin engine on: ${o.engine.perDay} palette pins a day to “${o.engine.board}”, image budget $${o.engine.capUsd}/month. `
+                : o.connection?.board
+                  ? `Pins go to the board “${o.connection.board}”. `
+                  : ""}
               {o.counts.scheduled ? `${o.counts.scheduled} scheduled, ${o.counts.next7} in the next 7 days.` : "Nothing scheduled yet."}
             </p>
           </div>
