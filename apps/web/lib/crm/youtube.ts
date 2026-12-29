@@ -1,6 +1,6 @@
 import "server-only";
 
-import { listYoutubeSnapshots, saveYoutubeSnapshot, type ConnectionRow } from "@kit/database";
+import { listYoutubeSnapshots, saveVideoDay, saveYoutubeSnapshot, type ConnectionRow } from "@kit/database";
 
 import { decryptSecret } from "@/lib/shopify/crypto";
 
@@ -195,7 +195,7 @@ async function latestVideos(apiKey: string, uploads: string, max = 50): Promise<
 }
 
 /** Today in Dhaka as YYYY-MM-DD (the owner's day, same as the rest of the CRM). */
-function dayKey(offsetDays = 0): string {
+export function dayKey(offsetDays = 0): string {
   const d = new Date(Date.now() - offsetDays * 86_400_000);
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(d);
 }
@@ -232,6 +232,12 @@ export async function loadChannel(conn: ConnectionRow): Promise<{ ok: true; data
     const info = await resolveChannel(key, conn.externalId);
     const videos = info.uploadsPlaylist ? await latestVideos(key, info.uploadsPlaylist) : [];
     await saveYoutubeSnapshot({ connectionId: conn.id, day: dayKey(), subscribers: info.subscribers, views: info.views, videos: info.videos });
+    // Per-video daily points, so 48-hour and 7-day views can be read later (no extra quota: the same call).
+    await saveVideoDay(
+      conn.id,
+      dayKey(),
+      videos.map((v) => ({ videoId: v.id, title: v.title, publishedAt: v.publishedAt, durationSec: v.durationSec, views: v.views, likes: v.likes, comments: v.comments })),
+    ).catch(() => undefined);
     const rows = await listYoutubeSnapshots(conn.id, dayKey(120));
     const history = rows.map((r) => ({ day: r.day, subscribers: r.subscribers, views: r.views }));
     const value: ChannelLive = {

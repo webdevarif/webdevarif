@@ -10,6 +10,7 @@ import { ShopifyAppActions } from "@/components/crm/shopify-app-actions";
 import { EmptyState, PageShell } from "@/components/crm/ui";
 import { FacebookAnalytics } from "@/components/crm/facebook/page-view";
 import { ChannelAnalytics } from "@/components/crm/youtube/channel-view";
+import { ChannelPlanView } from "@/components/crm/youtube/channel-plan-view";
 import { requireUser } from "@/lib/auth/session";
 import { appSummary, siteSummary, type AppSummary, type SiteSummary } from "@/lib/crm/analytics";
 import { PROVIDERS } from "@/lib/crm/channels";
@@ -20,6 +21,7 @@ import { VideosInProduction } from "@/components/crm/youtube/videos-in-productio
 import { loadGoogle } from "@/lib/crm/google-data";
 import { loadFacebookPage } from "@/lib/crm/facebook";
 import { loadChannel } from "@/lib/crm/youtube";
+import { loadChannelPlan } from "@/lib/crm/channel-plan";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +47,8 @@ export default async function WorkspaceAnalytics({ params }: { params: Promise<{
   const production = await Promise.all(
     (await listTemplatedItems(user.id, ws.id, "youtube_video")).map(async (item) => ({ item, steps: await listSteps(user.id, item.id) })),
   );
+  // After loadChannel, so today's video points are already saved.
+  const plan = ws.type === "youtube" || yt ? await loadChannelPlan(user.id, ws, connections) : null;
   const googleConn = connections.find((c) => c.provider === "google");
   const google = googleConn ? await loadGoogle(googleConn) : null;
 
@@ -65,6 +69,7 @@ export default async function WorkspaceAnalytics({ params }: { params: Promise<{
           action={<ConnectDialog workspaceId={ws.id} connections={connections.map(toPublic)} suggest={["youtube"]} label="Connect YouTube" />}
         />
       ) : null}
+      {plan ? <ChannelPlanView plan={plan} /> : null}
       {pages.map((fb, i) =>
         fb.ok ? (
           <div key={fbConns[i]!.id} className="mb-3">

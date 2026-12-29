@@ -2,19 +2,20 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 
-import { listAllConnectionsOf } from "@kit/database";
+import { findWorkspace, listAllConnectionsOf } from "@kit/database";
 import { env } from "@kit/shared/env";
 
+import { autoTagVideos } from "@/lib/crm/channel-plan";
 import { loadFacebookPage } from "@/lib/crm/facebook";
 import { loadChannel } from "@/lib/crm/youtube";
 import { extractBearerToken } from "@/lib/tracker/api-key";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 /**
- * Keep today's subscriber/view totals for every connected YouTube channel
+ * Keep today's subscriber/view totals (and each video's views) for every connected YouTube channel
  * and Facebook Page (followers, video plays), so
  * growth charts have a point even on days nobody opened the dashboard. Run
  * once a day.
@@ -27,10 +28,14 @@ export async function POST(req: Request) {
   const conns = await listAllConnectionsOf("youtube");
   let saved = 0;
   let failed = 0;
+  let tagged = 0;
   for (const c of conns) {
     const r = await loadChannel(c);
     if (r.ok) saved += 1;
     else failed += 1;
+    // Untagged videos get a micro-niche guess from the free LLM (never over a tag set by the owner or Hermes).
+    const ws = r.ok && c.workspaceId ? await findWorkspace(c.userId, c.workspaceId) : null;
+    if (ws) tagged += await autoTagVideos(c.userId, ws, c).catch(() => 0);
   }
   const pages = await listAllConnectionsOf("facebook");
   let pagesSaved = 0;
@@ -40,5 +45,5 @@ export async function POST(req: Request) {
     if (r.ok) pagesSaved += 1;
     else pagesFailed += 1;
   }
-  return NextResponse.json({ ok: true, channels: conns.length, saved, failed, pages: pages.length, pagesSaved, pagesFailed });
+  return NextResponse.json({ ok: true, channels: conns.length, saved, failed, tagged, pages: pages.length, pagesSaved, pagesFailed });
 }

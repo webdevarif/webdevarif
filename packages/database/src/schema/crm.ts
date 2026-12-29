@@ -306,3 +306,78 @@ export const youtubeSnapshots = pgTable(
 );
 
 export type YoutubeSnapshotRow = typeof youtubeSnapshots.$inferSelect;
+
+/**
+ * How a YouTube channel workspace is run: its role (a core channel, a
+ * "lab" for testing a new audience, or paused), who it is for, its format
+ * promise, the micro-niches it rotates through, and which phone number
+ * verified it (YouTube links one number to at most 2 channels a year, so
+ * the CRM keeps the ledger). One row per workspace.
+ */
+export const channelProfiles = pgTable("channel_profiles", {
+  workspaceId: uuid("workspace_id")
+    .primaryKey()
+    .references(() => workspaces.id, { onDelete: "cascade" }),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** "core" | "lab" | "paused" */
+  role: varchar("role", { length: 12 }).notNull().default("core"),
+  /** Who watches, e.g. "US/Canada adults curious about prices". */
+  audience: text("audience"),
+  /** Main language code, e.g. "en", "bn". */
+  language: varchar("language", { length: 16 }),
+  /** The one-line format promise every video keeps. */
+  promise: text("promise"),
+  /** The topics it rotates through: [{ key, label }]. */
+  microNiches: jsonb("micro_niches").$type<{ key: string; label: string }[]>().notNull().default([]),
+  /** A label for the number only (operator + last digits), never the full number. */
+  phoneLabel: varchar("phone_label", { length: 60 }),
+  phoneVerifiedOn: date("phone_verified_on", { mode: "string" }),
+  notes: text("notes"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type ChannelProfileRow = typeof channelProfiles.$inferSelect;
+
+/** Every public video seen on a connected channel, with the micro-niche it belongs to. */
+export const youtubeVideos = pgTable(
+  "youtube_videos",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    connectionId: uuid("connection_id")
+      .notNull()
+      .references(() => workspaceConnections.id, { onDelete: "cascade" }),
+    videoId: varchar("video_id", { length: 16 }).notNull(),
+    title: text("title").notNull(),
+    publishedAt: timestamp("published_at", { withTimezone: true }).notNull(),
+    durationSec: integer("duration_sec").notNull().default(0),
+    /** Key from the channel profile's microNiches, or null when not tagged yet. */
+    microNiche: varchar("micro_niche", { length: 40 }),
+    /** Who set the tag: "owner" | "mcp" | "ai". The AI never overwrites the others. */
+    nicheSource: varchar("niche_source", { length: 8 }),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("youtube_videos_conn_video_idx").on(t.connectionId, t.videoId)],
+);
+
+export type YoutubeVideoRow = typeof youtubeVideos.$inferSelect;
+
+/** One point per video per day (the API only gives "now"), so 48-hour and 7-day views can be read later. */
+export const youtubeVideoStats = pgTable(
+  "youtube_video_stats",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    connectionId: uuid("connection_id")
+      .notNull()
+      .references(() => workspaceConnections.id, { onDelete: "cascade" }),
+    videoId: varchar("video_id", { length: 16 }).notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    views: bigint("views", { mode: "number" }).notNull().default(0),
+    likes: integer("likes").notNull().default(0),
+    comments: integer("comments").notNull().default(0),
+  },
+  (t) => [uniqueIndex("youtube_video_stats_conn_video_day_idx").on(t.connectionId, t.videoId, t.day)],
+);
+
+export type YoutubeVideoStatRow = typeof youtubeVideoStats.$inferSelect;
