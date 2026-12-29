@@ -36,8 +36,9 @@ export const SERVICES: ServiceInfo[] = [
     use: "Narration voice (Gemini text-to-speech, free tier first).",
     getUrl: "https://aistudio.google.com/apikey",
     steps: ["Sign in at aistudio.google.com with your Google account.", "Get API key → Create API key.", "No card needed for the free tier."],
-    // AI Studio keys made since May 2026 are authorization keys starting "AQ."; older ones start "AIza".
-    fields: [{ name: "key", label: "API key", placeholder: "AQ.… or AIza…", pattern: /^(AQ\.[0-9A-Za-z._-]{30,}|AIza[0-9A-Za-z_-]{30,})$/, problem: "A Gemini key starts with AQ. or AIza." }],
+    // AI Studio keys made since May 2026 are authorization keys ("AQ.…"), older ones "AIza…"; the format may change
+    // again, so accept any key that is not obviously another service's and let Google's own test decide.
+    fields: [{ name: "key", label: "API key", placeholder: "AQ.… or AIza…", pattern: /^(?!sk-|ak-|as-)[^\s]{20,}$/, problem: "That does not look like a Gemini key (copy it with the Copy key button in AI Studio)." }],
   },
   {
     id: "vidiq",
@@ -75,7 +76,7 @@ export const serviceInfo = (id: string): ServiceInfo | null => SERVICES.find((s)
 export function checkServiceFields(info: ServiceInfo, input: Record<string, unknown>): { values: Record<string, string> } | { problem: string } {
   const values: Record<string, string> = {};
   for (const f of info.fields) {
-    const v = String(input[f.name] ?? "").trim();
+    const v = String(input[f.name] ?? "").replace(/\s+/g, "");
     if (!v) return { problem: `${f.label} is empty.` };
     if (!f.pattern.test(v)) return { problem: f.problem };
     values[f.name] = v;

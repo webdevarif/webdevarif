@@ -20,7 +20,9 @@ test("shape checks catch swapped or partial keys", () => {
   const g = serviceInfo("gemini")!;
   assert.ok("values" in checkServiceFields(g, { key: "AIzaSyA1234567890abcdefghijklmnopqrstu" }));
   assert.ok("values" in checkServiceFields(g, { key: "AQ.Ab8RN6L-P_gpW6OFhbh9Dabcdefghijklmnopqrstuvwxyz0123" }));
-  assert.match((checkServiceFields(g, { key: "AQ.short" }) as { problem: string }).problem, /AQ\. or AIza/);
+  assert.ok("values" in checkServiceFields(g, { key: "AQ.Ab8RN6L+P/gpW6OF=hbh9D\nabcdefghijklmn" }), "odd characters and a pasted line break");
+  assert.match((checkServiceFields(g, { key: "sk-ant-api03-abcdefghijklmnopqrstuvwxyz" }) as { problem: string }).problem, /Gemini/);
+  assert.match((checkServiceFields(g, { key: "AQ.short" }) as { problem: string }).problem, /Gemini/);
   const m = serviceInfo("modal")!;
   assert.ok("values" in checkServiceFields(m, { tokenId: "ak-AbC123xyz7890", tokenSecret: "as-ZyX987abc6543" }));
   assert.match((checkServiceFields(m, { tokenId: "as-ZyX987abc6543", tokenSecret: "ak-AbC123xyz7890" }) as { problem: string }).problem, /ak-/);
