@@ -235,7 +235,7 @@ export function VideosInProduction({ rows, now = new Date() }: { rows: Productio
       ) : null}
       {published.length ? (
         <p className="px-2.5 pb-1 pt-2.5 text-[0.75rem] text-muted-foreground">
-          {published.length} already public ({published.map((r) => r.item.title.split(" · ")[0]).join(", ")}): see Upload schedule below.
+          {published.length} already public ({published.map((r) => r.item.title.replace(/^YT\s*(Short\s*)?·\s*/i, "").split(" · ")[0]).join(", ")}): see Upload schedule below.
         </p>
       ) : null}
     </section>
