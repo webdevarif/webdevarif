@@ -48,3 +48,12 @@ test("media links: valid until expiry, bound to item and kind", () => {
   assert.equal(verifyMediaLink("item-1", "video", String(exp), sig, t + 3_700_000, S), false);
   assert.equal(verifyMediaLink("item-1", "video", String(exp), sig + "x", t, S), false);
 });
+
+test("media links: a read link cannot upload and an upload link cannot read", () => {
+  const S = "k".repeat(40); const t = Date.parse("2026-12-30T00:00:00Z");
+  const get = signMediaLink("item-1", "video", 3600, t, S);
+  const put = signMediaLink("item-1", "video", 3600, t, S, "put");
+  assert.equal(verifyMediaLink("item-1", "video", String(put.exp), put.sig, t, S, "put"), true);
+  assert.equal(verifyMediaLink("item-1", "video", String(get.exp), get.sig, t, S, "put"), false);
+  assert.equal(verifyMediaLink("item-1", "video", String(put.exp), put.sig, t, S, "get"), false);
+});

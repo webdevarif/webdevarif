@@ -456,6 +456,26 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
         return text(`${base}/api/crm/item-media?item=${it.id}&kind=${f.kind}&exp=${exp}&sig=${sig}\nValid 1 hour.${media?.durationS ? ` Film ${media.durationS} s.` : ""}`);
       }),
   );
+  const mpS = z.object({ item: z.string().uuid(), kind: z.enum(["video", "cover"]).default("video") });
+  server.registerTool(
+    "item_media_upload_url",
+    {
+      title: "Link to attach a film or cover",
+      description:
+        "A one-hour upload link for an agent to attach the item's finished film (video/mp4, max 400 MB; add &dur=<seconds>&w=<px>&h=<px>) or cover (png/jpeg). POST the file as the body with its Content-Type. The item then points at the new file; earlier files stay.",
+      inputSchema: mpS,
+    },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = mpS.parse(args);
+        const it = await findWorkItem(userId, f.item);
+        if (!it) return text("No item with that id.", true);
+        const { exp, sig } = signMediaLink(it.id, f.kind, 3600, Date.now(), undefined, "put");
+        const base = process.env.NEXT_PUBLIC_APP_URL || "https://webdevarif.com";
+        return text(`${base}/api/crm/item-media?item=${it.id}&kind=${f.kind}&exp=${exp}&sig=${sig}\nPOST the file with Content-Type ${f.kind === "video" ? "video/mp4" : "image/png"}. Valid 1 hour.`);
+      }),
+  );
   const ybS = z.object({ workspace: z.string().trim(), clipKey: z.string().trim().describe("R2 key of a test clip under production/<user>/probe/."), keep: z.boolean().default(false) });
   server.registerTool(
     "youtube_upload_probe",
@@ -507,5 +527,6 @@ export const CHANNEL_TOOL_SCOPES: Record<string, "crm:read" | "crm:write"> = {
   youtube_publish: "crm:write",
   youtube_upload_probe: "crm:write",
   item_media_url: "crm:read",
+  item_media_upload_url: "crm:write",
 };
 

@@ -6,20 +6,22 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * with the server's encryption key; nothing else is readable with a link.
  */
 export type MediaKind = "video" | "cover";
+/** get = read the file; put = replace it (agents attaching a new film or cover). A link for one never works for the other. */
+export type MediaPurpose = "get" | "put";
 const secret = (s?: string) => s ?? process.env.SHOPIFY_ENCRYPTION_KEY ?? "";
-const mac = (item: string, kind: MediaKind, exp: number, s?: string) => createHmac("sha256", `media-link:${secret(s)}`).update(`${item}.${kind}.${exp}`).digest("base64url");
+const mac = (item: string, kind: MediaKind, exp: number, s?: string, purpose: MediaPurpose = "get") => createHmac("sha256", `media-link:${secret(s)}`).update(`${purpose === "get" ? "" : `${purpose}.`}${item}.${kind}.${exp}`).digest("base64url");
 
-export function signMediaLink(item: string, kind: MediaKind, ttlSeconds = 3600, now = Date.now(), s?: string): { exp: number; sig: string } {
+export function signMediaLink(item: string, kind: MediaKind, ttlSeconds = 3600, now = Date.now(), s?: string, purpose: MediaPurpose = "get"): { exp: number; sig: string } {
   if (!secret(s)) throw new Error("Signing key is not set.");
   const exp = Math.floor(now / 1000) + ttlSeconds;
-  return { exp, sig: mac(item, kind, exp, s) };
+  return { exp, sig: mac(item, kind, exp, s, purpose) };
 }
 
-export function verifyMediaLink(item: string, kind: string, exp: string | null, sig: string | null, now = Date.now(), s?: string): boolean {
+export function verifyMediaLink(item: string, kind: string, exp: string | null, sig: string | null, now = Date.now(), s?: string, purpose: MediaPurpose = "get"): boolean {
   if (!secret(s) || !exp || !sig || (kind !== "video" && kind !== "cover")) return false;
   const e = Number(exp);
   if (!Number.isInteger(e) || e * 1000 < now || e * 1000 > now + 86_400_000) return false;
-  const want = Buffer.from(mac(item, kind, e, s));
+  const want = Buffer.from(mac(item, kind, e, s, purpose));
   const got = Buffer.from(sig);
   return want.length === got.length && timingSafeEqual(want, got);
 }
