@@ -405,6 +405,18 @@ export async function tickSteps(
   };
 }
 
+/**
+ * MCP callers are agents: they may not act as the owner. Refuses by "arif" /
+ * "manual" and any change to a step the owner holds (approvals). The owner
+ * ticks those in the dashboard only.
+ */
+export async function assertAgentMayTick(userId: string, itemId: string, updates: { step: string; by?: string | null }[]): Promise<void> {
+  if (updates.some((u) => u.by === "arif" || u.by === "manual")) throw new CrmError("Refused: agents cannot tick steps as the owner. The owner approves in the dashboard.");
+  const steps = await listSteps(userId, itemId);
+  const owned = updates.filter((u) => steps.find((s) => s.stepKey === u.step)?.owner === "arif").map((u) => u.step);
+  if (owned.length) throw new CrmError(`Refused: ${owned.join(", ")} ${owned.length > 1 ? "are" : "is"} the owner's step. Only the owner can approve it, in the dashboard.`);
+}
+
 /** One step: the same as tickSteps with a single update. */
 export async function tickStep(
   userId: string,

@@ -17,6 +17,7 @@ import { addComposioBoard, listComposioPinterest, refreshComposioBoards, useComp
 import { ComposioError } from "@/lib/outreach/composio";
 import { parseNiches } from "@/lib/crm/channel-growth";
 import { CrmError } from "@/lib/crm/service";
+import { probeYoutubeUpload, publishItemToYoutube } from "@/lib/crm/youtube-publish";
 
 /** YouTube channel plans over MCP: profile, micro-niche tags, the weekly verdict. */
 
@@ -411,6 +412,45 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
         return text(`Saved ${service} key ${r.hint}. Test ${r.test.ok ? "OK" : "FAILED"}: ${r.test.message}`, !r.test.ok);
       }),
   );
+  const ypS = z.object({
+    item: z.string().uuid().describe("The video's work item id."),
+    title: z.string().trim().min(1).max(100),
+    description: z.string().max(5000),
+    tags: z.array(z.string().trim().max(60)).max(30).default([]),
+    publishAt: z.string().describe("When YouTube makes it public, ISO 8601 with offset, 15 min to 60 days ahead."),
+    categoryId: z.string().regex(/^\d+$/).optional().describe("YouTube category id; default 27 (Education)."),
+    language: z.string().trim().max(10).optional().describe("Default en."),
+    captionsSrt: z.string().max(200_000).optional().describe("SRT text of the captions (optional)."),
+  });
+  server.registerTool(
+    "youtube_publish",
+    {
+      title: "Publish an approved video to YouTube",
+      description:
+        "Uploads the item's finished film to its workspace's own YouTube channel by API: private, goes public at publishAt, AI disclosure on, not for kids, captions and the cover as thumbnail. Refuses unless the owner approved the item in the dashboard, every earlier step is finished and it was never uploaded. Ticks the publish step with the link.",
+      inputSchema: ypS,
+    },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const { item, ...input } = ypS.parse(args);
+        const r = await publishItemToYoutube(userId, item, input);
+        return text(`Uploaded https://youtu.be/${r.videoId}: status ${JSON.stringify(r.status)}; captions ${r.captions}; thumbnail ${r.thumbnail}.`);
+      }),
+  );
+  const ybS = z.object({ workspace: z.string().trim(), clipKey: z.string().trim().describe("R2 key of a test clip under production/<user>/probe/."), keep: z.boolean().default(false) });
+  server.registerTool(
+    "youtube_upload_probe",
+    { title: "Test the YouTube upload path", description: "Uploads a short test clip as unlisted to the workspace's channel, reads back the status YouTube gave it (private = locked for unaudited API projects), then deletes it.", inputSchema: ybS },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = ybS.parse(args);
+        const r = await probeYoutubeUpload(userId, f.workspace, f.clipKey, f.keep);
+        return text(`Probe ${r.videoId}: asked ${r.asked}, YouTube status ${JSON.stringify(r.status)}; deleted ${r.deleted}.`);
+      }),
+  );
+
   const srS = z.object({ service: z.enum(svcIds) });
   server.registerTool(
     "service_key_remove",
@@ -446,5 +486,7 @@ export const CHANNEL_TOOL_SCOPES: Record<string, "crm:read" | "crm:write"> = {
   service_key_test: "crm:read",
   service_key_set: "crm:write",
   service_key_remove: "crm:write",
+  youtube_publish: "crm:write",
+  youtube_upload_probe: "crm:write",
 };
 

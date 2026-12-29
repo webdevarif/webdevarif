@@ -22,7 +22,7 @@ import { ITEM_TEMPLATES, TEMPLATE_KEYS } from "@/lib/crm/item-templates";
 import { CHANNEL_TOOL_SCOPES, registerChannelTools } from "./channels";
 import { OUTREACH_TOOL_SCOPES, registerOutreachTools } from "./outreach";
 import { POST_TOOL_SCOPES, registerPostTools } from "./posts";
-import { CrmError, STEP_BY, addGoal, addItem, addNote, addStep, addWorkspace, applyTemplate, editGoal, editItem, editWorkspace, removeItem, requireWorkspace, tickSteps } from "@/lib/crm/service";
+import { assertAgentMayTick, CrmError, STEP_BY, addGoal, addItem, addNote, addStep, addWorkspace, applyTemplate, editGoal, editItem, editWorkspace, removeItem, requireWorkspace, tickSteps } from "@/lib/crm/service";
 
 /**
  * The CRM over MCP: Hermes (or any agent) reads where things stand and
@@ -360,6 +360,7 @@ export function registerCrmTools(server: Pick<McpServer, "registerTool">, key: A
       guard(key, "crm:write") ??
       run(async () => {
         const f = tick.parse(args);
+        await assertAgentMayTick(userId, f.item, [{ step: f.step, by: f.by }]);
         const r = await tickSteps(userId, f.item, [{ step: f.step, done: f.done, state: f.state, note: f.note, evidenceUrl: f.evidenceUrl, by: f.by as never }], "mcp");
         return text(`${r.lines.join("\n")}\n${r.item.title} [${r.item.status}] ${r.done}/${r.total}\nid: ${r.item.id}`);
       }),
@@ -393,6 +394,7 @@ export function registerCrmTools(server: Pick<McpServer, "registerTool">, key: A
       guard(key, "crm:write") ??
       run(async () => {
         const f = ticks.parse(args);
+        await assertAgentMayTick(userId, f.item, f.steps.map((x) => ({ step: x.step, by: x.by ?? f.by })));
         const r = await tickSteps(userId, f.item, f.steps.map((x) => ({ ...x, by: (x.by ?? f.by) as never })), "mcp");
         return text(`${r.lines.join("\n")}\n${r.item.title} [${r.item.status}] ${r.done}/${r.total}\nid: ${r.item.id}`);
       }),
