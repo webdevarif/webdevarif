@@ -179,7 +179,9 @@ export function ProspectSheet({ detail: d, closeHref }: { detail: ProspectDetail
         {d.optOut ? (
           <div className="border-b border-[#f5c2c0] bg-[#fdecec] px-5 py-3 text-[0.8125rem] text-[#b42318]">
             <span className="font-semibold">Do not contact. </span>
-            {d.optOut.reason} {d.optOut.scope === "domain" ? "Nobody at this company or store gets mail from the CRM again." : "This address gets no mail from the CRM again."}
+            {d.optOut.reason}
+            {/[.!?]$/.test(d.optOut.reason) ? " " : ". "}
+            {d.optOut.scope === "domain" ? "Nobody at this company or store gets mail from the CRM again." : "This address gets no mail from the CRM again."}
           </div>
         ) : null}
         {d.reviews.length ? <ReviewSection reviews={d.reviews} /> : null}
@@ -770,7 +772,7 @@ function ManualSection({
   const title = kind === "first" ? "First mail" : m ? "Follow-up draft" : "Follow-up";
   return (
     <section className="border-b border-[var(--crm-line)] px-5 py-4 text-[0.8125rem]">
-      <div className="mb-2 flex items-center justify-between gap-2">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
         <h3 className="font-semibold">{title}</h3>
         {m ? <span className="text-muted-foreground">{[BY[m.by] ?? m.by, LANG_NAME[m.language] ?? m.language, m.threaded ? "reply in the first thread" : "new mail"].join(" · ")}</span> : null}
       </div>
@@ -778,14 +780,14 @@ function ManualSection({
         <div className="grid gap-2">
           <div className="flex flex-wrap gap-2">
             <input
-              aria-label="Subject"
+              aria-label="Mail subject"
               className="crm-field min-w-[220px] flex-1"
               value={subject}
               maxLength={90}
               placeholder={kind === "first" ? "Subject" : m?.threaded ? "Subject (not needed: it goes in the first thread)" : "Subject (needed: it goes as a new mail)"}
               onChange={(e) => setSubject(e.target.value)}
             />
-            <select aria-label="Language" className="crm-field w-40" value={lang} onChange={(e) => setLang(e.target.value)}>
+            <select aria-label="Mail language" className="crm-field w-40" value={lang} onChange={(e) => setLang(e.target.value)}>
               {LANGS.map(([code, name]) => (
                 <option key={code} value={code}>
                   {name}
@@ -793,7 +795,7 @@ function ManualSection({
               ))}
             </select>
           </div>
-          <textarea aria-label="Mail" className="crm-field" rows={10} maxLength={4000} value={body} placeholder="Plain text. No signature: it is added." onChange={(e) => setBody(e.target.value)} />
+          <textarea aria-label="Mail text" className="crm-field" rows={10} maxLength={4000} value={body} placeholder="Plain text. No signature: it is added." onChange={(e) => setBody(e.target.value)} />
           <p className="text-muted-foreground">Checked like an AI draft{lang !== "en" ? ", plus an AI facts check for this language" : ""}. Saving sends nothing.</p>
           <div className="flex gap-2">
             <button type="button" disabled={pending || body.trim().length < 20} className="crm-btn crm-btn-primary crm-btn-sm" onClick={() => onSave({ kind, subject, body, language: lang }, () => setEditing(false))}>

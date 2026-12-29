@@ -42,6 +42,7 @@ import {
   textToHtml,
   winbackBlocker,
   without,
+  hostOf,
   type ManualKind,
   type OptOutScope,
   type ProspectKind,
@@ -385,7 +386,8 @@ export async function optOut(userId: string, input: OptOutInput, by: By): Promis
   const rest = without(dataOf(fresh), "manual", "manualSending");
   const stage = ["drafted", "approved", "check", "send_failed", "sent", "hold", "away", "fit_no_email"].includes(fresh.leadStage ?? "") ? "ended" : fresh.leadStage;
   await updateOutreach(p.id, userId, { leadStage: stage, nextFollowUpAt: null, leadData: { ...rest, optOut: true, optOutScope: scope, optOutAt: new Date().toISOString(), optOutReason: input.reason, ended: "unsubscribe" } });
-  const what = scope === "domain" ? `${p.contactEmail ?? "this store"} and everyone at ${[p.contactEmail?.split("@")[1], p.website].filter(Boolean).join(" / ")}` : (p.contactEmail ?? "this prospect");
+  const places = [...new Set([p.contactEmail?.split("@")[1], hostOf(p.website)].filter(Boolean))];
+  const what = scope === "domain" ? `${p.contactEmail ?? "this store"} and everyone at ${places.join(" / ")}` : (p.contactEmail ?? "this prospect");
   await addOutreachEvent({ userId, outreachId: p.id, kind: "note", subject: "Do not contact", body: `${input.reason}\nNo mail goes to ${what} again, from any prospect.`, source: SOURCE_OF[by] });
   return { ok: true, id: p.id, message: `Done: no mail goes to ${what} again.` };
 }
