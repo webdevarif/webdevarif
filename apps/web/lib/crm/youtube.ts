@@ -161,7 +161,7 @@ function seconds(iso: string): number {
   return m ? Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) : 0;
 }
 
-async function latestVideos(apiKey: string, uploads: string, max = 50): Promise<VideoStat[]> {
+export async function latestVideos(apiKey: string, uploads: string, max = 50): Promise<VideoStat[]> {
   let list: { items?: { contentDetails: { videoId: string } }[] };
   try {
     list = await yt("playlistItems", { part: "contentDetails", playlistId: uploads, maxResults: String(Math.min(50, max)) }, apiKey);

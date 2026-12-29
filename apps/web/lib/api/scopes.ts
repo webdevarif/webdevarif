@@ -100,6 +100,11 @@ export const API_SCOPES = [
     description: "Social profile review from a screenshot or URL.",
   },
   {
+    id: "youtube:read",
+    label: "YouTube Research",
+    description: "YouTube autocomplete, competitor upload watcher, outliers, Wikipedia trends and the title check (free sources).",
+  },
+  {
     id: "media:write",
     label: "Image Tools",
     description:

@@ -34,6 +34,8 @@ import { getPlaceDetails, searchPlaces } from "@/lib/maps/places";
 import { captureDesktopScreenshot } from "@/lib/screenshot/playwright-screenshot";
 import { collectDomainInfo } from "@/lib/website-info/collect";
 
+import { titleCheck, wikiPageviews, wikiTop, ytAutocomplete, ytNewUploads, ytOutliers } from "@/lib/youtube-tools/sources";
+
 import { abSampleSize, abSignificance, funnelMetrics } from "./calc";
 import { defineTool, ToolError, type ToolDef } from "./types";
 
@@ -876,6 +878,160 @@ const imageAnalyze = defineTool({
   },
 });
 
+
+// ─── YouTube research ─────────────────────────────────────────────────
+
+const country = z.string().trim().length(2).toUpperCase().default("US").describe("Two-letter country, e.g. US, CA, BD.");
+const language = z.string().trim().min(2).max(5).default("en").describe("Language code, e.g. en, bn.");
+
+const ytAutocompleteTool = defineTool({
+  name: "yt_autocomplete",
+  group: "youtube",
+  title: "YouTube search suggestions",
+  summary: "What people type into YouTube search around a phrase, for a country and language. Phrases found by more expansions rank higher.",
+  howItWorks: [
+    "Asks YouTube's search-suggest endpoint (the one the search box uses) for the phrase, and with expand also for \"phrase a\"…\"phrase z\" and \"why/how/what… phrase\".",
+    "Merges the lists; each phrase is counted once with how many expansions returned it.",
+    "Cached for a day and limited to 300 lookups a day for the whole app, so it stays polite. The endpoint is not an official API.",
+  ],
+  scope: "youtube:read",
+  input: z.object({
+    query: z.string().trim().min(2).max(80).describe("Seed phrase, e.g. \"egg prices\"."),
+    country,
+    language,
+    expand: z.enum(["none", "letters", "questions", "both"]).default("none").describe("letters = 26 extra lookups, questions = 6, both = 32."),
+  }),
+  inputExample: { query: "egg prices", country: "US", language: "en", expand: "questions" },
+  output: ["phrases[]: phrase, hits (how many expansions returned it), firstRank (best position, 0 = top).", "lookups: how many suggest calls were spent (cache hits are free)."],
+  outputExample: { query: "egg prices", lookups: 7, count: 2, phrases: [{ phrase: "why are egg prices so high", hits: 3, firstRank: 0 }, { phrase: "egg prices 2026", hits: 2, firstRank: 1 }] },
+  requires: [],
+  cost: "Free (unofficial endpoint; capped at 300 lookups a day).",
+  speed: "1 s, up to 10 s with expand",
+  notes: ["Unofficial endpoint: use for ideas, not bulk collection."],
+  async run(input) {
+    return ytAutocomplete(input);
+  },
+});
+
+const ytNewUploadsTool = defineTool({
+  name: "yt_new_uploads",
+  group: "youtube",
+  title: "Competitor new uploads",
+  summary: "The newest videos of up to 15 channels from their public feeds, newest first. No YouTube quota used.",
+  howItWorks: ["Reads each channel's public feed (the latest 15 uploads, with view counts).", "@handles and links are turned into channel ids with your connected channel's API key (1 unit each); UC… ids cost nothing."],
+  scope: "youtube:read",
+  input: z.object({
+    channels: z.array(z.string().trim().min(2).max(200)).min(1).max(15).describe("UC… ids, @handles or channel links."),
+    sinceDays: z.coerce.number().int().min(1).max(60).default(7),
+  }),
+  inputExample: { channels: ["@StickerPriceStories", "UCcPDAKjIyFmGwIeGf-pEW7A"], sinceDays: 7 },
+  output: ["channels[]: channel, channelId, newVideos (or error).", "videos[]: channel, videoId, title, published, views, url."],
+  outputExample: { sinceDays: 7, channels: [{ channel: "Sticker Price Stories", channelId: "UCcPDAKjIyFmGwIeGf-pEW7A", newVideos: 1 }], videos: [{ channel: "Sticker Price Stories", title: "What Happens to Returned Gifts After Christmas?", views: 12 }] },
+  requires: [],
+  cost: "Free; @handles use 1 Data API unit each.",
+  speed: "1-3 s",
+  async run(input, ctx) {
+    return ytNewUploads(ctx.userId, input);
+  },
+});
+
+const ytOutliersTool = defineTool({
+  name: "yt_outliers",
+  group: "youtube",
+  title: "Outlier videos of a channel",
+  summary: "Which of a channel's recent videos did far better than its usual (views against the channel's own median, Shorts apart). The quickest way to find topics that work in a niche.",
+  howItWorks: ["Reads the channel's uploads list and the videos' numbers with your connected channel's API key (about 3 units; never the 100-unit search).", "Compares each video with the median of the same format; videos under 3 days old are listed but not judged."],
+  scope: "youtube:read",
+  input: z.object({
+    channel: z.string().trim().min(2).max(200).describe("UC… id, @handle or channel link."),
+    videos: z.coerce.number().int().min(5).max(50).default(50),
+    threshold: z.coerce.number().min(1.5).max(20).default(3).describe("Times the median that counts as an outlier."),
+  }),
+  inputExample: { channel: "@StickerPriceStories", videos: 50, threshold: 3 },
+  output: ["median: { short, long } views.", "outliers[]: videoId, title, format, published, views, ratio (x median), url.", "videos[]: every video, best ratio first."],
+  outputExample: { channel: "Example", median: { short: 1200, long: 8000 }, outliers: [{ title: "Why rent doubled", ratio: 6.2, views: 49600 }] },
+  requires: [],
+  cost: "About 3 YouTube Data API units (10,000 free a day).",
+  speed: "1-2 s",
+  async run(input, ctx) {
+    return ytOutliers(ctx.userId, input);
+  },
+});
+
+const wikiProject = z.string().trim().regex(/^[a-z-]{2,12}\.wikipedia$/, "like en.wikipedia or bn.wikipedia").default("en.wikipedia");
+
+const wikiTrendsTool = defineTool({
+  name: "wiki_trends",
+  group: "youtube",
+  title: "Topic interest (Wikipedia)",
+  summary: "Is interest in a topic rising? Daily Wikipedia page views for up to 10 articles: the last 7 days against the 28 before, and the peak.",
+  howItWorks: ["Wikimedia's official pageviews API (human readers only).", "ratio = average of the last 7 days ÷ average of the 28 days before (above 1.5 = rising)."],
+  scope: "youtube:read",
+  input: z.object({
+    articles: z.array(z.string().trim().min(1).max(200)).min(1).max(10).describe("Exact article titles, e.g. Shrinkflation."),
+    project: wikiProject,
+    days: z.coerce.number().int().min(35).max(365).default(90),
+  }),
+  inputExample: { articles: ["Shrinkflation", "Egg prices"], project: "en.wikipedia", days: 90 },
+  output: ["articles[]: article, last7, prev28, ratio, peak { day, views }, total, daily (last 14 days); or error."],
+  outputExample: { project: "en.wikipedia", articles: [{ article: "Shrinkflation", last7: 140, prev28: 110, ratio: 1.27, peak: { day: "2026-12-03", views: 210 } }] },
+  requires: [],
+  cost: "Free (official API).",
+  speed: "1-3 s",
+  async run(input) {
+    return wikiPageviews(input);
+  },
+});
+
+const wikiTopTool = defineTool({
+  name: "wiki_top",
+  group: "youtube",
+  title: "What people read today (Wikipedia)",
+  summary: "The most-read Wikipedia articles of a day in a language, optionally filtered by a word. Spots stories people are curious about.",
+  howItWorks: ["Wikimedia's official top-articles list for that day (it comes out a day later).", "Main page, Special: and similar pages are dropped."],
+  scope: "youtube:read",
+  input: z.object({
+    project: wikiProject,
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("YYYY-MM-DD; default yesterday."),
+    limit: z.coerce.number().int().min(5).max(100).default(30),
+    contains: z.string().trim().max(60).optional().describe("Keep only titles containing this word."),
+  }),
+  inputExample: { project: "en.wikipedia", limit: 20 },
+  output: ["articles[]: article, views, rank."],
+  outputExample: { project: "en.wikipedia", date: "2026-12-28", articles: [{ article: "Boxing Day", views: 820000, rank: 2 }] },
+  requires: [],
+  cost: "Free (official API).",
+  speed: "1 s",
+  async run(input) {
+    return wikiTop(input);
+  },
+});
+
+const titleCheckTool = defineTool({
+  name: "title_check",
+  group: "youtube",
+  title: "YouTube title check",
+  summary: "Scores up to 10 title options on clear rules (whole on a phone, a concrete number, keyword early, no shouting or bait, not a copy of a past title), with optional free-AI advice and alternatives.",
+  howItWorks: ["Rule checks run locally; score = share passed.", "With ai=true the free LLM says which is strongest and suggests up to 3 honest alternatives (bait words are filtered out)."],
+  scope: "youtube:read",
+  input: z.object({
+    titles: z.array(z.string().trim().min(3).max(150)).min(1).max(10),
+    keyword: z.string().trim().max(60).optional(),
+    previous: z.array(z.string().trim().max(150)).max(100).optional().describe("Your past titles, to catch near-copies."),
+    ai: z.boolean().default(false),
+    audience: z.string().trim().max(120).optional(),
+  }),
+  inputExample: { titles: ["Why Eggs Cost $6 Now", "EGG PRICES ARE INSANE"], keyword: "eggs", ai: true },
+  output: ["results[]: title, score 0-100, chars, checks[] (id, ok, note), closestPrevious.", "ai: verdict, alternatives, model (or null)."],
+  outputExample: { results: [{ title: "Why Eggs Cost $6 Now", score: 100 }], ai: { verdict: "The first is clear and concrete.", alternatives: ["Who Gets Your $6 for a Dozen Eggs?"] } },
+  requires: [],
+  cost: "Free (rules); ai=true uses the free LLM.",
+  speed: "instant, 5-20 s with ai",
+  async run(input) {
+    return titleCheck(input);
+  },
+});
+
 // ─── Registry ─────────────────────────────────────────────────────────
 
 export const TOOLS: ToolDef[] = [
@@ -904,6 +1060,12 @@ export const TOOLS: ToolDef[] = [
   socialProfileAnalyze,
   imageGenerate,
   imageAnalyze,
+  ytAutocompleteTool,
+  ytNewUploadsTool,
+  ytOutliersTool,
+  wikiTrendsTool,
+  wikiTopTool,
+  titleCheckTool,
 ] as unknown as ToolDef[];
 
 const BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));

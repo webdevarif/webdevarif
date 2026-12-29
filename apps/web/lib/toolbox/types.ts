@@ -27,6 +27,7 @@ export const TOOL_GROUPS = [
   { id: "shopify", label: "Shopify", blurb: "Shopify App Store listing audits." },
   { id: "social", label: "Social", blurb: "Social profile review from a screenshot or URL." },
   { id: "media", label: "Images", blurb: "Generate or critique marketing images." },
+  { id: "youtube", label: "YouTube research", blurb: "What people search, what is rising, what competitors post and which of their videos broke out. Free sources." },
 ] as const;
 
 export type ToolGroupId = (typeof TOOL_GROUPS)[number]["id"];
