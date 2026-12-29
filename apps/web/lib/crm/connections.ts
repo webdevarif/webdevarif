@@ -142,7 +142,7 @@ async function pinterestBoards(a: PinAuth): Promise<PinBoard[]> {
   return out;
 }
 
-async function pinterestAccess(conn: ConnectionRow): Promise<{ token: string; host: string }> {
+export async function pinterestAccess(conn: ConnectionRow): Promise<{ token: string; host: string }> {
   if (!conn.secret) throw new ChannelError("This Pinterest connection has no token. Reconnect it.");
   try {
     return await accessFor(conn.secret, (sealed) => updateConnection(conn.id, { secret: sealed }));
@@ -695,10 +695,12 @@ async function publishTo(conn: ConnectionRow, payload: Record<string, unknown>):
         method: "POST",
         headers: { Authorization: `Bearer ${a.token}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          board_id: conn.externalId,
+          // the pin engine posts to its own board; everything else to the connected board
+          board_id: typeof payload.boardId === "string" && payload.boardId ? payload.boardId : conn.externalId,
           title: typeof payload.title === "string" ? payload.title.slice(0, 100) : undefined,
           description: text.slice(0, 500),
           link,
+          ...(typeof payload.altText === "string" && payload.altText ? { alt_text: payload.altText.slice(0, 500) } : {}),
           media_source: stored
             ? { source_type: "image_base64", content_type: stored.contentType, data: Buffer.from(stored.body).toString("base64") }
             : { source_type: "image_url", url: imageUrl },

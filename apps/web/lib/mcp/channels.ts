@@ -5,12 +5,13 @@ import { z } from "zod";
 
 import { findWorkspace, type ApiKeyRow } from "@kit/database";
 
-import { listIdeas, setIdeaStatus } from "@kit/database";
+import { listConnections, listIdeas, setIdeaStatus } from "@kit/database";
 
 import { ProfileInput, ROLES, channelPlanBySlug, loadChannelPlan, planSummary, resolveCompetitors, tagVideo, updateChannelProfile } from "@/lib/crm/channel-plan";
 import { scanCompetitors, translateApply, translateDraft } from "@/lib/crm/youtube-analytics";
 import { loadPinterestOverview } from "@/lib/crm/pinterest-overview";
 import { setIconFromUrl } from "@/lib/crm/workspace-icon";
+import { EngineError, engineStatus, runPaletteEngine, saveEngine } from "@/lib/pins/engine";
 import { parseNiches } from "@/lib/crm/channel-growth";
 import { CrmError } from "@/lib/crm/service";
 
@@ -23,7 +24,7 @@ async function run(fn: () => Promise<Text>): Promise<Text> {
   try {
     return await fn();
   } catch (err) {
-    if (err instanceof CrmError) return text(err.message, true);
+    if (err instanceof CrmError || err instanceof EngineError) return text(err.message, true);
     if (err instanceof z.ZodError) return text(err.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "), true);
     throw err;
   }
@@ -248,6 +249,64 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
         );
       }),
   );
+
+  // ─── Pin engine (palette pins) ───
+  const pinConn = async (ref: string) => {
+    const w = await ws(ref);
+    const c = (await listConnections(userId, { workspaceId: w.id })).find((x) => x.provider === "pinterest");
+    if (!c) throw new EngineError(`No Pinterest account is connected to ${w.name}.`);
+    return c;
+  };
+  const peS = z.object({
+    workspace: z.string().trim(),
+    enabled: z.boolean().optional(),
+    times: z.array(z.string()).max(6).optional().describe("Wall-clock posting times, e.g. [\"08:30\",\"13:00\",\"20:30\"]."),
+    tz: z.string().optional().describe("IANA zone of the times; default America/New_York."),
+    daysAhead: z.number().int().min(1).max(14).optional(),
+    capUsd: z.number().min(0).max(50).optional().describe("Most the image model may cost a month (UTC)."),
+    model: z.string().optional().describe("OpenRouter image model; default google/gemini-nano-banana-2.1."),
+    boardName: z.string().trim().min(2).max(50).optional(),
+    link: z.string().url().nullable().optional().describe("Destination link on every pin; null for none."),
+  });
+  server.registerTool(
+    "pin_engine_setup",
+    { title: "Set up the palette pin engine", description: "Turns the workspace's Pinterest pin engine on or off and sets its times, days ahead, monthly cap, model, board and link. The daily cron then keeps the queue filled.", inputSchema: peS },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = peS.parse(args);
+        const { workspace, ...patch } = f;
+        const c = await pinConn(workspace);
+        const cfg = await saveEngine(c, Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)));
+        return text(`Pin engine ${cfg.enabled ? "ON" : "off"} for ${c.label}: ${cfg.times.join(", ")} ${cfg.tz}, ${cfg.daysAhead} days ahead, cap $${cfg.capUsd}/month, model ${cfg.model}, board "${cfg.boardName}", link ${cfg.link ?? "none"}.`);
+      }),
+  );
+  const pwS = z.object({ workspace: z.string().trim() });
+  server.registerTool(
+    "pin_engine_status",
+    { title: "Pin engine status", description: "Queue (pins scheduled ahead, until when), open slots, posted/failed counts and this month's image spend.", inputSchema: pwS, annotations: { readOnlyHint: true } },
+    async (args: unknown) =>
+      guard(key, "crm:read") ??
+      run(async () => {
+        const c = await pinConn(pwS.parse(args).workspace);
+        const s = await engineStatus(c);
+        if (!s.config) return text("The pin engine was never set up for this account (pin_engine_setup).");
+        return text(`${s.config.enabled ? "ON" : "off"} · queued ${s.queued} (until ${s.queuedUntil ?? "–"}), open slots ${s.openSlots}, posted ${s.posted}, failed ${s.failed}, spent this month $${s.spentThisMonthUsd} of $${s.config.capUsd}, last made ${s.lastMade ?? "never"}.`);
+      }),
+  );
+  const prS = z.object({ workspace: z.string().trim(), max: z.number().int().min(1).max(30).optional().describe("Most pins to make now (default: every open slot, up to 21).") });
+  server.registerTool(
+    "pin_engine_run",
+    { title: "Run the pin engine now", description: "Makes and schedules palette pins for the open slots now instead of waiting for the daily cron. Works while the engine is off too (for a first batch to review). Costs about $0.037 a pin.", inputSchema: prS },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = prS.parse(args);
+        const c = await pinConn(f.workspace);
+        const r = await runPaletteEngine(c, { max: f.max, force: true });
+        return text(`Made ${r.made}, failed ${r.failed}, spent $${r.spentUsd}.${r.skipped ? ` ${r.skipped}` : ""}${r.errors.length ? ` Errors: ${r.errors.slice(0, 3).join(" | ")}` : ""}`);
+      }),
+  );
 }
 
 
@@ -262,5 +321,8 @@ export const CHANNEL_TOOL_SCOPES: Record<string, "crm:read" | "crm:write"> = {
   channel_translate_apply: "crm:write",
   workspace_icon_from_url: "crm:write",
   pinterest_overview: "crm:read",
+  pin_engine_setup: "crm:write",
+  pin_engine_status: "crm:read",
+  pin_engine_run: "crm:write",
 };
 
