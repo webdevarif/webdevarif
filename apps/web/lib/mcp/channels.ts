@@ -12,6 +12,7 @@ import { scanCompetitors, translateApply, translateDraft } from "@/lib/crm/youtu
 import { loadPinterestOverview } from "@/lib/crm/pinterest-overview";
 import { setIconFromUrl } from "@/lib/crm/workspace-icon";
 import { EngineError, enginesOf, engineStatus, runPaletteEngine, saveEngine } from "@/lib/pins/engine";
+import { KeyError, removeServiceKey, saveServiceKey, SERVICES, serviceKeysOf, testServiceKey } from "@/lib/keys/vault";
 import { addComposioBoard, listComposioPinterest, refreshComposioBoards, useComposioFor } from "@/lib/crm/pinterest-composio";
 import { ComposioError } from "@/lib/outreach/composio";
 import { parseNiches } from "@/lib/crm/channel-growth";
@@ -26,7 +27,7 @@ async function run(fn: () => Promise<Text>): Promise<Text> {
   try {
     return await fn();
   } catch (err) {
-    if (err instanceof CrmError || err instanceof EngineError || err instanceof ComposioError) return text(err.message, true);
+    if (err instanceof CrmError || err instanceof EngineError || err instanceof ComposioError || err instanceof KeyError) return text(err.message, true);
     if (err instanceof z.ZodError) return text(err.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "), true);
     throw err;
   }
@@ -364,6 +365,63 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
         return text(`${b.created ? "Created" : "Already there"}: ${b.name} (${b.id}).`);
       }),
   );
+
+  // ─── Service keys (Claude, Gemini, vidIQ, OpenRouter, Modal) ───
+  const svcIds = SERVICES.map((x) => x.id) as [string, ...string[]];
+  server.registerTool(
+    "service_keys_list",
+    { title: "Service keys", description: "Which outside-service keys are saved (Claude, Gemini, vidIQ, OpenRouter, Modal): hint, test status and last test message. Never returns a key.", inputSchema: z.object({}), annotations: { readOnlyHint: true } },
+    async () =>
+      guard(key, "crm:read") ??
+      run(async () => {
+        const saved = new Map((await serviceKeysOf(userId)).map((k) => [k.service, k]));
+        return text(
+          SERVICES.map((x) => {
+            const k = saved.get(x.id);
+            return k ? `- ${x.id}: ${k.status} (key ${k.hint}${k.lastTestedAt ? `, tested ${k.lastTestedAt.toISOString().slice(0, 16)}` : ""}) ${k.lastTestMessage ?? ""}` : `- ${x.id}: not saved${x.envFallback && process.env[x.envFallback] ? " (server key in use)" : ""}`;
+          }).join("\n"),
+        );
+      }),
+  );
+  const stS = z.object({ service: z.enum(svcIds) });
+  server.registerTool(
+    "service_key_test",
+    { title: "Test a service key", description: "Runs the free check for a saved key and records the result.", inputSchema: stS },
+    async (args: unknown) =>
+      guard(key, "crm:read") ??
+      run(async () => {
+        const r = await testServiceKey(userId, stS.parse(args).service);
+        return text(`${r.ok ? "OK" : "FAILED"}: ${r.message}`, !r.ok);
+      }),
+  );
+  const ssS = z.object({
+    service: z.enum(svcIds),
+    key: z.string().optional().describe("Single-part key (Claude, Gemini, vidIQ, OpenRouter)."),
+    tokenId: z.string().optional().describe("Modal token id (ak-…)."),
+    tokenSecret: z.string().optional().describe("Modal token secret (as-…)."),
+  });
+  server.registerTool(
+    "service_key_set",
+    { title: "Save a service key", description: "Saves (replaces) an outside-service key encrypted, then tests it. The key is never returned.", inputSchema: ssS },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const { service, ...rest } = ssS.parse(args);
+        const r = await saveServiceKey(userId, service, rest);
+        return text(`Saved ${service} key ${r.hint}. Test ${r.test.ok ? "OK" : "FAILED"}: ${r.test.message}`, !r.test.ok);
+      }),
+  );
+  const srS = z.object({ service: z.enum(svcIds) });
+  server.registerTool(
+    "service_key_remove",
+    { title: "Remove a service key", description: "Deletes a saved outside-service key.", inputSchema: srS },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const gone = await removeServiceKey(userId, srS.parse(args).service);
+        return text(gone ? "Removed." : "There was no key to remove.");
+      }),
+  );
 }
 
 
@@ -384,5 +442,9 @@ export const CHANNEL_TOOL_SCOPES: Record<string, "crm:read" | "crm:write"> = {
   pinterest_use_composio: "crm:write",
   pinterest_boards: "crm:read",
   pinterest_board_add: "crm:write",
+  service_keys_list: "crm:read",
+  service_key_test: "crm:read",
+  service_key_set: "crm:write",
+  service_key_remove: "crm:write",
 };
 

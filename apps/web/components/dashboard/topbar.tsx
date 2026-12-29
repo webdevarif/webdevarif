@@ -26,6 +26,7 @@ const NAMES: Record<string, string> = {
   "link-shortener": "Short links",
   api: "Tools & MCP",
   "api-keys": "API keys",
+  connections: "Connections & keys",
   profile: "Profile",
   tools: "Tools",
   "social-studio": "Social studio",

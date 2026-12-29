@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { getUserProfile, upsertUserProfile } from "@kit/database";
 
 import { requireUser } from "@/lib/auth/session";
@@ -24,9 +26,14 @@ export default async function ProfilePage() {
   return (
     <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <header className="mb-6">
-        <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">
-          My Profile
-        </h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">
+            My Profile
+          </h1>
+          <Link href="/dashboard/connections" className="crm-btn crm-btn-secondary">
+            Connections &amp; keys
+          </Link>
+        </div>
         <p className="mt-2 text-sm text-muted-foreground">
           The full pool of skills, experiences, projects, and achievements
           the Resume Generator pulls from. Add freely — the AI picks the

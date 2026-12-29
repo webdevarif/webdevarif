@@ -21,6 +21,7 @@ import {
   LinkIcon,
   MagicWandIcon,
   NetworkIcon,
+  PlugIcon,
   OverviewIcon,
   PlusIcon,
   RocketIcon,
@@ -77,6 +78,7 @@ const CONTENT: Leaf[] = [
 const SYSTEM: Leaf[] = [
   { href: "/dashboard/api", label: "Tools & MCP", icon: CodeIcon },
   { href: "/dashboard/api-keys", label: "API keys", icon: FileTextIcon },
+  { href: "/dashboard/connections", label: "Connections & keys", icon: PlugIcon },
   { href: "/dashboard/profile", label: "Profile", icon: NetworkIcon },
 ];
 

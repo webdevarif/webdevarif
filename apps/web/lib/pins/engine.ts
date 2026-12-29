@@ -4,9 +4,9 @@ import jpeg from "jpeg-js";
 import { PNG } from "pngjs";
 
 import { createWorkItem, findWorkspace, listWorkItems, logActivity, updateConnection, type ConnectionRow, type WorkItemRow } from "@kit/database";
-import { env } from "@kit/shared/env";
 
 import { pinterestAccess } from "@/lib/crm/connections";
+import { serviceSecret } from "@/lib/keys/vault";
 import { composioBoards, composioCreateBoard, composioOf } from "@/lib/crm/pinterest-composio";
 import { buildPostImageKey, isR2Configured, putObject } from "@/lib/storage/r2";
 
@@ -138,11 +138,13 @@ const PROMPT = (scene: string) =>
   `Vertical 2:3 aesthetic lifestyle photo for a Pinterest mood board: ${scene}. Cohesive colour harmony, editorial, soft natural light, high quality. No text, no letters, no logos, no faces.`;
 
 /** One mood photo from OpenRouter; returns the bytes and the charged cost. */
-async function moodPhoto(model: string, scene: string): Promise<{ bytes: Uint8Array; contentType: string; cost: number }> {
-  if (!env.OPENROUTER_API_KEY) throw new EngineError("OPENROUTER_API_KEY is not set on this server.");
+async function moodPhoto(userId: string, model: string, scene: string): Promise<{ bytes: Uint8Array; contentType: string; cost: number }> {
+  // The key saved under Connections & keys wins; the server env is the fallback.
+  const apiKey = await serviceSecret(userId, "openrouter");
+  if (!apiKey) throw new EngineError("No OpenRouter key: add one under Connections & keys.");
   const res = await fetch(`${process.env.OPENROUTER_BASE || "https://openrouter.ai"}/api/v1/chat/completions`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, "Content-Type": "application/json", "X-Title": "webdevarif pin engine" },
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "X-Title": "webdevarif pin engine" },
     body: JSON.stringify({ model, messages: [{ role: "user", content: PROMPT(scene) }], modalities: ["image", "text"], image_config: { aspect_ratio: "2:3" }, usage: { include: true } }),
     signal: AbortSignal.timeout(120_000),
   }).catch(() => null);
@@ -211,7 +213,7 @@ export function pngToJpeg(png: Uint8Array, quality = 88): Uint8Array {
 
 /** One finished pin, stored in R2 and scheduled. */
 async function makeOne(conn: ConnectionRow, cfg: EngineConfig, category: string, boardId: string, topic: PaletteTopic, at: Date) {
-  const photo = await moodPhoto(cfg.model, topic.scene);
+  const photo = await moodPhoto(conn.userId, cfg.model, topic.scene);
   const px = decode(photo.bytes, photo.contentType);
   const palette = extractPalette(px.data, px.width, px.height).map(hexOf);
   if (palette.length < 3) throw new EngineError(`${topic.key}: the photo gave only ${palette.length} colours.`);
