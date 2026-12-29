@@ -6,7 +6,7 @@ import { TRAFFIC_LABEL } from "@/lib/crm/youtube-analytics";
 import { fmtDay } from "@/lib/crm/dates";
 import { fmtNum } from "@/lib/crm/format";
 
-import { DisconnectButton, IdeaButtons, NicheSelect, PlanDialog, ScanButton, SyncButton, TranslateDialog } from "./channel-plan-client";
+import { DisconnectButton, IdeaButtons, PlanDialog, ScanButton, SyncButton } from "./channel-plan-client";
 
 /**
  * The channel plan on a YouTube workspace's Analytics tab: role, promise,
@@ -257,7 +257,7 @@ export function ChannelPlanView({ plan, ytError }: { plan: ChannelPlan; ytError?
           <h3 className="px-4 pb-1 pt-3 text-[0.8125rem] font-semibold">Early views by video</h3>
           <ul className="divide-y divide-[var(--crm-line)]">
             {plan.videos.slice(0, 50).map((v) => (
-              <li key={v.videoId} className="grid grid-cols-1 items-center gap-2 px-4 py-2 sm:grid-cols-[minmax(0,1fr)_auto_11rem_auto]">
+              <li key={v.videoId} className="grid grid-cols-1 items-center gap-2 px-4 py-2 sm:grid-cols-[minmax(0,1fr)_auto_11rem]">
                 <div className="min-w-0">
                   <a href={`https://www.youtube.com/watch?v=${v.videoId}`} target="_blank" rel="noreferrer" className="block truncate text-[0.8125rem] font-medium hover:underline">
                     {v.title}
@@ -286,12 +286,13 @@ export function ChannelPlanView({ plan, ytError }: { plan: ChannelPlan; ytError?
                     </div>
                   ) : null}
                 </dl>
-                {niches.length ? (
-                  <NicheSelect workspaceId={plan.workspace.id} videoId={v.videoId} value={v.microNiche} niches={niches} source={plan.nicheSource[v.videoId] ?? null} />
+                {v.microNiche ? (
+                  <span className="truncate text-[0.75rem] text-muted-foreground" title="Tagged by the AI">
+                    {niches.find((x) => x.key === v.microNiche)?.label ?? v.microNiche}
+                  </span>
                 ) : (
-                  <span className="text-[0.75rem] text-muted-foreground">Add micro-niches to tag</span>
+                  <span className="text-[0.75rem] text-muted-foreground">Not tagged yet</span>
                 )}
-                {a.connected ? <TranslateDialog workspaceId={plan.workspace.id} videoId={v.videoId} title={v.title} /> : <span />}
               </li>
             ))}
           </ul>

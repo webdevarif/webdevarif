@@ -439,7 +439,7 @@ export async function updateStep(
   userId: string,
   itemId: string,
   stepKey: string,
-  patch: Partial<Pick<WorkItemStepRow, "done" | "doneAt" | "doneBy" | "note" | "evidenceUrl" | "na" | "owner" | "dueDate">>,
+  patch: Partial<Pick<WorkItemStepRow, "done" | "doneAt" | "doneBy" | "note" | "evidenceUrl" | "na" | "owner" | "dueDate" | "startedAt">>,
 ): Promise<WorkItemStepRow | null> {
   const [row] = await db
     .update(workItemSteps)
@@ -499,7 +499,7 @@ export async function listVideosAwaitingPublic(now: Date, limit = 50): Promise<W
 export async function updateStepsTx(
   userId: string,
   itemId: string,
-  updates: { stepKey: string; patch: Partial<Pick<WorkItemStepRow, "done" | "doneAt" | "doneBy" | "note" | "evidenceUrl" | "na" | "owner" | "dueDate">> }[],
+  updates: { stepKey: string; patch: Partial<Pick<WorkItemStepRow, "done" | "doneAt" | "doneBy" | "note" | "evidenceUrl" | "na" | "owner" | "dueDate" | "startedAt">> }[],
 ): Promise<void> {
   await db.transaction(async (tx) => {
     for (const u of updates) {

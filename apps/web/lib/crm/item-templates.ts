@@ -86,7 +86,35 @@ const YOUTUBE_VIDEO: [string, string, string][] = [
     ["I5", "I. After publish", "Idea scan from reference channels updated"],
 ];
 
+/** The automatic reel line: every step is done by agents except the owner's approval. */
+const AUTO_REEL: TemplateStep[] = (
+  [
+    ["R1", "1. Idea", "Ideas found (vidIQ breakouts + channel data)", "hermes"],
+    ["R2", "1. Idea", "Topic picked and scored", "hermes"],
+    ["R3", "2. Research", "Primary sources saved", "hermes"],
+    ["R4", "2. Research", "Claims checked against the sources", "hermes"],
+    ["R5", "3. Script", "Script written on the template", "hermes"],
+    ["R6", "3. Script", "Script passes the template checks", "hermes"],
+    ["R7", "4. Voice", "Voice made (Gemini)", "hermes"],
+    ["R8", "4. Voice", "Voice timed to the words", "hermes"],
+    ["R9", "5. Video", "Video built and checked", "hermes"],
+    ["R10", "5. Video", "Rendered on Modal", "hermes"],
+    ["R11", "6. Review", "Argus quality review (8/10 or better)", "argus"],
+    ["R12", "6. Review", "Rights review", "argus"],
+    ["R13", "7. Your OK", "You approve the reel", "arif"],
+    ["R14", "8. Publish", "Scheduled at the best free time", "hermes"],
+  ] as [string, string, string, StepOwner][]
+).map(([key, phase, label, owner]) => ({ key, phase, label, owner }));
+
 export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
+  auto_reel: {
+    key: "auto_reel",
+    label: "Reel (automatic line)",
+    kind: "video",
+    channel: "youtube",
+    workspaceTypes: ["youtube"],
+    steps: AUTO_REEL,
+  },
   youtube_video: {
     key: "youtube_video",
     label: "YouTube video",

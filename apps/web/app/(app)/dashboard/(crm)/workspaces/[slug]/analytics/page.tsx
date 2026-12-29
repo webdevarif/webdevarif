@@ -23,6 +23,7 @@ import { PROVIDERS } from "@/lib/crm/channels";
 import { ago } from "@/lib/crm/dates";
 import { toPublic } from "@/lib/crm/public";
 import { GoogleAnalytics } from "@/components/crm/google-view";
+import { AutoRefresh } from "@/components/crm/auto-refresh";
 import { VideosInProduction } from "@/components/crm/youtube/videos-in-production";
 import { loadGoogle } from "@/lib/crm/google-data";
 import { loadFacebookPage } from "@/lib/crm/facebook";
@@ -53,7 +54,7 @@ export default async function WorkspaceAnalytics({ params, searchParams }: { par
   const fbConns = connections.filter((c) => c.provider === "facebook");
   const [channel, pages] = await Promise.all([yt ? loadChannel(yt) : null, Promise.all(fbConns.map((c) => loadFacebookPage(c)))]);
   const production = await Promise.all(
-    (await listTemplatedItems(user.id, ws.id, "youtube_video")).map(async (item) => ({ item, steps: await listSteps(user.id, item.id) })),
+    [...(await listTemplatedItems(user.id, ws.id, "auto_reel")), ...(await listTemplatedItems(user.id, ws.id, "youtube_video"))].map(async (item) => ({ item, steps: await listSteps(user.id, item.id) })),
   );
   // After loadChannel, so today's video points are already saved.
   const plan = ws.type === "youtube" || yt ? await loadChannelPlan(user.id, ws, connections) : null;
@@ -67,6 +68,12 @@ export default async function WorkspaceAnalytics({ params, searchParams }: { par
 
   return (
     <PageShell>
+      <AutoRefresh on={production.some((r) => r.steps.some((x) => x.startedAt && !x.done && !x.na))} />
+      {production.length ? (
+        <div className="mb-3">
+          <VideosInProduction rows={production} />
+        </div>
+      ) : null}
       {schedule ? <VideoSchedulePanel s={schedule} calendarHref={`/dashboard/workspaces/${ws.slug}/calendar`} analyticsConnected={!!(yt && analyticsLink(yt))} /> : null}
       {channel?.ok ? (
         <div className="mb-3">
@@ -106,11 +113,6 @@ export default async function WorkspaceAnalytics({ params, searchParams }: { par
       ) : null}
       {pinOverview ? <PinterestPanel o={pinOverview} workspaceId={ws.id} hasIcon={!!ws.iconKey} calendarHref={`/dashboard/workspaces/${ws.slug}/calendar`} /> : null}
       {showLinks ? <WorkspaceLinks userId={user.id} workspaceId={ws.id} workspaceName={ws.name} /> : null}
-      {production.length ? (
-        <div className="mb-3">
-          <VideosInProduction rows={production} />
-        </div>
-      ) : null}
       {google ? (
         <div className="mb-3">
           <GoogleAnalytics live={google} />

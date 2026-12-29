@@ -231,6 +231,8 @@ export const workItemSteps = pgTable(
     label: text("label").notNull(),
     done: boolean("done").notNull().default(false),
     doneAt: timestamp("done_at", { withTimezone: true }),
+    /** When an agent started this step; set while it is running, kept after it is done (duration). */
+    startedAt: timestamp("started_at", { withTimezone: true }),
     /** "manual" | "hermes" | "mcp" | "auto" */
     doneBy: varchar("done_by", { length: 12 }),
     note: text("note"),

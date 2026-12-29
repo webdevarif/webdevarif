@@ -299,7 +299,8 @@ export async function editItem(
 
 export type StepBy = "manual" | "hermes" | "mcp" | "auto" | "argus" | "arif";
 export const STEP_BY: StepBy[] = ["manual", "hermes", "mcp", "auto", "argus", "arif"];
-export type StepState = "done" | "todo" | "na";
+/** running = an agent is working on it now (shown animated in the dashboard). */
+export type StepState = "done" | "todo" | "na" | "running";
 
 /** Add the template's steps the item does not have yet; refresh owner and due day on the ones it has. Never removes or resets progress. */
 export async function applyTemplate(userId: string, itemId: string, key: string, source: Source): Promise<{ item: WorkItemRow; added: number }> {
@@ -366,8 +367,10 @@ export async function tickSteps(
     const by = u.by ?? defaultBy;
     const patch: Parameters<typeof updateStep>[3] = {};
     const wasFinished = cur.done || cur.na;
-    if (state === "todo") {
-      Object.assign(patch, { done: false, na: false, doneAt: null, doneBy: null });
+    if (state === "running") {
+      Object.assign(patch, { done: false, na: false, doneAt: null, doneBy: null, startedAt: new Date() });
+    } else if (state === "todo") {
+      Object.assign(patch, { done: false, na: false, doneAt: null, doneBy: null, startedAt: null });
     } else if (state !== (cur.na ? "na" : cur.done ? "done" : "todo")) {
       Object.assign(patch, { done: state === "done", na: state === "na", doneAt: new Date(), doneBy: by });
     }
@@ -395,7 +398,7 @@ export async function tickSteps(
     }
   }
   return {
-    lines: plan.map((p) => `${p.stepKey} ${p.state === "done" ? "done" : p.state === "na" ? "n/a" : "not done"}: ${p.label}`),
+    lines: plan.map((p) => `${p.stepKey} ${p.state === "done" ? "done" : p.state === "na" ? "n/a" : p.state === "running" ? "running" : "not done"}: ${p.label}`),
     item: row,
     done: finished,
     total,

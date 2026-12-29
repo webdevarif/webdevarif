@@ -339,7 +339,7 @@ export function registerCrmTools(server: Pick<McpServer, "registerTool">, key: A
   );
 
   const stepBy = z.enum(STEP_BY as [string, ...string[]]).optional().describe("Who did it: hermes, argus, arif, auto, manual. Defaults to mcp.");
-  const stepState = z.enum(["done", "todo", "na"]).optional().describe("done, todo (un-tick) or na (not applicable, needs a note). Overrides done.");
+  const stepState = z.enum(["done", "todo", "na", "running"]).optional().describe("done, todo (un-tick), na (not applicable, needs a note) or running (you are starting it now; the dashboard animates it until you mark it done). Overrides done.");
   const tick = z.object({
     item: z.string().uuid().describe("Item id."),
     step: z.string().trim().min(1).max(16).describe("Step key, e.g. C5 (see get_item)."),
@@ -353,7 +353,7 @@ export function registerCrmTools(server: Pick<McpServer, "registerTool">, key: A
     "tick_step",
     {
       title: "Tick a step",
-      description: "Mark one checklist step done, not done, or n/a with an optional note and evidence link. Safe to repeat. The first tick moves a to-do item to in progress; when every step is done or n/a the item is done.",
+      description: "Mark one checklist step running (call this when you START a step), done, not done, or n/a with an optional note and evidence link. Safe to repeat. The first tick moves a to-do item to in progress; when every step is done or n/a the item is done.",
       inputSchema: tick,
     },
     async (args: unknown) =>
