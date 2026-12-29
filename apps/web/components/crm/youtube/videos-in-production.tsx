@@ -46,56 +46,59 @@ function Dot({ state }: { state: StepView }) {
   return <span className={cn("inline-block size-3.5 shrink-0 rounded-full border-2", state === "na" ? "border-dashed border-[#c9c7c1]" : "border-[#d9d7d1]")} aria-hidden />;
 }
 
-function phaseOf(states: StepView[]): StepView {
-  if (states.includes("running")) return "running";
-  if (states.every((x) => x === "done" || x === "na")) return "done";
-  if (states.includes("waiting_you") && states.every((x) => x === "done" || x === "na" || x === "waiting_you")) return "waiting_you";
-  return "todo";
-}
+const hm = (d: Date) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dhaka" }).format(d);
 
-/** One video's line: phases in order, every step with its state; the running one pulses. */
+/**
+ * One video's line as a timeline (same look as the Outreach timeline): steps
+ * top to bottom in the order they happen, a line joining them, the phase
+ * named where it starts, times on the right. The running step pulses; the
+ * line is coloured up to where the work has reached.
+ */
 function Pipeline({ steps, now }: { steps: WorkItemStepRow[]; now: Date }) {
-  const phases = [...new Set(steps.map((s) => s.phase))];
+  const ordered = [...steps].sort((a, b) => a.position - b.position);
+  const reached = ordered.reduce((n, s, i) => (stepState(s) === "done" || stepState(s) === "na" || stepState(s) === "running" ? i : n), -1);
   return (
-    <ol className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-      {phases.map((ph) => {
-        const list = steps.filter((s) => s.phase === ph);
-        const ps = phaseOf(list.map(stepState));
+    <ol className="relative mt-3">
+      {ordered.map((s, i) => {
+        const st = stepState(s);
+        const newPhase = i === 0 || ordered[i - 1]!.phase !== s.phase;
+        const last = i === ordered.length - 1;
         return (
-          <li
-            key={ph}
-            className={cn(
-              "rounded-[10px] border px-2.5 py-2",
-              ps === "running" ? "border-[#f9b48f] bg-[#fff6f0]" : ps === "done" ? "border-[#cdebd8] bg-[#f5fbf7]" : ps === "waiting_you" ? "border-[#bae6fd] bg-[#f4fbff]" : "border-[var(--crm-line)] bg-white",
-            )}
-          >
-            <p className="mb-1.5 text-[0.75rem] font-semibold">{ph}</p>
-            <ul className="space-y-1.5">
-              {list.map((s) => {
-                const st = stepState(s);
-                return (
-                  <li key={s.id} className="flex items-start gap-2 text-[0.75rem] leading-snug" title={s.note ?? undefined}>
-                    <span className="mt-[1px] flex">
-                      <Dot state={st} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className={cn(st === "done" || st === "na" ? "text-muted-foreground" : "text-[var(--crm-ink)]", st === "running" && "font-semibold", st === "na" && "line-through")}>{s.label}</span>
-                      <span className="block text-[0.6875rem] text-muted-foreground">
-                        {st === "running" && s.startedAt
-                          ? `${WHO[s.owner] ?? "AI"} working · ${dur(s.startedAt, now)}`
-                          : st === "done" && s.doneAt
-                            ? `${s.startedAt && s.doneAt.getTime() - s.startedAt.getTime() >= 1000 ? `took ${dur(s.startedAt, s.doneAt)} · ` : ""}${s.note ? s.note.slice(0, 70) : "done"}`
-                            : st === "waiting_you"
-                              ? "Waiting for you"
-                              : st === "na"
-                                ? "Not needed"
-                                : (WHO[s.owner] ?? "AI")}
-                      </span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
+          <li key={s.id} className="relative flex gap-3 pb-2.5" title={s.note ?? undefined}>
+            {!last ? <span className={cn("absolute bottom-0 left-[13px] top-7 w-px", i < reached ? "bg-[#15803d]/40" : "bg-[var(--crm-line)]")} aria-hidden /> : null}
+            <span
+              className={cn(
+                "z-[1] flex size-7 shrink-0 items-center justify-center rounded-full border",
+                st === "done" ? "border-[#cdebd8] bg-[#e6f6ec]" : st === "running" ? "border-[#f9b48f] bg-[#fff1e9]" : st === "waiting_you" ? "border-[#bae6fd] bg-[#ecf8fe]" : "border-[var(--crm-line)] bg-white",
+              )}
+            >
+              <Dot state={st} />
+            </span>
+            <div
+              className={cn(
+                "min-w-0 flex-1 rounded-[10px] border px-3 py-2",
+                st === "running" ? "border-[#f9b48f] bg-[#fff6f0]" : st === "waiting_you" ? "border-[#bae6fd] bg-[#f4fbff]" : st === "done" ? "border-[var(--crm-line)] bg-white" : "border-dashed border-[var(--crm-line)] bg-transparent",
+              )}
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                <span className={cn("text-[0.8125rem]", st === "running" ? "font-semibold" : "font-medium", (st === "todo" || st === "na") && "text-muted-foreground", st === "na" && "line-through")}>
+                  {newPhase ? <span className="mr-1.5 text-[0.6875rem] font-semibold uppercase tracking-wide text-[var(--crm-faint)]">{s.phase.replace(/^\d+\.\s*/, "")}</span> : null}
+                  {s.label}
+                </span>
+                <span className="text-[0.6875rem] text-[var(--crm-faint)]">
+                  {st === "running" && s.startedAt
+                    ? `${WHO[s.owner] ?? "AI"} working · started ${hm(s.startedAt)} · ${dur(s.startedAt, now)}`
+                    : st === "done" && s.doneAt
+                      ? `${hm(s.doneAt)}${s.startedAt && s.doneAt.getTime() - s.startedAt.getTime() >= 1000 ? ` · took ${dur(s.startedAt, s.doneAt)}` : ""} · ${WHO[s.doneBy ?? s.owner] ?? WHO[s.owner] ?? "AI"}`
+                      : st === "waiting_you"
+                        ? "Waiting for you"
+                        : st === "na"
+                          ? "Not needed"
+                          : `Next · ${WHO[s.owner] ?? "AI"}`}
+                </span>
+              </div>
+              {s.note && (st === "done" || st === "running" || st === "na") ? <p className="mt-0.5 text-[0.75rem] leading-relaxed text-[var(--crm-ink-2)]">{s.note}</p> : null}
+            </div>
           </li>
         );
       })}
@@ -116,7 +119,7 @@ export function VideosInProduction({ rows, now = new Date() }: { rows: Productio
       <header className="flex flex-wrap items-center justify-between gap-2 px-2.5 pb-2.5 pt-1.5">
         <div>
           <h2 className="text-[0.9375rem] font-semibold">Videos in production</h2>
-          <p className="text-[0.75rem] text-muted-foreground">The AI runs every step; the orange dot is the step it is working on now. You only approve.</p>
+          <p className="text-[0.75rem] text-muted-foreground">The AI runs every step in order, top to bottom; the orange dot is the step it is working on now. You only approve.</p>
         </div>
         {working ? (
           <span className="flex items-center gap-1.5 rounded-full bg-[#fff1e9] px-2.5 py-1 text-[0.75rem] font-semibold text-[#b93f08]">
@@ -162,12 +165,16 @@ export function VideosInProduction({ rows, now = new Date() }: { rows: Productio
                       {done}/{total}
                     </span>
                   </div>
-                  {isLine ? <Pipeline steps={steps} now={now} /> : null}
                 </div>
                 <ItemDrawer itemId={item.id} className="crm-btn crm-btn-ghost crm-btn-sm shrink-0">
                   Details
                 </ItemDrawer>
               </div>
+              {isLine ? (
+                <div className="sm:pl-[34px]">
+                  <Pipeline steps={steps} now={now} />
+                </div>
+              ) : null}
             </li>
           );
         })}
