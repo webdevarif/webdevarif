@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 
 import { db } from "../client";
 import { linkClicks, type NewLinkClickRow } from "../schema/link-clicks";
@@ -86,14 +86,52 @@ export async function isSlugTaken(slug: string): Promise<boolean> {
 
 // ─── Clicks ───────────────────────────────────────────────────────────
 
+/** Keeps every hit; only people (not link-preview bots) add to the click count. */
 export async function recordClick(input: NewLinkClickRow): Promise<void> {
   await Promise.all([
     db.insert(linkClicks).values(input),
-    db
-      .update(shortLinks)
-      .set({ clickCount: sql`${shortLinks.clickCount} + 1` })
-      .where(eq(shortLinks.id, input.linkId)),
+    input.isBot
+      ? Promise.resolve()
+      : db
+          .update(shortLinks)
+          .set({ clickCount: sql`${shortLinks.clickCount} + 1` })
+          .where(eq(shortLinks.id, input.linkId)),
   ]);
+}
+
+/** A user's links, optionally only one workspace's or one source's, newest first. */
+export async function listShortLinksBy(userId: string, f: { workspaceId?: string; source?: string; limit?: number } = {}): Promise<ShortLinkRow[]> {
+  return db
+    .select()
+    .from(shortLinks)
+    .where(
+      and(
+        eq(shortLinks.userId, userId),
+        ...(f.workspaceId ? [eq(shortLinks.workspaceId, f.workspaceId)] : []),
+        ...(f.source ? [eq(shortLinks.source, f.source)] : []),
+      ),
+    )
+    .orderBy(desc(shortLinks.createdAt))
+    .limit(f.limit ?? 200);
+}
+
+/** Human clicks per link since a moment (bots excluded). */
+export async function humanClicksSince(linkIds: string[], since: Date): Promise<Map<string, number>> {
+  if (!linkIds.length) return new Map();
+  const rows = await db
+    .select({ linkId: linkClicks.linkId, n: sql<number>`count(*)`.mapWith(Number) })
+    .from(linkClicks)
+    .where(and(inArray(linkClicks.linkId, linkIds), eq(linkClicks.isBot, false), gte(linkClicks.createdAt, since)))
+    .groupBy(linkClicks.linkId);
+  return new Map(rows.map((r) => [r.linkId, r.n]));
+}
+
+export async function botHits(linkId: string): Promise<number> {
+  const [r] = await db
+    .select({ n: sql<number>`count(*)`.mapWith(Number) })
+    .from(linkClicks)
+    .where(and(eq(linkClicks.linkId, linkId), eq(linkClicks.isBot, true)));
+  return r?.n ?? 0;
 }
 
 export async function getClicksForLink(
@@ -104,7 +142,7 @@ export async function getClicksForLink(
   return db
     .select()
     .from(linkClicks)
-    .where(eq(linkClicks.linkId, linkId))
+    .where(and(eq(linkClicks.linkId, linkId), eq(linkClicks.isBot, false)))
     .orderBy(desc(linkClicks.createdAt))
     .limit(limit)
     .offset(offset);
@@ -119,7 +157,7 @@ export async function getClickStats(linkId: string) {
           count: sql<number>`count(*)`.mapWith(Number),
         })
         .from(linkClicks)
-        .where(eq(linkClicks.linkId, linkId))
+        .where(and(eq(linkClicks.linkId, linkId), eq(linkClicks.isBot, false)))
         .groupBy(linkClicks.country)
         .orderBy(sql`count(*) desc`)
         .limit(20),
@@ -129,7 +167,7 @@ export async function getClickStats(linkId: string) {
           count: sql<number>`count(*)`.mapWith(Number),
         })
         .from(linkClicks)
-        .where(eq(linkClicks.linkId, linkId))
+        .where(and(eq(linkClicks.linkId, linkId), eq(linkClicks.isBot, false)))
         .groupBy(linkClicks.browser)
         .orderBy(sql`count(*) desc`)
         .limit(10),
@@ -139,7 +177,7 @@ export async function getClickStats(linkId: string) {
           count: sql<number>`count(*)`.mapWith(Number),
         })
         .from(linkClicks)
-        .where(eq(linkClicks.linkId, linkId))
+        .where(and(eq(linkClicks.linkId, linkId), eq(linkClicks.isBot, false)))
         .groupBy(linkClicks.device)
         .orderBy(sql`count(*) desc`)
         .limit(5),
@@ -149,14 +187,14 @@ export async function getClickStats(linkId: string) {
           count: sql<number>`count(*)`.mapWith(Number),
         })
         .from(linkClicks)
-        .where(eq(linkClicks.linkId, linkId))
+        .where(and(eq(linkClicks.linkId, linkId), eq(linkClicks.isBot, false)))
         .groupBy(linkClicks.referrer)
         .orderBy(sql`count(*) desc`)
         .limit(20),
       db
         .select()
         .from(linkClicks)
-        .where(eq(linkClicks.linkId, linkId))
+        .where(and(eq(linkClicks.linkId, linkId), eq(linkClicks.isBot, false)))
         .orderBy(desc(linkClicks.createdAt))
         .limit(50),
     ]);

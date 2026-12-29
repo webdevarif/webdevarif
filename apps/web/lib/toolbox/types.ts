@@ -27,6 +27,7 @@ export const TOOL_GROUPS = [
   { id: "shopify", label: "Shopify", blurb: "Shopify App Store listing audits." },
   { id: "social", label: "Social", blurb: "Social profile review from a screenshot or URL." },
   { id: "media", label: "Images", blurb: "Generate or critique marketing images." },
+  { id: "links", label: "Short links", blurb: "Tracked short links (webdevarif.com/go/…) for pins, posts and videos: who clicked, from where, per workspace." },
   { id: "youtube", label: "YouTube research", blurb: "What people search, what is rising, what competitors post and which of their videos broke out. Free sources." },
 ] as const;
 

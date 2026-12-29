@@ -1,6 +1,8 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 
 import { findShortLinkBySlug, recordClick } from "@kit/database";
+
+import { isBotAgent, withUtm } from "@/lib/links/rules";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,19 +26,15 @@ export async function GET(
   const ua = request.headers.get("user-agent") ?? "";
   const referrer = request.headers.get("referer") ?? null;
   const parsed = parseUserAgent(ua);
+  // Preview fetchers (Pinterest, Facebook, Slack…) are kept but not counted as clicks.
+  // The visitor is redirected at once; the geo lookup and the write happen after.
+  const isBot = request.method === "HEAD" || isBotAgent(ua);
+  after(async () => {
+    const geo = isBot ? { country: null, city: null, region: null, latitude: null, longitude: null } : await resolveGeo(ip);
+    await recordClick({ linkId: link.id, ip, referrer, userAgent: ua, browser: parsed.browser, os: parsed.os, device: parsed.device, isBot, ...geo }).catch(() => {});
+  });
 
-  recordClick({
-    linkId: link.id,
-    ip,
-    referrer,
-    userAgent: ua,
-    browser: parsed.browser,
-    os: parsed.os,
-    device: parsed.device,
-    ...await resolveGeo(ip),
-  }).catch(() => {});
-
-  return NextResponse.redirect(link.originalUrl, 302);
+  return NextResponse.redirect(withUtm(link.originalUrl, link.source, link.slug), 302);
 }
 
 function extractIp(req: Request): string | null {

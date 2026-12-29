@@ -3,69 +3,28 @@
 import { revalidatePath } from "next/cache";
 
 import {
-  createShortLink,
   deleteShortLink,
-  isSlugTaken,
   updateShortLink,
 } from "@kit/database";
 
 import { requireUser } from "@/lib/auth/session";
-
-function generateSlug(length = 6): string {
-  const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
-  let result = "";
-  const bytes = new Uint8Array(length);
-  crypto.getRandomValues(bytes);
-  for (const b of bytes) result += chars[b % chars.length];
-  return result;
-}
+import { createLink, LinkError } from "@/lib/links/service";
 
 const SLUG_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
 const RESERVED = new Set(["api", "go", "dashboard", "login", "signup", "admin"]);
 
 export async function createLinkAction(formData: FormData) {
   const user = await requireUser();
-  const originalUrl = (formData.get("url") as string)?.trim();
-  const customSlug = (formData.get("slug") as string)?.trim().toLowerCase();
-  const title = (formData.get("title") as string)?.trim() || null;
-
-  if (!originalUrl) return { error: "URL is required" };
-
+  const str = (k: string) => ((formData.get(k) as string | null) ?? "").trim();
+  if (!str("url")) return { error: "URL is required" };
   try {
-    new URL(originalUrl);
-  } catch {
-    return { error: "Invalid URL" };
+    const link = await createLink(user.id, { url: str("url"), slug: str("slug"), title: str("title"), workspace: str("workspaceId") || null, source: str("source") || null });
+    revalidatePath("/dashboard/link-shortener");
+    return { ok: true, link };
+  } catch (err) {
+    if (err instanceof LinkError) return { error: err.message };
+    throw err;
   }
-
-  let slug: string;
-  if (customSlug) {
-    if (customSlug.length < 2 || customSlug.length > 100) {
-      return { error: "Slug must be 2-100 characters" };
-    }
-    if (!SLUG_RE.test(customSlug)) {
-      return { error: "Slug can only contain lowercase letters, numbers, and hyphens" };
-    }
-    if (RESERVED.has(customSlug)) {
-      return { error: "This slug is reserved" };
-    }
-    if (await isSlugTaken(customSlug)) {
-      return { error: "This slug is already taken" };
-    }
-    slug = customSlug;
-  } else {
-    slug = generateSlug();
-    while (await isSlugTaken(slug)) slug = generateSlug();
-  }
-
-  const link = await createShortLink({
-    userId: user.id,
-    slug,
-    originalUrl,
-    title,
-  });
-
-  revalidatePath("/dashboard/link-shortener");
-  return { ok: true, link };
 }
 
 export async function updateLinkAction(formData: FormData) {

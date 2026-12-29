@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 
-import { listShortLinks } from "@kit/database";
+import { listShortLinks, listWorkspaces } from "@kit/database";
 
 import { requireUser } from "@/lib/auth/session";
 
@@ -13,9 +13,10 @@ export const metadata = {
 
 export default async function LinkShortenerPage() {
   const user = await requireUser();
-  const [links, baseUrl] = await Promise.all([
+  const [links, baseUrl, workspaces] = await Promise.all([
     listShortLinks(user.id),
     resolveBaseUrl(),
+    listWorkspaces(user.id),
   ]);
 
   return (
@@ -25,12 +26,12 @@ export default async function LinkShortenerPage() {
           Link Shortener
         </h1>
         <p className="text-comment mt-2">
-          {`Shorten URLs, customize slugs, and track every click`}
+          {`Shorten URLs, customize slugs, and track every click. Clicks count people only; Pinterest, Facebook and other preview bots are set apart.`}
         </p>
       </header>
 
       <section className="rounded-xl border border-border bg-card p-5">
-        <CreateLinkForm baseUrl={baseUrl} />
+        <CreateLinkForm baseUrl={baseUrl} workspaces={workspaces.map((w) => ({ id: w.id, name: w.name }))} />
       </section>
 
       <section className="mt-8">

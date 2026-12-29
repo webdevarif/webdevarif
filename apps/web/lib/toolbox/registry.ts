@@ -34,6 +34,10 @@ import { getPlaceDetails, searchPlaces } from "@/lib/maps/places";
 import { captureDesktopScreenshot } from "@/lib/screenshot/playwright-screenshot";
 import { collectDomainInfo } from "@/lib/website-info/collect";
 
+import { botHits, findShortLinkBySlug, findWorkspace, getClickStats, humanClicksSince, listShortLinksBy } from "@kit/database";
+
+import { SOURCES } from "@/lib/links/rules";
+import { createLink, LinkError, shortUrlOf } from "@/lib/links/service";
 import { titleCheck, wikiPageviews, wikiTop, ytAutocomplete, ytNewUploads, ytOutliers } from "@/lib/youtube-tools/sources";
 
 import { abSampleSize, abSignificance, funnelMetrics } from "./calc";
@@ -1032,6 +1036,103 @@ const titleCheckTool = defineTool({
   },
 });
 
+
+// ─── Short links ──────────────────────────────────────────────────────
+
+const linkCreateTool = defineTool({
+  name: "link_create",
+  group: "links",
+  title: "Create a tracked short link",
+  summary: "Makes webdevarif.com/go/<slug> that redirects to your link and counts clicks (people only; Pinterest/Facebook preview bots are kept apart). With a source, utm tags are added so the destination's analytics sees it too.",
+  howItWorks: ["Checks the target is a full http(s) link and not already a short link.", "The redirect is a plain 302 on webdevarif.com, so the pin or post shows your own domain.", "source adds utm_source, utm_medium and utm_campaign=<slug> unless the link already has utm tags."],
+  scope: "crm:write",
+  input: z.object({
+    url: z.string().trim().url().max(2000),
+    slug: z.string().trim().toLowerCase().max(100).optional().describe("Leave empty for a random 6-character slug."),
+    title: z.string().trim().max(200).optional(),
+    workspace: z.string().trim().max(120).optional().describe("Workspace slug or name the link earns for."),
+    source: z.enum(SOURCES).optional().describe("Where it is posted."),
+  }),
+  inputExample: { url: "https://surfacly.com/blog/shopify-seo-checklist", slug: "pin-seo-checklist", workspace: "website-dorkar", source: "pinterest" },
+  output: ["shortUrl, slug, id, workspaceId, source."],
+  outputExample: { shortUrl: "https://webdevarif.com/go/pin-seo-checklist", slug: "pin-seo-checklist" },
+  requires: [],
+  cost: "Free.",
+  speed: "instant",
+  async run(input, ctx) {
+    try {
+      const r = await createLink(ctx.userId, input);
+      return { shortUrl: r.shortUrl, slug: r.slug, id: r.id, workspaceId: r.workspaceId, source: r.source, target: r.originalUrl };
+    } catch (err) {
+      if (err instanceof LinkError) throw new ToolError("INVALID_LINK", err.message, 400);
+      throw err;
+    }
+  },
+});
+
+const linkListTool = defineTool({
+  name: "link_list",
+  group: "links",
+  title: "Short links and their clicks",
+  summary: "Your short links, newest first, with people-clicks in total and in the last 7 and 30 days. Filter by workspace or source.",
+  howItWorks: ["Counts only clicks from people; link-preview bots are excluded."],
+  scope: "crm:read",
+  input: z.object({ workspace: z.string().trim().max(120).optional(), source: z.enum(SOURCES).optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }),
+  inputExample: { workspace: "website-dorkar" },
+  output: ["links[]: shortUrl, slug, title, target, source, workspaceId, clicks, clicks7d, clicks30d, active, created."],
+  outputExample: { links: [{ shortUrl: "https://webdevarif.com/go/pin-seo-checklist", clicks: 42, clicks7d: 9, clicks30d: 31 }] },
+  requires: [],
+  cost: "Free.",
+  speed: "instant",
+  async run(input, ctx) {
+    let workspaceId: string | undefined;
+    if (input.workspace) {
+      const ws = await findWorkspace(ctx.userId, input.workspace);
+      if (!ws) throw new ToolError("NOT_FOUND", `No workspace "${input.workspace}".`, 404);
+      workspaceId = ws.id;
+    }
+    const rows = await listShortLinksBy(ctx.userId, { workspaceId, source: input.source, limit: input.limit });
+    const ids = rows.map((r) => r.id);
+    const [d7, d30] = await Promise.all([humanClicksSince(ids, new Date(Date.now() - 7 * 86_400_000)), humanClicksSince(ids, new Date(Date.now() - 30 * 86_400_000))]);
+    return {
+      count: rows.length,
+      links: rows.map((r) => ({ shortUrl: shortUrlOf(r.slug), slug: r.slug, title: r.title, target: r.originalUrl, source: r.source, workspaceId: r.workspaceId, clicks: r.clickCount, clicks7d: d7.get(r.id) ?? 0, clicks30d: d30.get(r.id) ?? 0, active: r.isActive, created: r.createdAt.toISOString().slice(0, 10) })),
+    };
+  },
+});
+
+const linkStatsTool = defineTool({
+  name: "link_stats",
+  group: "links",
+  title: "Who clicked a short link",
+  summary: "People-clicks of one short link by country, device, browser and referrer, the latest clicks, and how many bot previews were set apart.",
+  howItWorks: ["Bots (Pinterestbot, facebookexternalhit, Slackbot, scripts…) are counted separately and left out of every breakdown."],
+  scope: "crm:read",
+  input: z.object({ slug: z.string().trim().toLowerCase().max(100) }),
+  inputExample: { slug: "pin-seo-checklist" },
+  output: ["clicks, bots, byCountry, byDevice, byBrowser, byReferrer, recent (time, country, device, referrer)."],
+  outputExample: { clicks: 42, bots: 6, byCountry: [{ country: "United States", count: 30 }] },
+  requires: [],
+  cost: "Free.",
+  speed: "instant",
+  async run(input, ctx) {
+    const link = await findShortLinkBySlug(input.slug);
+    if (!link || link.userId !== ctx.userId) throw new ToolError("NOT_FOUND", `No short link "${input.slug}".`, 404);
+    const [s, bots] = await Promise.all([getClickStats(link.id), botHits(link.id)]);
+    return {
+      shortUrl: shortUrlOf(link.slug),
+      target: link.originalUrl,
+      clicks: link.clickCount,
+      bots,
+      byCountry: s.byCountry,
+      byDevice: s.byDevice,
+      byBrowser: s.byBrowser,
+      byReferrer: s.byReferrer,
+      recent: s.recentClicks.slice(0, 20).map((c) => ({ at: c.createdAt.toISOString(), country: c.country, device: c.device, referrer: c.referrer })),
+    };
+  },
+});
+
 // ─── Registry ─────────────────────────────────────────────────────────
 
 export const TOOLS: ToolDef[] = [
@@ -1066,6 +1167,9 @@ export const TOOLS: ToolDef[] = [
   wikiTrendsTool,
   wikiTopTool,
   titleCheckTool,
+  linkCreateTool,
+  linkListTool,
+  linkStatsTool,
 ] as unknown as ToolDef[];
 
 const BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));

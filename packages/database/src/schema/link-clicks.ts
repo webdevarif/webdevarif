@@ -1,5 +1,6 @@
 import {
   bigserial,
+  boolean,
   index,
   pgTable,
   real,
@@ -29,6 +30,8 @@ export const linkClicks = pgTable(
     browser: varchar("browser", { length: 60 }),
     os: varchar("os", { length: 60 }),
     device: varchar("device", { length: 20 }),
+    /** Link-preview fetchers and crawlers (Pinterestbot, facebookexternalhit…): kept, but not counted as clicks. */
+    isBot: boolean("is_bot").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

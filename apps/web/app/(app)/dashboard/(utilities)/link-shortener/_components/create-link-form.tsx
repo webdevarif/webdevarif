@@ -8,7 +8,9 @@ import { Label } from "@kit/ui/components/label";
 
 import { createLinkAction } from "../_lib/actions";
 
-export function CreateLinkForm({ baseUrl }: { baseUrl: string }) {
+const SOURCES = ["pinterest", "youtube", "facebook", "instagram", "linkedin", "email", "website", "other"];
+
+export function CreateLinkForm({ baseUrl, workspaces = [] }: { baseUrl: string; workspaces?: { id: string; name: string }[] }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -86,6 +88,35 @@ export function CreateLinkForm({ baseUrl }: { baseUrl: string }) {
               placeholder="Hostinger affiliate"
               disabled={isPending}
             />
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="workspaceId">
+              Workspace <span className="text-muted-foreground">(whose results it counts for)</span>
+            </Label>
+            <select id="workspaceId" name="workspaceId" defaultValue="" disabled={isPending} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+              <option value="">None</option>
+              {workspaces.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="source">
+              Posted on <span className="text-muted-foreground">(adds utm tags)</span>
+            </Label>
+            <select id="source" name="source" defaultValue="" disabled={isPending} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+              <option value="">Not set</option>
+              {SOURCES.map((s) => (
+                <option key={s} value={s}>
+                  {s[0]!.toUpperCase() + s.slice(1)}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
