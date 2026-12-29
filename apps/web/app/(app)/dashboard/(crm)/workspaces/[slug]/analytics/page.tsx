@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { findWorkspace, listConnections, listSteps, listTemplatedItems } from "@kit/database";
+import { findWorkspace, listConnections, listSteps, listTemplatedItems, listShortLinksBy } from "@kit/database";
 import { ArrowUpRightIcon, PlugIcon } from "@kit/ui/icons";
 import { cn } from "@kit/ui/lib/utils";
 
@@ -11,6 +11,7 @@ import { EmptyState, PageShell } from "@/components/crm/ui";
 import { FacebookAnalytics } from "@/components/crm/facebook/page-view";
 import { ChannelAnalytics } from "@/components/crm/youtube/channel-view";
 import { ChannelPlanView } from "@/components/crm/youtube/channel-plan-view";
+import { WorkspaceLinks } from "@/components/crm/workspace-links";
 import { requireUser } from "@/lib/auth/session";
 import { appSummary, siteSummary, type AppSummary, type SiteSummary } from "@/lib/crm/analytics";
 import { PROVIDERS } from "@/lib/crm/channels";
@@ -51,6 +52,9 @@ export default async function WorkspaceAnalytics({ params, searchParams }: { par
   );
   // After loadChannel, so today's video points are already saved.
   const plan = ws.type === "youtube" || yt ? await loadChannelPlan(user.id, ws, connections) : null;
+  const hasLinks = (await listShortLinksBy(user.id, { workspaceId: ws.id, limit: 1 })).length > 0;
+  const showLinks = hasLinks || ws.type === "social" || ws.type === "youtube";
+  const pinterest = connections.find((c) => c.provider === "pinterest");
   const googleConn = connections.find((c) => c.provider === "google");
   const google = googleConn ? await loadGoogle(googleConn) : null;
 
@@ -83,6 +87,16 @@ export default async function WorkspaceAnalytics({ params, searchParams }: { par
           </p>
         ),
       )}
+      {ws.type === "social" && !pinterest ? (
+        <div className="mb-3">
+        <EmptyState
+          title="Connect the Pinterest account"
+          body="Its pins go out from the CRM, and each pin's link is a tracked short link, so you can see which pins send people to your products."
+          action={<ConnectDialog workspaceId={ws.id} connections={connections.map(toPublic)} suggest={["pinterest", "instagram"]} label="Connect Pinterest" />}
+        />
+        </div>
+      ) : null}
+      {showLinks ? <WorkspaceLinks userId={user.id} workspaceId={ws.id} workspaceName={ws.name} /> : null}
       {production.length ? (
         <div className="mb-3">
           <VideosInProduction rows={production} />
@@ -93,7 +107,7 @@ export default async function WorkspaceAnalytics({ params, searchParams }: { par
           <GoogleAnalytics live={google} />
         </div>
       ) : null}
-      {summaries.filter(Boolean).length === 0 ? channel || pages.length || google || production.length || ws.type === "youtube" ? null : (
+      {summaries.filter(Boolean).length === 0 ? channel || pages.length || google || production.length || showLinks || ws.type === "youtube" ? null : (
         <EmptyState
           title="Nothing connected to measure yet"
           body="Connect a website from the tracker or a Shopify app. Its visitors, installs, MRR and churn then show up here on their own."

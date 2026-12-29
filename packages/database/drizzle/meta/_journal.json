@@ -365,6 +365,13 @@
       "when": 1798535723475,
       "tag": "0051_short_links_workspace_bots",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798536678570,
+      "tag": "0052_workspace_money_goals",
+      "breakpoints": true
     }
   ]
 }

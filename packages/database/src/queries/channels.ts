@@ -163,3 +163,15 @@ export async function setIdeaStatus(userId: string, workspaceId: string, id: str
     .returning({ id: channelIdeas.id });
   return rows.length > 0;
 }
+
+// ─── Which workspaces already use Outreach / Roadmap ──────────────────
+
+/** Workspace ids with at least one prospect, and with at least one roadmap chapter (so a hidden tab never hides data). */
+export async function workspaceUsage(userId: string): Promise<{ outreach: Set<string>; roadmap: Set<string> }> {
+  const [o, r] = await Promise.all([
+    db.execute<{ workspace_id: string }>(sql`select distinct workspace_id from outreach_tracker where user_id = ${userId} and workspace_id is not null`),
+    db.execute<{ workspace_id: string }>(sql`select distinct workspace_id from roadmap_chapters where user_id = ${userId}`),
+  ]);
+  const ids = (x: unknown) => new Set(((x as { rows?: { workspace_id: string }[] }).rows ?? (x as { workspace_id: string }[])).map((row) => row.workspace_id));
+  return { outreach: ids(o), roadmap: ids(r) };
+}

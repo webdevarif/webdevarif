@@ -1,11 +1,12 @@
 import "./crm.css";
 
-import { listConnections, listWorkspaces } from "@kit/database";
+import { listConnections, listWorkspaces, workspaceUsage } from "@kit/database";
 
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { Topbar } from "@/components/dashboard/topbar";
 import { requireUser } from "@/lib/auth/session";
 import { fmtLongToday } from "@/lib/crm/dates";
+import { typeOf, type WorkspaceTab } from "@/lib/crm/workspace-types";
 
 /**
  * The dashboard shell. `.crm` switches the whole subtree (and, via
@@ -14,7 +15,7 @@ import { fmtLongToday } from "@/lib/crm/dates";
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const [workspaces, connections] = await Promise.all([listWorkspaces(user.id), listConnections(user.id)]);
+  const [workspaces, connections, usage] = await Promise.all([listWorkspaces(user.id), listConnections(user.id), workspaceUsage(user.id)]);
   const hasData = new Set(connections.filter((c) => c.provider === "website" || c.provider === "shopify_app").map((c) => c.workspaceId));
   const nav = workspaces
     .filter((w) => w.status === "active")
@@ -25,7 +26,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       color: w.color,
       type: w.type,
       iconKey: w.iconKey,
-      analytics: hasData.has(w.id) || ["shopify_app", "website", "youtube"].includes(w.type),
+      // The type decides the tabs; a tab that already holds data stays visible whatever the type.
+      tabs: [
+        ...new Set<WorkspaceTab>([
+          ...typeOf(w.type).tabs,
+          ...(usage.outreach.has(w.id) ? (["outreach"] as const) : []),
+          ...(usage.roadmap.has(w.id) ? (["roadmap"] as const) : []),
+          ...(hasData.has(w.id) ? (["analytics"] as const) : []),
+        ]),
+      ],
     }));
 
   const account = { name: user.fullName || user.username, email: user.email };

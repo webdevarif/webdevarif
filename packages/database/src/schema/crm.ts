@@ -51,8 +51,8 @@ export const workspaces = pgTable(
     /** One line: what this workspace is for. */
     description: text("description"),
     /**
-     * What kind of thing this is: "general" | "shopify_app" | "website" |
-     * "social" | "outreach" | "youtube". Decides the default tabs and which
+     * What kind of thing this is: "general" | "shopify_app" | "saas" | "website" |
+     * "social" | "outreach" | "youtube". Decides the tabs and which
      * connections are suggested (lib/crm/workspace-types.ts).
      */
     type: varchar("type", { length: 24 }).notNull().default("general"),
@@ -73,6 +73,8 @@ export const workspaces = pgTable(
     focusTarget: integer("focus_target").notNull().default(0),
     /** Free-form links: site, analytics, repo, channel … { label: url }. */
     links: jsonb("links").$type<Record<string, string>>().notNull().default({}),
+    /** How it is meant to earn (lib/crm/workspace-types.ts MONEY_GOALS): own_product, gumroad, affiliate, amazon … */
+    moneyGoals: jsonb("money_goals").$type<string[]>().notNull().default([]),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

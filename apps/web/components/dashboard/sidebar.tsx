@@ -36,7 +36,7 @@ import { useLogout } from "@/lib/auth/hooks";
 import { NewWorkspaceDialog } from "@/components/crm/new-workspace";
 import { BrandMark } from "@/components/crm/ui";
 import { WorkspaceAvatar } from "@/components/crm/workspace-avatar";
-import { typeOf } from "@/lib/crm/workspace-types";
+import { typeOf, type WorkspaceTab } from "@/lib/crm/workspace-types";
 
 export type SidebarWorkspace = {
   id: string;
@@ -45,8 +45,8 @@ export type SidebarWorkspace = {
   color: string;
   type: string;
   iconKey: string | null;
-  /** Show the Analytics entry (a website or Shopify app is connected, or the type expects one). */
-  analytics: boolean;
+  /** Tabs to show, from the workspace type plus any tab that already holds data. */
+  tabs: readonly WorkspaceTab[];
   alert?: boolean;
 };
 
@@ -82,13 +82,14 @@ const SYSTEM: Leaf[] = [
 
 function workspaceNav(ws: SidebarWorkspace): Leaf[] {
   const base = `/dashboard/workspaces/${ws.slug}`;
-  return [
-    { href: base, label: "Overview", icon: BoardIcon, exact: true },
-    { href: `${base}/calendar`, label: "Calendar", icon: CalendarIcon },
-    { href: `${base}/outreach`, label: "Outreach", icon: RocketIcon },
-    ...(ws.analytics ? [{ href: `${base}/analytics`, label: "Analytics", icon: AnalyticsIcon }] : []),
-    { href: `${base}/roadmap`, label: "Roadmap", icon: RoadmapIcon },
+  const all: (Leaf & { tab: WorkspaceTab })[] = [
+    { tab: "overview", href: base, label: "Overview", icon: BoardIcon, exact: true },
+    { tab: "calendar", href: `${base}/calendar`, label: "Calendar", icon: CalendarIcon },
+    { tab: "outreach", href: `${base}/outreach`, label: "Outreach", icon: RocketIcon },
+    { tab: "analytics", href: `${base}/analytics`, label: "Analytics", icon: AnalyticsIcon },
+    { tab: "roadmap", href: `${base}/roadmap`, label: "Roadmap", icon: RoadmapIcon },
   ];
+  return all.filter((l) => l.tab === "overview" || ws.tabs.includes(l.tab));
 }
 
 /** The workspace the URL is in, if any. */

@@ -78,6 +78,7 @@ export async function addWorkspace(userId: string, input: WorkspaceInput, source
     color: input.color,
     type: input.type,
     focusTarget: input.focusTarget,
+    moneyGoals: [...new Set(input.moneyGoals)],
   });
   await logActivity({
     userId,
@@ -102,6 +103,7 @@ export async function editWorkspace(
   if (patch.color !== undefined) next.color = patch.color;
   if (patch.type !== undefined) next.type = patch.type;
   if (patch.focusTarget !== undefined) next.focusTarget = patch.focusTarget;
+  if (patch.moneyGoals !== undefined) next.moneyGoals = [...new Set(patch.moneyGoals)];
   if (patch.status !== undefined) next.status = patch.status;
   if (patch.slug !== undefined && patch.slug !== ws.slug) next.slug = await uniqueSlug(userId, patch.slug);
   const row = await updateWorkspace(userId, ws.id, next);

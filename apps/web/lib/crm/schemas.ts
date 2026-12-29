@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { WORKSPACE_COLOR_KEYS } from "./palette";
-import { WORKSPACE_TYPE_KEYS } from "./workspace-types";
+import { MONEY_GOAL_KEYS, WORKSPACE_TYPE_KEYS } from "./workspace-types";
 
 /**
  * Input rules shared by the dashboard forms and the MCP tools, so a value
@@ -43,8 +43,9 @@ const workspaceFields = {
   ).describe("URL key. Made from the name when omitted."),
   description: z.preprocess(emptyToUndef, z.string().trim().max(300).optional()).describe("One line: what this workspace is for."),
   color: z.enum(WORKSPACE_COLOR_KEYS as [string, ...string[]]).describe("Colour key."),
-  type: z.enum(WORKSPACE_TYPE_KEYS as [string, ...string[]]).describe("general, shopify_app, website, social, youtube or outreach."),
+  type: z.enum(WORKSPACE_TYPE_KEYS as [string, ...string[]]).describe("general, shopify_app, saas, website, social (social & affiliate), youtube or outreach."),
   focusTarget: z.coerce.number().int().min(0).max(100).describe("Share of your week it should get, 0-100 %."),
+  moneyGoals: z.array(z.enum(MONEY_GOAL_KEYS as [string, ...string[]])).max(8).describe("How it earns: own_product, services, gumroad, marketplace, affiliate, amazon, ads, sponsorship."),
 };
 
 export const workspaceInput = z.object({
@@ -52,6 +53,7 @@ export const workspaceInput = z.object({
   color: workspaceFields.color.default("orange"),
   type: workspaceFields.type.default("general"),
   focusTarget: workspaceFields.focusTarget.default(0),
+  moneyGoals: workspaceFields.moneyGoals.default([]),
 });
 
 /** Patches never carry defaults: an omitted field stays as it is. */
@@ -62,6 +64,7 @@ export const workspacePatch = z.object({
   color: workspaceFields.color.optional(),
   type: workspaceFields.type.optional(),
   focusTarget: workspaceFields.focusTarget.optional(),
+  moneyGoals: workspaceFields.moneyGoals.optional(),
   status: z.enum(WORKSPACE_STATUSES).optional().describe("active, paused or archived."),
 });
 

@@ -7,7 +7,7 @@ import { Chip, PAGE_CONTAINER } from "@/components/crm/ui";
 import { WorkspaceAvatar } from "@/components/crm/workspace-avatar";
 import { requireUser } from "@/lib/auth/session";
 import { toPublic } from "@/lib/crm/public";
-import { WORKSPACE_TYPES, typeOf } from "@/lib/crm/workspace-types";
+import { MONEY_GOALS, typeOf, type MoneyGoal } from "@/lib/crm/workspace-types";
 import { cn } from "@kit/ui/lib/utils";
 
 /**
@@ -40,11 +40,16 @@ export default async function WorkspaceLayout({
                 <h1 className="text-[1.625rem] font-semibold leading-tight tracking-[-0.01em]">{ws.name}</h1>
                 <Chip>{t.label}</Chip>
                 {ws.status !== "active" ? <Chip tone="amber">{ws.status}</Chip> : null}
+                {ws.moneyGoals.map((g) => (
+                  <Chip key={g} tone="green">
+                    {MONEY_GOALS[g as MoneyGoal]?.label ?? g}
+                  </Chip>
+                ))}
               </div>
               <p className="mt-0.5 truncate text-[0.9375rem] text-muted-foreground">{ws.description ?? t.blurb}</p>
             </div>
           </div>
-          <ChannelBar workspaceId={ws.id} connections={connections} suggest={[...WORKSPACE_TYPES[(ws.type as keyof typeof WORKSPACE_TYPES) ?? "general"]?.suggest ?? []]} />
+          <ChannelBar workspaceId={ws.id} connections={connections} suggest={[...t.suggest]} />
         </div>
       </div>
       {children}

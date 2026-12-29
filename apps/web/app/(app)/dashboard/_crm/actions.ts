@@ -53,7 +53,10 @@ export async function updateWorkspaceAction(_: FormState, fd: FormData): Promise
   const user = await requireUser();
   try {
     const { id, ...rest } = fields(fd);
-    const ws = await editWorkspace(user.id, id ?? "", workspacePatch.parse(rest), "manual");
+    // Checkboxes: every ticked money goal (the form always sends the marker, so none ticked clears them).
+    const money = fd.has("$moneyGoals") ? { moneyGoals: fd.getAll("moneyGoals").map(String) } : {};
+    delete (rest as Record<string, unknown>).moneyGoals;
+    const ws = await editWorkspace(user.id, id ?? "", workspacePatch.parse({ ...rest, ...money }), "manual");
     refresh(ws.slug);
     return { ok: true, message: "Saved." };
   } catch (err) {

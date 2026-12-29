@@ -1,0 +1,1 @@
+ALTER TABLE "workspaces" ADD COLUMN "money_goals" jsonb DEFAULT '[]'::jsonb NOT NULL;

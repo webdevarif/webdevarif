@@ -10,7 +10,7 @@ import { Card, Field, PageShell } from "@/components/crm/ui";
 import { requireUser } from "@/lib/auth/session";
 import { WORKSPACE_COLORS, WORKSPACE_COLOR_KEYS } from "@/lib/crm/palette";
 import { toPublic } from "@/lib/crm/public";
-import { WORKSPACE_TYPES, WORKSPACE_TYPE_KEYS } from "@/lib/crm/workspace-types";
+import { MONEY_GOALS, MONEY_GOAL_KEYS, WORKSPACE_TYPES, WORKSPACE_TYPE_KEYS, typeOf } from "@/lib/crm/workspace-types";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +20,7 @@ export default async function WorkspaceSettings({ params }: { params: Promise<{ 
   const ws = await findWorkspace(user.id, slug);
   if (!ws || ws.slug !== slug) notFound();
   const connections = (await listConnections(user.id, { workspaceId: ws.id })).map(toPublic);
-  const suggest = [...(WORKSPACE_TYPES[ws.type as keyof typeof WORKSPACE_TYPES]?.suggest ?? [])];
+  const suggest = [...typeOf(ws.type).suggest];
 
   return (
     <PageShell>
@@ -35,7 +35,7 @@ export default async function WorkspaceSettings({ params }: { params: Promise<{ 
               <Field label="Name">
                 <input name="name" defaultValue={ws.name} required minLength={2} maxLength={60} className="crm-field" />
               </Field>
-              <Field label="Type" hint="Shapes the tabs and suggested connections.">
+              <Field label="Type" hint="Shapes the tabs and suggested connections. Tabs that already hold data stay.">
                 <select name="type" defaultValue={ws.type} className="crm-field">
                   {WORKSPACE_TYPE_KEYS.map((k) => (
                     <option key={k} value={k}>{WORKSPACE_TYPES[k].label}</option>
@@ -46,6 +46,21 @@ export default async function WorkspaceSettings({ params }: { params: Promise<{ 
             <Field label="What it is for">
               <input name="description" defaultValue={ws.description ?? ""} maxLength={300} className="crm-field" />
             </Field>
+            <fieldset>
+              <legend className="mb-1.5 text-[0.8125rem] font-medium text-[var(--crm-ink-2)]">How it earns</legend>
+              <input type="hidden" name="$moneyGoals" value="1" />
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {MONEY_GOAL_KEYS.map((k) => (
+                  <label key={k} className="flex cursor-pointer items-start gap-2 rounded-[7px] border border-[var(--crm-line)] px-2.5 py-2 text-[0.8125rem] has-[:checked]:border-[var(--crm-ink-2)]">
+                    <input type="checkbox" name="moneyGoals" value={k} defaultChecked={ws.moneyGoals.includes(k)} className="mt-0.5" />
+                    <span className="min-w-0">
+                      <span className="block font-medium">{MONEY_GOALS[k].label}</span>
+                      <span className="block text-[0.75rem] text-muted-foreground">{MONEY_GOALS[k].hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Focus target (% of your week)">
                 <input name="focusTarget" type="number" min={0} max={100} defaultValue={ws.focusTarget} className="crm-field" />
