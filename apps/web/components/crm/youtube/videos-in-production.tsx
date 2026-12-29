@@ -125,7 +125,7 @@ function Film({ item, m }: { item: WorkItemRow; m: Media }) {
         className={cn("w-full rounded-[10px] border border-border bg-black object-contain", m.vertical === false ? "aspect-video" : "aspect-[9/16]")}
         aria-label={`Watch ${item.title}`}
       />
-      <figcaption className="mt-1 text-center text-[0.6875rem] text-muted-foreground">{m.durationS ? `${m.durationS.toFixed(1)} s · ` : ""}not uploaded</figcaption>
+      <figcaption className="mt-1 text-center text-[0.6875rem] text-muted-foreground">{m.durationS ? `${m.durationS.toFixed(1)} s · ` : ""}{item.externalUrl ? <a href={item.externalUrl} target="_blank" rel="noreferrer" className="underline">on YouTube</a> : "not uploaded"}</figcaption>
     </figure>
   );
 }
@@ -139,6 +139,7 @@ function LineCard({ item, steps, now }: ProductionRow & { now: Date }) {
   const waiting = steps.find((s) => stepState(s) === "waiting_you" && steps.filter((x) => x.position < s.position).every((x) => x.done || x.na));
   const m = mediaOf(item);
   const isLine = steps.some((s) => s.stepKey === "R1");
+  const sched = item.publishStatus === "scheduled" && !!item.scheduledAt && item.scheduledAt > now && done === total;
   return (
     <li className="rounded-[var(--crm-r-card)] border border-border bg-white px-3.5 py-3 shadow-[var(--crm-shadow)]">
       <div className="flex items-start gap-3">
@@ -146,11 +147,11 @@ function LineCard({ item, steps, now }: ProductionRow & { now: Date }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <h3 className="text-[0.9375rem] font-medium leading-snug">{item.title.replace(/^YT\s*·\s*/i, "")}</h3>
-            <span className={cn("rounded-[5px] px-1.5 text-[0.6875rem] font-semibold", waiting && !running ? "bg-[#ecf8fe] text-[#0369a1]" : running ? "bg-[#fff1e9] text-[#b93f08]" : "bg-[#f0f0ec] text-[#57574f]")}>
-              {running ? "Working" : waiting ? "Waiting for you" : "In production"}
+            <span className={cn("rounded-[5px] px-1.5 text-[0.6875rem] font-semibold", waiting && !running ? "bg-[#ecf8fe] text-[#0369a1]" : running ? "bg-[#fff1e9] text-[#b93f08]" : sched ? "bg-[#e6f6ec] text-[#15803d]" : "bg-[#f0f0ec] text-[#57574f]")}>
+              {running ? "Working" : waiting ? "Waiting for you" : sched ? "Scheduled" : "In production"}
             </span>
           </div>
-          <p className="mt-0.5 text-[0.75rem] text-muted-foreground">{running ? `Now: ${running.label}` : waiting ? `Your turn: ${waiting.label}` : (() => { const n = [...steps].sort((a, b) => a.position - b.position).find((x) => !x.done && !x.na); return n ? `Next: ${n.label}` : "All steps done"; })()}</p>
+          <p className="mt-0.5 text-[0.75rem] text-muted-foreground">{running ? `Now: ${running.label}` : waiting ? `Your turn: ${waiting.label}` : sched ? `Goes public ${dhaka(item.scheduledAt!)} Dhaka` : (() => { const n = [...steps].sort((a, b) => a.position - b.position).find((x) => !x.done && !x.na); return n ? `Next: ${n.label}` : "All steps done"; })()}</p>
           <div className="mt-2.5 flex items-center gap-2.5">
             <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-[#eceae6]" aria-hidden>
               <span className="block h-full rounded-full bg-[#f25812] transition-[width] duration-700" style={{ width: `${pct}%` }} />
@@ -188,7 +189,8 @@ function LineCard({ item, steps, now }: ProductionRow & { now: Date }) {
  */
 export function VideosInProduction({ rows, now = new Date() }: { rows: ProductionRow[]; now?: Date }) {
   if (!rows.length) return null;
-  const published = rows.filter((r) => r.item.status === "done" || r.item.publishStatus === "published");
+  // Public = went out already. A finished video still waiting for its YouTube time stays on top as "Scheduled".
+  const published = rows.filter((r) => r.item.publishStatus === "published" || (r.item.status === "done" && !(r.item.scheduledAt && r.item.scheduledAt > now)));
   const rest = rows.filter((r) => !published.includes(r));
   const active = rest.filter((r) => r.steps.some((s) => s.done || s.na || s.startedAt) || mediaOf(r.item));
   const planned = rest.filter((r) => !active.includes(r)).sort((a, b) => (a.item.scheduledAt?.getTime() ?? 0) - (b.item.scheduledAt?.getTime() ?? 0));
