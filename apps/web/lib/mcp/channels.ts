@@ -11,8 +11,8 @@ import { ProfileInput, ROLES, channelPlanBySlug, loadChannelPlan, planSummary, r
 import { scanCompetitors, translateApply, translateDraft } from "@/lib/crm/youtube-analytics";
 import { loadPinterestOverview } from "@/lib/crm/pinterest-overview";
 import { setIconFromUrl } from "@/lib/crm/workspace-icon";
-import { EngineError, engineStatus, runPaletteEngine, saveEngine } from "@/lib/pins/engine";
-import { listComposioPinterest, useComposioFor } from "@/lib/crm/pinterest-composio";
+import { EngineError, enginesOf, engineStatus, runPaletteEngine, saveEngine } from "@/lib/pins/engine";
+import { addComposioBoard, listComposioPinterest, refreshComposioBoards, useComposioFor } from "@/lib/crm/pinterest-composio";
 import { ComposioError } from "@/lib/outreach/composio";
 import { parseNiches } from "@/lib/crm/channel-growth";
 import { CrmError } from "@/lib/crm/service";
@@ -261,6 +261,7 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
   };
   const peS = z.object({
     workspace: z.string().trim(),
+    category: z.string().trim().toLowerCase().optional().describe("Category (board) of the engine on this account; default palette. A new name starts a new category with its own board, times and budget."),
     enabled: z.boolean().optional(),
     times: z.array(z.string()).max(6).optional().describe("Wall-clock posting times, e.g. [\"08:30\",\"13:00\",\"20:30\"]."),
     tz: z.string().optional().describe("IANA zone of the times; default America/New_York."),
@@ -277,26 +278,31 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
       guard(key, "crm:write") ??
       run(async () => {
         const f = peS.parse(args);
-        const { workspace, ...patch } = f;
+        const { workspace, category = "palette", ...patch } = f;
         const c = await pinConn(workspace);
-        const cfg = await saveEngine(c, Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)));
-        return text(`Pin engine ${cfg.enabled ? "ON" : "off"} for ${c.label}: ${cfg.times.join(", ")} ${cfg.tz}, ${cfg.daysAhead} days ahead, cap $${cfg.capUsd}/month, model ${cfg.model}, board "${cfg.boardName}", link ${cfg.link ?? "none"}.`);
+        const cfg = await saveEngine(c, Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)), category);
+        return text(`Pin engine "${category}" ${cfg.enabled ? "ON" : "off"} for ${c.label}: ${cfg.times.join(", ")} ${cfg.tz}, ${cfg.daysAhead} days ahead, cap $${cfg.capUsd}/month, model ${cfg.model}, board "${cfg.boardName}", link ${cfg.link ?? "none"}.`);
       }),
   );
   const pwS = z.object({ workspace: z.string().trim() });
   server.registerTool(
     "pin_engine_status",
-    { title: "Pin engine status", description: "Queue (pins scheduled ahead, until when), open slots, posted/failed counts and this month's image spend.", inputSchema: pwS, annotations: { readOnlyHint: true } },
+    { title: "Pin engine status", description: "Per category: board, queue (pins scheduled ahead, until when), open slots, posted/failed counts and this month's image spend.", inputSchema: pwS, annotations: { readOnlyHint: true } },
     async (args: unknown) =>
       guard(key, "crm:read") ??
       run(async () => {
         const c = await pinConn(pwS.parse(args).workspace);
-        const s = await engineStatus(c);
-        if (!s.config) return text("The pin engine was never set up for this account (pin_engine_setup).");
-        return text(`${s.config.enabled ? "ON" : "off"} · queued ${s.queued} (until ${s.queuedUntil ?? "–"}), open slots ${s.openSlots}, posted ${s.posted}, failed ${s.failed}, spent this month $${s.spentThisMonthUsd} of $${s.config.capUsd}, last made ${s.lastMade ?? "never"}.`);
+        const cats = Object.keys(enginesOf(c));
+        if (!cats.length) return text("The pin engine was never set up for this account (pin_engine_setup).");
+        const lines = [];
+        for (const cat of cats) {
+          const s = await engineStatus(c, cat);
+          lines.push(`${cat} → "${s.config!.boardName}": ${s.config!.enabled ? "ON" : "off"} · queued ${s.queued} (until ${s.queuedUntil ?? "–"}), open slots ${s.openSlots}, posted ${s.posted}, failed ${s.failed}, spent this month $${s.spentThisMonthUsd} of $${s.config!.capUsd}, last made ${s.lastMade ?? "never"}.`);
+        }
+        return text(lines.join("\n"));
       }),
   );
-  const prS = z.object({ workspace: z.string().trim(), max: z.number().int().min(1).max(30).optional().describe("Most pins to make now (default: every open slot, up to 21).") });
+  const prS = z.object({ workspace: z.string().trim(), category: z.string().trim().toLowerCase().optional().describe("Default palette."), max: z.number().int().min(1).max(30).optional().describe("Most pins to make now (default: every open slot, up to 21).") });
   server.registerTool(
     "pin_engine_run",
     { title: "Run the pin engine now", description: "Makes and schedules palette pins for the open slots now instead of waiting for the daily cron. Works while the engine is off too (for a first batch to review). Costs about $0.037 a pin.", inputSchema: prS },
@@ -305,7 +311,7 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
       run(async () => {
         const f = prS.parse(args);
         const c = await pinConn(f.workspace);
-        const r = await runPaletteEngine(c, { max: f.max, force: true });
+        const r = await runPaletteEngine(c, { max: f.max, force: true, category: f.category ?? "palette" });
         return text(`Made ${r.made}, failed ${r.failed}, spent $${r.spentUsd}.${r.skipped ? ` ${r.skipped}` : ""}${r.errors.length ? ` Errors: ${r.errors.slice(0, 3).join(" | ")}` : ""}`);
       }),
   );
@@ -331,6 +337,33 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
         return text(`${f.workspace} now posts to Pinterest through Composio as @${r.username}; ordinary posts go to "${r.boardName ?? "–"}", the pin engine posts to its own board on that account.`);
       }),
   );
+
+  const pbS = z.object({ workspace: z.string().trim() });
+  server.registerTool(
+    "pinterest_boards",
+    { title: "Pinterest boards (categories)", description: "Boards of the workspace's Pinterest account (through Composio), refreshed now. Pass a board id as fields.boardId in schedule_post to post into that category.", inputSchema: pbS },
+    async (args: unknown) =>
+      guard(key, "crm:read") ??
+      run(async () => {
+        const c = await pinConn(pbS.parse(args).workspace);
+        const boards = await refreshComposioBoards(c);
+        const eng = Object.entries(enginesOf(c)).map(([k, e]) => [e.boardId, k] as const);
+        return text(boards.map((b) => `- ${b.name} (${b.id})${eng.filter(([id]) => id === b.id).map(([, k]) => ` · pin engine: ${k}`).join("")}`).join("\n") || "No boards.");
+      }),
+  );
+  const baS = z.object({ workspace: z.string().trim(), name: z.string().trim().min(2).max(50), description: z.string().trim().max(500).optional() });
+  server.registerTool(
+    "pinterest_board_add",
+    { title: "Add a Pinterest board (category)", description: "Creates a public board on the workspace's Pinterest account (through Composio), or returns the one with that name.", inputSchema: baS },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = baS.parse(args);
+        const c = await pinConn(f.workspace);
+        const b = await addComposioBoard(c, f.name, f.description ?? "");
+        return text(`${b.created ? "Created" : "Already there"}: ${b.name} (${b.id}).`);
+      }),
+  );
 }
 
 
@@ -349,5 +382,7 @@ export const CHANNEL_TOOL_SCOPES: Record<string, "crm:read" | "crm:write"> = {
   pin_engine_status: "crm:read",
   pin_engine_run: "crm:write",
   pinterest_use_composio: "crm:write",
+  pinterest_boards: "crm:read",
+  pinterest_board_add: "crm:write",
 };
 

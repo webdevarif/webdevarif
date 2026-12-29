@@ -50,6 +50,9 @@ export function PostComposer({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const preview = useMemo(() => composeText(values), [values]);
+  // Pinterest through Composio: boards are categories; the pin goes to the one picked.
+  const via = (connection.config as { composio?: { boardId?: string | null; boards?: { id: string; name: string }[] } }).composio;
+  const boards = p.id === "pinterest" ? (via?.boards ?? []) : [];
   const minDate = today;
 
   /** "In 2 minutes": today, now + n, in Dhaka time. */
@@ -93,6 +96,18 @@ export function PostComposer({
         >
           {(p.postFields.some((f) => f.name === "imageUrl") && p.id !== "instagram") || p.id === "linkedin" ? (
             <ImageDrop value={values.imageKey ?? ""} onChange={(k) => setValues((s) => ({ ...s, imageKey: k }))} />
+          ) : null}
+          {boards.length ? (
+            <label className="block">
+              <span className="mb-1.5 block text-[0.8125rem] font-medium text-[var(--crm-ink-2)]">Board (category)</span>
+              <select value={values.boardId || via?.boardId || boards[0]!.id} onChange={(e) => setValues((s) => ({ ...s, boardId: e.target.value }))} className="crm-field">
+                {boards.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </label>
           ) : null}
           {p.postFields.map((f) => {
             const v = values[f.name] ?? "";

@@ -88,7 +88,7 @@ export function registerPostTools(server: Pick<McpServer, "registerTool">, key: 
     connectionId: z.string().uuid().describe("From list_channels."),
     day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Dhaka date, YYYY-MM-DD."),
     time: z.string().regex(/^\d{2}:\d{2}$/).describe("Dhaka time, HH:MM (24h)."),
-    fields: z.record(z.string(), z.string()).describe("Post fields for that network, e.g. {message, link, hashtags} or Pinterest {title, message, link}. See list_channels."),
+    fields: z.record(z.string(), z.string()).describe("Post fields for that network, e.g. {message, link, hashtags} or Pinterest {title, message, link, boardId?} (boardId from pinterest_boards picks the board/category). See list_channels."),
     imageKey: z.string().max(300).optional().describe("A picture already uploaded to the CRM (the key /api/crm/post-image returns). Use this or imageBase64."),
     imageBase64: z.string().max(12_000_000).optional().describe("Optional picture as base64 (PNG, JPEG or WebP, up to 8 MB). Not a data: URL."),
   });

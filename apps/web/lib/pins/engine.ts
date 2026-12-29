@@ -19,7 +19,11 @@ import { extractPalette, FONT_PAIRS, hexOf, pickTopics, pinCopy, upcomingSlots, 
  * photo (OpenRouter), five colours taken from it, a Google font pair, the
  * fixed Website Dorkar layout, copy written from that data. Runs from the
  * daily cron; spends at most `capUsd` a calendar month (UTC).
- * The settings live in the connection's `config.engine`.
+ *
+ * One Pinterest account can run several categories, each with its own board,
+ * times and budget (`config.engines[<category>]`), so other kinds of pins can
+ * share the account later. The first category is `palette`; an older
+ * `config.engine` is read as that category.
  */
 
 export type EngineConfig = {
@@ -51,16 +55,25 @@ export const ENGINE_DEFAULTS: EngineConfig = {
 
 export class EngineError extends Error {}
 
-export const engineOf = (conn: ConnectionRow): EngineConfig | null => {
-  const e = (conn.config as { engine?: Partial<EngineConfig> }).engine;
-  return e ? { ...ENGINE_DEFAULTS, ...e } : null;
-};
+export const CATEGORY_RE = /^[a-z0-9][a-z0-9-]{1,30}$/;
 
-type EnginePayload = { kind: "palette"; topic: string; palette: string[]; fonts: string; model: string; cost: number };
+/** Every category set up on the account (legacy `config.engine` = `palette`). */
+export function enginesOf(conn: ConnectionRow): Record<string, EngineConfig> {
+  const c = conn.config as { engines?: Record<string, Partial<EngineConfig>>; engine?: Partial<EngineConfig> };
+  const raw = c.engines ?? (c.engine ? { palette: c.engine } : {});
+  return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, { ...ENGINE_DEFAULTS, ...v }]));
+}
+
+export const engineOf = (conn: ConnectionRow, category = "palette"): EngineConfig | null => enginesOf(conn)[category] ?? null;
+
+type EnginePayload = { kind: "palette"; category?: string; topic: string; palette: string[]; fonts: string; model: string; cost: number };
 const engineMeta = (it: WorkItemRow) => ((it.payload ?? {}) as { engine?: EnginePayload }).engine ?? null;
+const categoryOf = (it: WorkItemRow) => engineMeta(it)?.category ?? "palette";
 
-export async function saveEngine(conn: ConnectionRow, patch: Partial<EngineConfig>): Promise<EngineConfig> {
-  const next = { ...ENGINE_DEFAULTS, ...(engineOf(conn) ?? {}), ...patch };
+export async function saveEngine(conn: ConnectionRow, patch: Partial<EngineConfig>, category = "palette"): Promise<EngineConfig> {
+  if (!CATEGORY_RE.test(category)) throw new EngineError("A category is 2-31 lowercase letters, numbers or hyphens, e.g. palette or amazon-kitchen.");
+  const all = enginesOf(conn);
+  const next = { ...ENGINE_DEFAULTS, ...(all[category] ?? {}), ...patch };
   if (!next.times.length || next.times.some((t) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(t))) throw new EngineError("Times must look like 08:30.");
   if (next.times.length > 6) throw new EngineError("At most 6 pins a day.");
   if (next.daysAhead < 1 || next.daysAhead > 14) throw new EngineError("Plan 1 to 14 days ahead.");
@@ -71,7 +84,11 @@ export async function saveEngine(conn: ConnectionRow, patch: Partial<EngineConfi
     throw new EngineError(`Unknown time zone ${next.tz}.`);
   }
   if (next.link && !/^https:\/\/\S+$/.test(next.link)) throw new EngineError("The link must start with https://");
-  await updateConnection(conn.id, { config: { ...(conn.config as object), engine: next } });
+  const rest = Object.fromEntries(Object.entries(conn.config as Record<string, unknown>).filter(([k]) => k !== "engine"));
+  const engines = { ...all, [category]: next };
+  await updateConnection(conn.id, { config: { ...rest, engines } });
+  // keep the in-memory row current for the rest of this request
+  (conn as { config: unknown }).config = { ...rest, engines };
   return next;
 }
 
@@ -88,16 +105,16 @@ export type EngineStatus = {
   lastMade: string | null;
 };
 
-async function engineItems(conn: ConnectionRow): Promise<WorkItemRow[]> {
+async function engineItems(conn: ConnectionRow, category: string): Promise<WorkItemRow[]> {
   const all = await listWorkItems(conn.userId, { workspaceId: conn.workspaceId ?? undefined, channel: "pinterest", limit: 1000 });
-  return all.filter((i) => i.connectionId === conn.id && engineMeta(i)?.kind === "palette");
+  return all.filter((i) => i.connectionId === conn.id && engineMeta(i)?.kind === "palette" && categoryOf(i) === category);
 }
 
 const monthStart = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 
-export async function engineStatus(conn: ConnectionRow, now = new Date()): Promise<EngineStatus> {
-  const cfg = engineOf(conn);
-  const items = await engineItems(conn);
+export async function engineStatus(conn: ConnectionRow, category = "palette", now = new Date()): Promise<EngineStatus> {
+  const cfg = engineOf(conn, category);
+  const items = await engineItems(conn, category);
   const live = items.filter((i) => i.status !== "dropped");
   const queued = live.filter((i) => i.publishStatus === "scheduled" && i.scheduledAt && i.scheduledAt > now);
   const taken = new Set(live.filter((i) => i.publishStatus !== "failed" && i.scheduledAt).map((i) => i.scheduledAt!.toISOString()));
@@ -157,13 +174,13 @@ function decode(bytes: Uint8Array, contentType: string): { data: Uint8Array; wid
 const BOARD_DESCRIPTION = "Website color palettes and font pairings for small business websites, brand kits and Shopify stores.";
 
 /** The engine's board: found by name, else created. */
-async function ensureBoard(conn: ConnectionRow, cfg: EngineConfig): Promise<string> {
+async function ensureBoard(conn: ConnectionRow, cfg: EngineConfig, category: string): Promise<string> {
   if (cfg.boardId) return cfg.boardId;
   const via = composioOf(conn);
   if (via) {
     const found = (await composioBoards(via)).find((b) => b.name.trim().toLowerCase() === cfg.boardName.trim().toLowerCase());
     const id = found?.id ?? (await composioCreateBoard(via, cfg.boardName, BOARD_DESCRIPTION));
-    await saveEngine(conn, { boardId: id });
+    await saveEngine(conn, { boardId: id }, category);
     return id;
   }
   const a = await pinterestAccess(conn);
@@ -182,7 +199,7 @@ async function ensureBoard(conn: ConnectionRow, cfg: EngineConfig): Promise<stri
     if (!res.ok || !b.id) throw new EngineError(`Could not create the board: ${b.message ?? res.status}`);
     id = b.id;
   }
-  await saveEngine(conn, { boardId: id });
+  await saveEngine(conn, { boardId: id }, category);
   return id;
 }
 
@@ -193,7 +210,7 @@ export function pngToJpeg(png: Uint8Array, quality = 88): Uint8Array {
 }
 
 /** One finished pin, stored in R2 and scheduled. */
-async function makeOne(conn: ConnectionRow, cfg: EngineConfig, boardId: string, topic: PaletteTopic, at: Date) {
+async function makeOne(conn: ConnectionRow, cfg: EngineConfig, category: string, boardId: string, topic: PaletteTopic, at: Date) {
   const photo = await moodPhoto(cfg.model, topic.scene);
   const px = decode(photo.bytes, photo.contentType);
   const palette = extractPalette(px.data, px.width, px.height).map(hexOf);
@@ -203,7 +220,7 @@ async function makeOne(conn: ConnectionRow, cfg: EngineConfig, boardId: string, 
   const key = buildPostImageKey(conn.userId, "image/jpeg");
   await putObject(key, pin, "image/jpeg");
   const copy = pinCopy(topic, palette, fonts);
-  const engine: EnginePayload = { kind: "palette", topic: topic.key, palette, fonts: `${fonts.heading} + ${fonts.body}`, model: cfg.model, cost: photo.cost };
+  const engine: EnginePayload = { kind: "palette", category, topic: topic.key, palette, fonts: `${fonts.heading} + ${fonts.body}`, model: cfg.model, cost: photo.cost };
   const item = await createWorkItem({
     userId: conn.userId,
     workspaceId: conn.workspaceId,
@@ -228,13 +245,15 @@ export type EngineRun = { made: number; failed: number; spentUsd: number; skippe
  * is only started when the spend so far plus the average cost so far stays
  * under the cap.
  */
-export async function runPaletteEngine(conn: ConnectionRow, opts: { max?: number; force?: boolean; now?: Date } = {}): Promise<EngineRun> {
+export async function runPaletteEngine(conn: ConnectionRow, opts: { max?: number; force?: boolean; now?: Date; category?: string } = {}): Promise<EngineRun> {
   const now = opts.now ?? new Date();
-  const cfg = engineOf(conn);
+  const category = opts.category ?? "palette";
+  const cfg = engineOf(conn, category);
   const out: EngineRun = { made: 0, failed: 0, spentUsd: 0, skipped: null, errors: [], items: [] };
-  if (!cfg || (!cfg.enabled && !opts.force)) return { ...out, skipped: "The engine is off for this account." };
+  if (!cfg || (!cfg.enabled && !opts.force)) return { ...out, skipped: `The ${category} category is off for this account.` };
+  if (cfg.kind !== "palette") return { ...out, skipped: `No pin maker for kind ${cfg.kind} yet.` };
   if (!isR2Configured()) return { ...out, skipped: "File storage is not set up." };
-  const items = await engineItems(conn);
+  const items = await engineItems(conn, category);
   const live = items.filter((i) => i.status !== "dropped");
   const taken = new Set(live.filter((i) => i.publishStatus !== "failed" && i.scheduledAt).map((i) => i.scheduledAt!.toISOString()));
   const slots = upcomingSlots(now, cfg.daysAhead, cfg.times, cfg.tz).filter((s) => !taken.has(s.toISOString())).slice(0, Math.max(0, Math.min(opts.max ?? 21, 30)));
@@ -245,14 +264,14 @@ export async function runPaletteEngine(conn: ConnectionRow, opts: { max?: number
   const avg = costs.length ? costs.reduce((a, b) => a + b, 0) / costs.length : 0.04;
   const recent = [...items].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).map((i) => engineMeta(i)!.topic);
   const topics = pickTopics(recent, slots.length);
-  const boardId = await ensureBoard(conn, cfg);
+  const boardId = await ensureBoard(conn, cfg, category);
 
   // three at a time: OpenRouter answers in ~8 s, the whole week takes about a minute
   for (let i = 0; i < slots.length; i += 3) {
     const batch = slots.slice(i, i + 3).map((at, j) => ({ at, topic: topics[i + j]! }));
     const allowed = batch.filter((_, j) => spent + avg * (j + 1) <= cfg.capUsd);
     if (allowed.length < batch.length) out.skipped = `Monthly cap of $${cfg.capUsd} reached ($${spent.toFixed(2)} spent).`;
-    const res = await Promise.allSettled(allowed.map((b) => makeOne(conn, cfg, boardId, b.topic, b.at)));
+    const res = await Promise.allSettled(allowed.map((b) => makeOne(conn, cfg, category, boardId, b.topic, b.at)));
     res.forEach((r, j) => {
       if (r.status === "fulfilled") {
         out.made += 1;
@@ -273,7 +292,7 @@ export async function runPaletteEngine(conn: ConnectionRow, opts: { max?: number
       userId: conn.userId,
       workspaceId: ws?.id ?? null,
       kind: "post_scheduled",
-      summary: `Pin engine: ${out.made} palette pin${out.made === 1 ? "" : "s"} made and scheduled${out.failed ? `, ${out.failed} failed (${out.errors[0]})` : ""}; $${out.spentUsd.toFixed(3)} spent.`,
+      summary: `Pin engine (${category} → ${cfg.boardName}): ${out.made} palette pin${out.made === 1 ? "" : "s"} made and scheduled${out.failed ? `, ${out.failed} failed (${out.errors[0]})` : ""}; $${out.spentUsd.toFixed(3)} spent.`,
       source: "system",
     });
   }

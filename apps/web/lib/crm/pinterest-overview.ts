@@ -37,14 +37,16 @@ export type PinCard = {
 
 export type PinterestOverview = {
   connection: { id: string; label: string | null; board: string | null; sandbox: boolean } | null;
-  /** The palette pin engine, when set up on this account. */
-  engine: { enabled: boolean; board: string; perDay: number; capUsd: number } | null;
+  /** Pin engine categories set up on this account. */
+  engines: { category: string; enabled: boolean; board: string; perDay: number; capUsd: number }[];
   account: PinAccount | null;
   accountError: string | null;
   upcoming: PinCard[];
   done: PinCard[];
   counts: { scheduled: number; published: number; failed: number; next7: number };
 };
+
+type EngineLite = { enabled?: boolean; boardName?: string; boardId?: string | null; times?: string[]; capUsd?: number };
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
@@ -110,6 +112,14 @@ export async function loadPinterestOverview(userId: string, ws: WorkspaceRow, co
   const conns = connections ?? (await listConnections(userId, { workspaceId: ws.id }));
   const conn = conns.find((c) => c.provider === "pinterest") ?? null;
   const board = conn ? ((conn.config as { board?: string }).board ?? null) : null;
+  const cfg = (conn?.config ?? {}) as { composio?: { boards?: { id: string; name: string }[] }; engines?: Record<string, EngineLite>; engine?: EngineLite };
+  const boardNames = new Map((cfg.composio?.boards ?? []).map((b) => [b.id, b.name]));
+  const engineBoards = cfg.engines ?? (cfg.engine ? { palette: cfg.engine } : {});
+  const boardOf = (it: WorkItemRow): string | null => {
+    const p = (it.payload ?? {}) as { boardId?: string; engine?: { category?: string } };
+    if (p.engine) return engineBoards[p.engine.category ?? "palette"]?.boardName ?? board;
+    return (p.boardId && boardNames.get(p.boardId)) || board;
+  };
   let account: PinAccount | null = null;
   let accountError: string | null = null;
   if (conn) {
@@ -120,16 +130,17 @@ export async function loadPinterestOverview(userId: string, ws: WorkspaceRow, co
     }
   }
   const items = await listWorkItems(userId, { workspaceId: ws.id, channel: "pinterest", limit: 300 });
-  const cards = items.filter((i) => i.status !== "dropped").map((i) => cardOf(i, board));
+  const cards = items.filter((i) => i.status !== "dropped").map((i) => cardOf(i, boardOf(i)));
   const upcoming = cards.filter((c) => c.status === "scheduled" || c.status === "publishing" || c.status === "draft").sort((a, b) => (a.at ?? "9") < (b.at ?? "9") ? -1 : 1);
   const done = cards.filter((c) => c.status === "published" || c.status === "failed").sort((a, b) => ((a.at ?? "") < (b.at ?? "") ? 1 : -1));
   const week = Date.now() + 7 * 86_400_000;
   return {
     connection: conn ? { id: conn.id, label: conn.label, board, sandbox: !composioOf(conn) && (conn.config as { env?: string }).env === "sandbox" } : null,
-    engine: (() => {
-      const e = conn ? (conn.config as { engine?: { enabled?: boolean; boardName?: string; times?: string[]; capUsd?: number } }).engine : null;
-      return e ? { enabled: !!e.enabled, board: e.boardName ?? "Website Color Palettes", perDay: e.times?.length ?? 3, capUsd: e.capUsd ?? 5 } : null;
-    })(),
+    engines: conn
+      ? Object.entries(
+          ((c) => c.engines ?? (c.engine ? { palette: c.engine } : {}))(conn.config as { engines?: Record<string, EngineLite>; engine?: EngineLite }),
+        ).map(([category, e]) => ({ category, enabled: !!e.enabled, board: e.boardName ?? "Website Color Palette Ideas", perDay: e.times?.length ?? 3, capUsd: e.capUsd ?? 5 }))
+      : [],
     account,
     accountError,
     upcoming,

@@ -42,6 +42,13 @@ export async function scheduleSocialPost(
     clean.imageKey = imageKey;
   }
   if (p.id === "pinterest" && !clean.imageUrl && !clean.imageKey) throw new ChannelError("A pin needs an image. Drop one in or paste a link.");
+  // Pinterest through Composio: the board (category) picked for this pin.
+  const boardId = (payload.boardId ?? "").trim();
+  if (p.id === "pinterest" && boardId) {
+    const boards = ((conn.config as { composio?: { boards?: { id: string }[] } }).composio?.boards ?? []).map((b) => b.id);
+    if (!boards.includes(boardId)) throw new ChannelError("That board is not on this Pinterest account. Refresh the boards and pick again.");
+    clean.boardId = boardId;
+  }
 
   const headline = (clean.title ?? clean.message ?? `${p.name} post`).replace(/\s+/g, " ").slice(0, 90);
   const item = await createWorkItem({

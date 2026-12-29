@@ -13,7 +13,7 @@ import { ComposioError, composioHeaders, runTool } from "@/lib/outreach/composio
  * instead of our token.
  */
 
-export type ComposioPin = { accountId: string; userId: string; username: string; boardId?: string | null };
+export type ComposioPin = { accountId: string; userId: string; username: string; boardId?: string | null; boards?: { id: string; name: string }[] };
 
 export const composioOf = (conn: ConnectionRow): ComposioPin | null => {
   const c = (conn.config as { composio?: ComposioPin }).composio;
@@ -91,19 +91,43 @@ export async function useComposioFor(conn: ConnectionRow, username: string): Pro
   const boards = await composioBoards({ ...a, boardId: null });
   const want = String((conn.config as { board?: string }).board ?? "").toLowerCase();
   const board = boards.find((b) => b.name.toLowerCase() === want) ?? boards[0] ?? null;
-  const cfg = conn.config as { engine?: Record<string, unknown> & { boardName?: string } };
-  const composio: ComposioPin = { ...a, boardId: board?.id ?? null };
-  // The pin engine's board on the real account: found by name, else created now.
-  let engineBoard: string | null = null;
-  if (cfg.engine) {
-    const name = cfg.engine.boardName ?? "Website Color Palettes";
-    engineBoard =
-      boards.find((b) => b.name.trim().toLowerCase() === name.trim().toLowerCase())?.id ??
-      (await composioCreateBoard(composio, name, "Website color palettes and font pairings for small business websites, brand kits and Shopify stores."));
+  // Each pin engine category gets its board on the real account: found by name, else created now.
+  const raw = conn.config as { engines?: Record<string, { boardName?: string; boardId?: string | null }>; engine?: { boardName?: string; boardId?: string | null } };
+  const engines = { ...(raw.engines ?? (raw.engine ? { palette: raw.engine } : {})) };
+  for (const [cat, e] of Object.entries(engines)) {
+    const name = e.boardName ?? "Website Color Palette Ideas";
+    let id = boards.find((b) => b.name.trim().toLowerCase() === name.trim().toLowerCase())?.id;
+    if (!id) {
+      id = await composioCreateBoard({ ...a }, name, "Website color palettes and font pairings for small business websites, brand kits and Shopify stores.");
+      boards.push({ id, name });
+    }
+    engines[cat] = { ...e, boardId: id };
   }
+  const composio: ComposioPin = { ...a, boardId: board?.id ?? null, boards: boards.map((b) => ({ id: b.id, name: b.name })) };
+  const rest = Object.fromEntries(Object.entries(conn.config as Record<string, unknown>).filter(([k]) => k !== "engine"));
   await updateConnection(conn.id, {
-    config: { ...(conn.config as object), composio, ...(cfg.engine ? { engine: { ...cfg.engine, boardId: engineBoard } } : {}) },
+    config: { ...rest, composio, ...(Object.keys(engines).length ? { engines } : {}) },
     label: `${board?.name ?? "Pinterest"} · @${a.username} (via Composio)`,
   });
   return { ...composio, boardName: board?.name ?? null };
+}
+
+/** Re-read the account's boards into the connection (the composer's board picker reads them). */
+export async function refreshComposioBoards(conn: ConnectionRow): Promise<{ id: string; name: string }[]> {
+  const via = composioOf(conn);
+  if (!via) throw new ComposioError("This Pinterest account is not connected through Composio.");
+  const boards = (await composioBoards(via)).map((b) => ({ id: b.id, name: b.name }));
+  await updateConnection(conn.id, { config: { ...(conn.config as object), composio: { ...via, boards } } });
+  (conn as { config: unknown }).config = { ...(conn.config as object), composio: { ...via, boards } };
+  return boards;
+}
+
+/** A new category board on the account (or the existing one with that name). */
+export async function addComposioBoard(conn: ConnectionRow, name: string, description: string): Promise<{ id: string; name: string; created: boolean }> {
+  const boards = await refreshComposioBoards(conn);
+  const hit = boards.find((b) => b.name.trim().toLowerCase() === name.trim().toLowerCase());
+  if (hit) return { ...hit, created: false };
+  const id = await composioCreateBoard(composioOf(conn)!, name, description);
+  await refreshComposioBoards(conn);
+  return { id, name, created: true };
 }

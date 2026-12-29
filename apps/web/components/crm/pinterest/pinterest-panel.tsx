@@ -40,6 +40,7 @@ function Pin({ p }: { p: PinCard }) {
       <div className="flex min-w-0 flex-1 flex-col gap-1 p-2.5">
         <p className="line-clamp-2 text-[0.8125rem] font-medium leading-snug">{p.title}</p>
         <p className="text-[0.75rem] text-muted-foreground">{p.status === "published" ? "Posted " : p.status === "failed" ? "Tried " : "Goes out "}{when(p.at)}</p>
+        {p.board ? <p className="truncate text-[0.75rem] text-muted-foreground" title={p.board}>{p.board}</p> : null}
         {p.error ? <p className="line-clamp-2 text-[0.75rem] text-[#b42318]">{p.error}</p> : null}
         <div className="mt-auto flex flex-wrap gap-x-3 gap-y-1 pt-1 text-[0.75rem]">
           {p.pinUrl ? (
@@ -83,8 +84,11 @@ export function PinterestPanel({ o, workspaceId, hasIcon, calendarHref }: { o: P
               {o.connection?.sandbox || a?.sandbox ? <span className="ml-2 rounded-[5px] bg-[#fff7e6] px-1.5 py-0.5 text-[0.6875rem] font-medium text-[#a16207]">Trial: pins visible only to you</span> : null}
             </h2>
             <p className="text-[0.75rem] text-muted-foreground">
-              {o.engine?.enabled
-                ? `Pin engine on: ${o.engine.perDay} palette pins a day to “${o.engine.board}”, image budget $${o.engine.capUsd}/month. `
+              {o.engines.some((e) => e.enabled)
+                ? `Pin engine: ${o.engines
+                    .filter((e) => e.enabled)
+                    .map((e) => `${e.perDay} a day to “${e.board}”`)
+                    .join(", ")}. `
                 : o.connection?.board
                   ? `Pins go to the board “${o.connection.board}”. `
                   : ""}

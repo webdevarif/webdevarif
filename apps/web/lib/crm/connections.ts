@@ -694,8 +694,11 @@ async function publishTo(conn: ConnectionRow, payload: Record<string, unknown>):
       const via = composioOf(conn);
       if (via) {
         // Composio's Pinterest app posts publicly while ours is on Trial.
-        const engine = (conn.config as { engine?: { boardId?: string | null } }).engine;
-        const boardId = payload.engine ? (engine?.boardId ?? via.boardId) : via.boardId;
+        const cfg = conn.config as { engines?: Record<string, { boardId?: string | null }>; engine?: { boardId?: string | null } };
+        const cat = (payload.engine as { category?: string } | undefined)?.category ?? "palette";
+        const engineBoard = (cfg.engines ?? (cfg.engine ? { palette: cfg.engine } : {}))[cat]?.boardId;
+        const picked = typeof payload.boardId === "string" && payload.boardId && (via.boards ?? []).some((b) => b.id === payload.boardId) ? payload.boardId : null;
+        const boardId = payload.engine ? (engineBoard ?? picked ?? via.boardId) : (picked ?? via.boardId);
         if (!boardId) throw new ChannelError("No board picked for this Pinterest account. Run pinterest_use_composio again.");
         try {
           const r = await composioCreatePin(via, {
