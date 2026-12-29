@@ -59,10 +59,10 @@ export const SERVICES: ServiceInfo[] = [
   },
   {
     id: "hermes",
-    name: "Hermes server (AI agent)",
-    use: "Runs reviews and follow-ups on the server with your Claude plan; it reads and writes this CRM with its own API key.",
+    name: "AI agent (harness)",
+    use: "The agent that runs reviews and follow-ups. Any Hermes harness works: it reaches this CRM with its own API key; swap it by giving a new harness a new key.",
     getUrl: "https://hermes.oyolloo.com",
-    steps: ["The agent runs on the Surfacly server (Dokploy app hermes-agent).", "It reaches the CRM with the API key named \"Hermes server\" (API keys page).", "Add its address here to check it from the CRM."],
+    steps: ["API keys page: create a key for the harness (name it after the machine, e.g. \"Hermes server\").", "In the harness, add the MCP server https://webdevarif.com/api/mcp with that key.", "Add the harness address here to check it from the CRM. Retire an old harness by revoking its key."],
     fields: [{ name: "key", label: "Server address", placeholder: "https://hermes.oyolloo.com", pattern: /^https:\/\/[a-z0-9.-]+(:\d+)?\/?$/i, problem: "Use the server's https address, e.g. https://hermes.oyolloo.com." }],
   },
   {

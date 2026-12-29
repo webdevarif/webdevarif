@@ -116,10 +116,10 @@ async function testHermes(v: Record<string, string>, userId: string): Promise<Te
   const r = await getJson(`${base}/api/health`);
   const b = r.body as { ok?: boolean; version?: string };
   if (r.status !== 200 || !b?.ok) return { ok: false, message: `The server did not answer (${r.status}).` };
-  const keys = (await listApiKeys(userId)).filter((k) => /hermes server/i.test(k.name) && !k.revokedAt);
+  const keys = (await listApiKeys(userId)).filter((k) => /hermes|agent|harness/i.test(k.name) && !/^hermes$/i.test(k.name.trim()) && !k.revokedAt);
   const last = keys.map((k) => k.lastUsedAt).filter((d): d is Date => !!d).sort((a, z) => z.getTime() - a.getTime())[0];
   const ago = last ? Math.round((Date.now() - last.getTime()) / 60000) : null;
-  if (!keys.length) return { ok: false, message: `Server up (Hermes ${b.version}), but no active "Hermes server" API key exists, so it cannot reach the CRM.`, meta: { version: b.version } };
+  if (!keys.length) return { ok: false, message: `Server up (Hermes ${b.version}), but no active agent API key exists (name it with "Hermes", "agent" or "harness"), so it cannot reach the CRM.`, meta: { version: b.version } };
   return {
     ok: true,
     message: `Server up, Hermes ${b.version}. CRM key ${ago === null ? "not used yet" : ago < 90 ? `used ${ago} min ago` : `used ${Math.round(ago / 60)} h ago`}.`,
