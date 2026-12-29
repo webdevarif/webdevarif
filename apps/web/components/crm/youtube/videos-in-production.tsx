@@ -4,6 +4,7 @@ import { cn } from "@kit/ui/lib/utils";
 import { PROVIDERS } from "@/lib/crm/channels";
 
 import { ProviderLogo } from "../channels";
+import { ApproveControls } from "./approve-controls";
 
 export type ProductionRow = { item: WorkItemRow; steps: WorkItemStepRow[] };
 
@@ -53,7 +54,7 @@ const hm = (d: Date) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month
  * named where it starts, times on the right. The running step pulses; the
  * line is coloured up to where the work has reached.
  */
-function Pipeline({ steps, now }: { steps: WorkItemStepRow[]; now: Date }) {
+function Pipeline({ itemId, steps, now }: { itemId: string; steps: WorkItemStepRow[]; now: Date }) {
   const ordered = [...steps].sort((a, b) => a.position - b.position);
   const reached = ordered.reduce((n, s, i) => (stepState(s) === "done" || stepState(s) === "na" || stepState(s) === "running" ? i : n), -1);
   return (
@@ -99,6 +100,7 @@ function Pipeline({ steps, now }: { steps: WorkItemStepRow[]; now: Date }) {
                 </span>
               </div>
               {s.note ? <p className="mt-0.5 text-[0.75rem] leading-relaxed text-[var(--crm-ink-2)]">{s.note}</p> : null}
+              {st === "waiting_you" ? <ApproveControls itemId={itemId} stepKey={s.stepKey} /> : null}
             </div>
           </li>
         );
@@ -148,7 +150,7 @@ function LineCard({ item, steps, now }: ProductionRow & { now: Date }) {
               {running ? "Working" : waiting ? "Waiting for you" : "In production"}
             </span>
           </div>
-          <p className="mt-0.5 text-[0.75rem] text-muted-foreground">{running ? `Now: ${running.label}` : waiting ? `Your turn: ${waiting.label}` : "Queued"}</p>
+          <p className="mt-0.5 text-[0.75rem] text-muted-foreground">{running ? `Now: ${running.label}` : waiting ? `Your turn: ${waiting.label}` : (() => { const n = [...steps].sort((a, b) => a.position - b.position).find((x) => !x.done && !x.na); return n ? `Next: ${n.label}` : "All steps done"; })()}</p>
           <div className="mt-2.5 flex items-center gap-2.5">
             <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-[#eceae6]" aria-hidden>
               <span className="block h-full rounded-full bg-[#f25812] transition-[width] duration-700" style={{ width: `${pct}%` }} />
@@ -169,7 +171,7 @@ function LineCard({ item, steps, now }: ProductionRow & { now: Date }) {
           ) : null}
           {isLine ? (
             <div className="min-w-0 flex-1">
-              <Pipeline steps={steps} now={now} />
+              <Pipeline itemId={item.id} steps={steps} now={now} />
             </div>
           ) : null}
         </div>
