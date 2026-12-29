@@ -12,6 +12,8 @@ import { FacebookAnalytics } from "@/components/crm/facebook/page-view";
 import { ChannelAnalytics } from "@/components/crm/youtube/channel-view";
 import { ChannelPlanView } from "@/components/crm/youtube/channel-plan-view";
 import { WorkspaceLinks } from "@/components/crm/workspace-links";
+import { PinterestPanel } from "@/components/crm/pinterest/pinterest-panel";
+import { loadPinterestOverview } from "@/lib/crm/pinterest-overview";
 import { requireUser } from "@/lib/auth/session";
 import { appSummary, siteSummary, type AppSummary, type SiteSummary } from "@/lib/crm/analytics";
 import { PROVIDERS } from "@/lib/crm/channels";
@@ -55,6 +57,7 @@ export default async function WorkspaceAnalytics({ params, searchParams }: { par
   const hasLinks = (await listShortLinksBy(user.id, { workspaceId: ws.id, limit: 1 })).length > 0;
   const showLinks = hasLinks || ws.type === "social" || ws.type === "youtube";
   const pinterest = connections.find((c) => c.provider === "pinterest");
+  const pinOverview = pinterest ? await loadPinterestOverview(user.id, ws, connections) : null;
   const googleConn = connections.find((c) => c.provider === "google");
   const google = googleConn ? await loadGoogle(googleConn) : null;
 
@@ -96,6 +99,7 @@ export default async function WorkspaceAnalytics({ params, searchParams }: { par
         />
         </div>
       ) : null}
+      {pinOverview ? <PinterestPanel o={pinOverview} workspaceId={ws.id} hasIcon={!!ws.iconKey} calendarHref={`/dashboard/workspaces/${ws.slug}/calendar`} /> : null}
       {showLinks ? <WorkspaceLinks userId={user.id} workspaceId={ws.id} workspaceName={ws.name} /> : null}
       {production.length ? (
         <div className="mb-3">
@@ -107,7 +111,7 @@ export default async function WorkspaceAnalytics({ params, searchParams }: { par
           <GoogleAnalytics live={google} />
         </div>
       ) : null}
-      {summaries.filter(Boolean).length === 0 ? channel || pages.length || google || production.length || showLinks || ws.type === "youtube" ? null : (
+      {summaries.filter(Boolean).length === 0 ? channel || pages.length || google || production.length || showLinks || pinOverview || ws.type === "youtube" ? null : (
         <EmptyState
           title="Nothing connected to measure yet"
           body="Connect a website from the tracker or a Shopify app. Its visitors, installs, MRR and churn then show up here on their own."

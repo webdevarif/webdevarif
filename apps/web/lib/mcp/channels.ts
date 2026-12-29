@@ -9,6 +9,8 @@ import { listIdeas, setIdeaStatus } from "@kit/database";
 
 import { ProfileInput, ROLES, channelPlanBySlug, loadChannelPlan, planSummary, resolveCompetitors, tagVideo, updateChannelProfile } from "@/lib/crm/channel-plan";
 import { scanCompetitors, translateApply, translateDraft } from "@/lib/crm/youtube-analytics";
+import { loadPinterestOverview } from "@/lib/crm/pinterest-overview";
+import { setIconFromUrl } from "@/lib/crm/workspace-icon";
 import { parseNiches } from "@/lib/crm/channel-growth";
 import { CrmError } from "@/lib/crm/service";
 
@@ -202,6 +204,50 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
         return text(`Written on ${r.videoId}: ${r.written.join(", ")} (video language ${r.defaultLanguage}).`);
       }),
   );
+
+  const icS = z.object({ workspace: z.string().trim(), imageUrl: z.string().trim().url().describe("Public https link to a PNG/JPG/WebP/GIF/AVIF, at most 2 MB (e.g. a profile picture).") });
+  server.registerTool(
+    "workspace_icon_from_url",
+    { title: "Set a workspace icon from a link", description: "Downloads a public image (https, max 2 MB, checked to be a real image) and makes it the workspace's icon, replacing the old one.", inputSchema: icS },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = icS.parse(args);
+        const w = await ws(f.workspace);
+        const r = await setIconFromUrl(userId, w, f.imageUrl, "mcp");
+        return text(`Icon of ${w.name} set (${r.type}, ${Math.round(r.bytes / 1024)} KB).`);
+      }),
+  );
+
+  const poS = z.object({ workspace: z.string().trim() });
+  server.registerTool(
+    "pinterest_overview",
+    {
+      title: "Pinterest account and pins",
+      description: "The workspace's Pinterest account (followers, monthly views, pins, boards) and the pins the CRM made for it: scheduled ones with when they go out, then posted and failed ones.",
+      inputSchema: poS,
+      annotations: { readOnlyHint: true },
+    },
+    async (args: unknown) =>
+      guard(key, "crm:read") ??
+      run(async () => {
+        const o = await loadPinterestOverview(userId, await ws(poS.parse(args).workspace));
+        if (!o.connection) return text("No Pinterest account connected to this workspace.");
+        const a = o.account;
+        const line = (p: (typeof o.upcoming)[number]) => `- [${p.status}] ${p.at ?? "no time"} · ${p.title}${p.link ? ` → ${p.link}` : ""}${p.pinUrl ? ` (${p.pinUrl})` : ""}${p.error ? ` ERROR: ${p.error}` : ""}`;
+        return text(
+          [
+            `${o.connection.label}${o.connection.sandbox ? " (Trial/sandbox: pins visible only to the owner)" : ""} · board ${o.connection.board ?? "–"}`,
+            a ? `@${a.username}: ${a.monthlyViews ?? "–"} monthly views, ${a.followers ?? "–"} followers, ${a.pins ?? "–"} pins, ${a.boards ?? "–"} boards` : `account: ${o.accountError}`,
+            `scheduled ${o.counts.scheduled} (${o.counts.next7} in 7 days), posted ${o.counts.published}, failed ${o.counts.failed}`,
+            "Coming up:",
+            ...(o.upcoming.length ? o.upcoming.map(line) : ["- none"]),
+            "Posted:",
+            ...(o.done.length ? o.done.map(line) : ["- none"]),
+          ].join("\n"),
+        );
+      }),
+  );
 }
 
 
@@ -214,5 +260,7 @@ export const CHANNEL_TOOL_SCOPES: Record<string, "crm:read" | "crm:write"> = {
   channel_idea_set: "crm:write",
   channel_translate_draft: "crm:read",
   channel_translate_apply: "crm:write",
+  workspace_icon_from_url: "crm:write",
+  pinterest_overview: "crm:read",
 };
 

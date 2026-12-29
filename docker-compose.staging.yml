@@ -45,6 +45,7 @@ services:
       YOUTUBE_API_BASE: http://host.docker.internal:4599
       YT_ANALYTICS_BASE: http://host.docker.internal:4599
       GOOGLE_TOKEN_URL: http://host.docker.internal:4599/token
+      PINTEREST_API_BASE: http://host.docker.internal:4599
       # Staging-only key for tokens stored in workspace_connections. Live has
       # its own SHOPIFY_ENCRYPTION_KEY; tokens copied from live will not
       # decrypt here, which is expected.

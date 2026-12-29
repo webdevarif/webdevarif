@@ -25,9 +25,10 @@ import { decryptSecret, encryptSecret } from "@/lib/shopify/crypto";
 
 export type PinEnv = "sandbox" | "production";
 
+// PINTEREST_API_BASE: staging stand-in only; unset in production.
 const HOSTS: Record<PinEnv, string> = {
-  sandbox: "https://api-sandbox.pinterest.com",
-  production: "https://api.pinterest.com",
+  sandbox: process.env.PINTEREST_API_BASE || "https://api-sandbox.pinterest.com",
+  production: process.env.PINTEREST_API_BASE || "https://api.pinterest.com",
 };
 
 export const PIN_SCOPES = "boards:read,boards:write,pins:read,pins:write,user_accounts:read";

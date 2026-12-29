@@ -143,6 +143,8 @@ export type WorkItemFilter = {
   workspaceId?: string;
   statuses?: string[];
   kind?: string;
+  /** Posts of one network: pinterest, facebook, youtube … */
+  channel?: string;
   /** Items whose day (scheduled day, else due day; Dhaka time) is in [from, to]. YYYY-MM-DD. */
   from?: string;
   to?: string;
@@ -161,6 +163,7 @@ export async function listWorkItems(userId: string, f: WorkItemFilter = {}): Pro
   if (f.workspaceId) parts.push(eq(workItems.workspaceId, f.workspaceId));
   if (f.statuses?.length) parts.push(inArray(workItems.status, f.statuses));
   if (f.kind) parts.push(eq(workItems.kind, f.kind));
+  if (f.channel) parts.push(eq(workItems.channel, f.channel));
   if (f.from) parts.push(sql`${ITEM_DAY} >= ${f.from}::date`);
   if (f.to) parts.push(sql`${ITEM_DAY} <= ${f.to}::date`);
   if (f.completedSince) parts.push(gte(workItems.completedAt, f.completedSince));

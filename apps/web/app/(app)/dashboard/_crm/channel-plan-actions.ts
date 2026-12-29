@@ -9,6 +9,7 @@ import { parseNiches } from "@/lib/crm/channel-growth";
 import { ROLES, resolveCompetitors, tagVideo, updateChannelProfile, type Role } from "@/lib/crm/channel-plan";
 import { disconnectAnalytics, scanCompetitors, syncAnalytics, translateApply, translateDraft } from "@/lib/crm/youtube-analytics";
 import { GoogleError } from "@/lib/crm/google";
+import { setIconFromUrl } from "@/lib/crm/workspace-icon";
 import { CrmError } from "@/lib/crm/service";
 
 type FormState = { ok: boolean; message: string } | null;
@@ -149,5 +150,17 @@ export async function translateApplyAction(workspaceId: string, videoId: string,
     return { ok: true, message: `Written to YouTube: ${r.written.join(", ")}.` };
   } catch (err) {
     return fail(err, "Could not write the translations.");
+  }
+}
+
+/** Workspace icon from a public image link (e.g. the connected account's profile picture). */
+export async function iconFromUrlAction(workspaceId: string, url: string): Promise<Res> {
+  try {
+    const { user, ws } = await wsOf(workspaceId);
+    await setIconFromUrl(user.id, ws, url, "manual");
+    revalidatePath("/dashboard", "layout");
+    return { ok: true, message: "Workspace icon updated." };
+  } catch (err) {
+    return fail(err, "Could not set the icon.");
   }
 }
