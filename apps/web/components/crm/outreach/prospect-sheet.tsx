@@ -8,9 +8,24 @@ import { CallIcon, CheckIcon, LinkIcon, MailIcon, MailSendIcon, NoteIcon, Person
 import { cn } from "@kit/ui/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@kit/ui/sheet";
 
-import { decideDraftAction, findStoreNowAction, pasteLinksAction, sendProspectNowAction, logProspectEventAction, rewriteDraftAction, saveDraftAction, setFollowUpAction, setProspectStatusAction } from "@/app/(app)/dashboard/_crm/outreach-actions";
+import {
+  decideDraftAction,
+  discardManualDraftAction,
+  findStoreNowAction,
+  logProspectEventAction,
+  optOutAction,
+  pasteLinksAction,
+  rewriteDraftAction,
+  saveDraftAction,
+  saveManualDraftAction,
+  sendManualNowAction,
+  sendProspectNowAction,
+  setFollowUpAction,
+  setProspectKindAction,
+  setProspectStatusAction,
+} from "@/app/(app)/dashboard/_crm/outreach-actions";
 
-import type { LeadFindings } from "@/lib/crm/outreach";
+import type { LeadFindings, ManualView } from "@/lib/crm/outreach";
 
 import { DatePicker, TimePicker } from "../pickers";
 
@@ -25,7 +40,7 @@ export type ProspectEvent = {
   at: string;
   source: string;
 };
-export type ProspectDetail = {
+export type ProspectDetail = ManualView & {
   id: string;
   name: string;
   country: string | null;
@@ -130,7 +145,10 @@ export function ProspectSheet({ detail: d, closeHref }: { detail: ProspectDetail
                 {[d.contactName !== d.name ? d.contactName : null, d.workspace, d.source].filter(Boolean).join(" · ")}
               </SheetDescription>
             </div>
-            <span className={cn("mr-8 shrink-0 rounded-[5px] px-2 py-1 text-[0.75rem] font-semibold", st.className)}>{st.label}</span>
+            <span className="mr-8 flex shrink-0 flex-col items-end gap-1">
+              <span className={cn("rounded-[5px] px-2 py-1 text-[0.75rem] font-semibold", st.className)}>{st.label}</span>
+              {d.kind === "winback" ? <span className="rounded-[5px] bg-[#e8f4fd] px-2 py-0.5 text-[0.6875rem] font-semibold text-[#0369a1]">Win-back</span> : null}
+            </span>
           </div>
           <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[0.8125rem]">
             {d.email ? (
@@ -158,6 +176,12 @@ export function ProspectSheet({ detail: d, closeHref }: { detail: ProspectDetail
           </dl>
         </SheetHeader>
 
+        {d.optOut ? (
+          <div className="border-b border-[#f5c2c0] bg-[#fdecec] px-5 py-3 text-[0.8125rem] text-[#b42318]">
+            <span className="font-semibold">Do not contact. </span>
+            {d.optOut.reason} {d.optOut.scope === "domain" ? "Nobody at this company or store gets mail from the CRM again." : "This address gets no mail from the CRM again."}
+          </div>
+        ) : null}
         {d.reviews.length ? <ReviewSection reviews={d.reviews} /> : null}
         {d.lead?.fit ? <FitSection lead={d.lead} pending={pending} onRewrite={() => run(() => rewriteDraftAction(d.id))} /> : null}
         {d.lead?.draft ? (
@@ -165,6 +189,8 @@ export function ProspectSheet({ detail: d, closeHref }: { detail: ProspectDetail
             key={`${d.lead.draft.subject}|${d.lead.draft.body.length}`}
             stage={d.lead.stage}
             draft={d.lead.draft}
+            winback={d.kind === "winback"}
+            meta={d.draftMeta}
             to={d.email}
             mailbox={d.mailbox}
             sent={d.sent}
@@ -172,6 +198,16 @@ export function ProspectSheet({ detail: d, closeHref }: { detail: ProspectDetail
             onSend={() => run(() => sendProspectNowAction(d.id))}
             onSave={(subject, body) => run(() => saveDraftAction(d.id, subject, body))}
             onDecide={(x) => run(() => decideDraftAction(d.id, x))}
+          />
+        ) : null}
+        {!d.optOut && d.status !== "lost" && d.email && (d.manual || (d.status === "draft" ? !d.lead?.draft : true)) ? (
+          <ManualSection
+            key={d.manual ? `${d.manual.at}` : "none"}
+            d={d}
+            pending={pending}
+            onSave={(v, done) => run(() => saveManualDraftAction(d.id, v), done)}
+            onSend={() => run(() => sendManualNowAction(d.id))}
+            onDiscard={() => run(() => discardManualDraftAction(d.id))}
           />
         ) : null}
         {d.lead ? <LeadSection lead={d.lead} pending={pending} onFind={() => run(() => findStoreNowAction(d.id))} onPaste={(text, done) => run(() => pasteLinksAction(d.id, text), done)} /> : null}
@@ -201,6 +237,8 @@ export function ProspectSheet({ detail: d, closeHref }: { detail: ProspectDetail
             <DatePicker value={d.nextFollowUp ?? ""} min={dhakaDay()} placeholder="None" aria-label="Next follow-up" onChange={(v) => run(() => setFollowUpAction(d.id, v))} />
           </div>
         </section>
+
+        <TypeSection d={d} pending={pending} onKind={(k) => run(() => setProspectKindAction(d.id, k))} onOptOut={(reason, done) => run(() => optOutAction(d.id, reason), done)} />
 
         <section className="border-b border-[var(--crm-line)] px-5 py-4">
           <h3 className="mb-2 text-[0.8125rem] font-semibold">Add to the history</h3>
@@ -536,6 +574,8 @@ function FitSection({ lead, pending, onRewrite }: { lead: LeadFindings; pending:
 function DraftSection({
   stage,
   draft,
+  winback,
+  meta,
   to,
   mailbox,
   sent,
@@ -546,6 +586,8 @@ function DraftSection({
 }: {
   stage: string;
   draft: NonNullable<LeadFindings["draft"]>;
+  winback: boolean;
+  meta: ProspectDetail["draftMeta"];
   to: string | null;
   mailbox: ProspectDetail["mailbox"];
   sent: ProspectDetail["sent"];
@@ -578,7 +620,7 @@ function DraftSection({
     <section className="border-b border-[var(--crm-line)] px-5 py-4 text-[0.8125rem]">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="font-semibold">Email draft</h3>
-        <span className="text-muted-foreground">{draft.templateName}{draft.edited ? " · edited by you" : ""}</span>
+        <span className="text-muted-foreground">{draft.templateName}{meta?.manual ? " · hand-written" : draft.edited ? " · edited by you" : ""}{meta?.language && meta.language !== "en" ? ` · ${LANG_NAME[meta.language] ?? meta.language}` : ""}</span>
       </div>
       <p className="mb-1"><span className="text-muted-foreground">To </span>{to ?? "no email"}</p>
       <p className="mb-1"><span className="text-muted-foreground">From </span>{sent?.from ?? mailbox?.email ?? "no email connected to this workspace"}</p>
@@ -621,7 +663,7 @@ function DraftSection({
           ) : null}
           {stage === "approved" ? (
             <>
-              {chip(mailbox && mailbox.mode !== "off" ? "Approved, goes out by itself" : "Approved", "bg-[#e6f6ec] text-[#15803d]")}
+              {chip(winback ? "Approved, goes only when you press Send" : mailbox && mailbox.mode !== "off" ? "Approved, goes out by itself" : "Approved", "bg-[#e6f6ec] text-[#15803d]")}
               {sendBtn("Send now")}
               <button type="button" disabled={pending} className="crm-btn crm-btn-ghost crm-btn-sm" onClick={() => onDecide("reopen")}>Undo</button>
             </>
@@ -643,6 +685,168 @@ function DraftSection({
         </div>
       ) : null}
       {!mailbox && !done ? <p className="mt-2 text-muted-foreground">To send, connect an email to this workspace: Connect at the top of the workspace → Email outreach.</p> : null}
+    </section>
+  );
+}
+
+const LANGS: [string, string][] = [
+  ["en", "English"],
+  ["fr", "French"],
+  ["de", "German"],
+  ["es", "Spanish"],
+  ["it", "Italian"],
+  ["pt", "Portuguese"],
+  ["nl", "Dutch"],
+];
+const LANG_NAME: Record<string, string> = Object.fromEntries(LANGS);
+const BY: Record<string, string> = { owner: "Written by you", mcp: "Written by Hermes", pipeline: "Drafted by the CRM" };
+
+/** Cold lead or win-back, and "Do not contact". */
+function TypeSection({ d, pending, onKind, onOptOut }: { d: ProspectDetail; pending: boolean; onKind: (k: string) => void; onOptOut: (reason: string, done: () => void) => void }) {
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState("");
+  return (
+    <section className="border-b border-[var(--crm-line)] px-5 py-4">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-[200px] flex-1">
+          <h3 className="mb-1.5 text-[0.8125rem] font-semibold">Type</h3>
+          <select aria-label="Type" className="crm-field" value={d.kind} disabled={pending} onChange={(e) => onKind(e.target.value)}>
+            <option value="cold">Cold lead</option>
+            <option value="winback">Win-back (installed before)</option>
+          </select>
+        </div>
+        {!d.optOut ? (
+          <button type="button" disabled={pending} aria-expanded={asking} className="crm-btn crm-btn-secondary text-[#b42318]" onClick={() => setAsking((v) => !v)}>
+            Do not contact
+          </button>
+        ) : null}
+      </div>
+      {d.kind === "winback" ? <p className="mt-2 text-[0.75rem] text-muted-foreground">Win-back mails go only when you press Send, up to 3 a day, apart from the cold limit. Follow-ups are drafted for you.</p> : null}
+      {asking && !d.optOut ? (
+        <div className="mt-3 grid gap-2 rounded-[10px] border border-[#f5c2c0] bg-[#fffafa] p-3 text-[0.8125rem]">
+          <label className="grid gap-1.5">
+            <span className="font-medium">Why? Their words, so it is on record.</span>
+            <span className="text-muted-foreground">No mail goes to {d.email ?? "this store"} again, nor to anyone at its company or store (a gmail-type address blocks only itself).</span>
+            <input aria-label="Reason" className="crm-field" autoFocus maxLength={500} value={reason} placeholder="Replied: please don't email me again" onChange={(e) => setReason(e.target.value)} />
+          </label>
+          <div className="flex gap-2">
+            <button type="button" disabled={pending || reason.trim().length < 3} className="crm-btn crm-btn-primary crm-btn-sm" onClick={() => onOptOut(reason, () => { setReason(""); setAsking(false); })}>
+              Stop all mail
+            </button>
+            <button type="button" className="crm-btn crm-btn-ghost crm-btn-sm" onClick={() => setAsking(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+type ManualSave = { kind: "first" | "followup"; subject: string; body: string; language: string };
+
+/** A mail written by hand (or a follow-up the CRM drafted): read, edit, send on your click. */
+function ManualSection({
+  d,
+  pending,
+  onSave,
+  onSend,
+  onDiscard,
+}: {
+  d: ProspectDetail;
+  pending: boolean;
+  onSave: (v: ManualSave, done: () => void) => void;
+  onSend: () => void;
+  onDiscard: () => void;
+}) {
+  const m = d.manual;
+  const kind: ManualSave["kind"] = d.status === "draft" ? "first" : "followup";
+  const [editing, setEditing] = useState(false);
+  const [subject, setSubject] = useState(m?.subject ?? "");
+  const [body, setBody] = useState(m?.body ?? "");
+  const [lang, setLang] = useState(m?.language ?? "en");
+  const winback = d.kind === "winback";
+  const canSend = !!d.mailbox && !!d.email && !!m && !m.problems.length && !m.sending;
+  const title = kind === "first" ? "First mail" : m ? "Follow-up draft" : "Follow-up";
+  return (
+    <section className="border-b border-[var(--crm-line)] px-5 py-4 text-[0.8125rem]">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h3 className="font-semibold">{title}</h3>
+        {m ? <span className="text-muted-foreground">{[BY[m.by] ?? m.by, LANG_NAME[m.language] ?? m.language, m.threaded ? "reply in the first thread" : "new mail"].join(" · ")}</span> : null}
+      </div>
+      {editing ? (
+        <div className="grid gap-2">
+          <div className="flex flex-wrap gap-2">
+            <input
+              aria-label="Subject"
+              className="crm-field min-w-[220px] flex-1"
+              value={subject}
+              maxLength={90}
+              placeholder={kind === "first" ? "Subject" : m?.threaded ? "Subject (not needed: it goes in the first thread)" : "Subject (needed: it goes as a new mail)"}
+              onChange={(e) => setSubject(e.target.value)}
+            />
+            <select aria-label="Language" className="crm-field w-40" value={lang} onChange={(e) => setLang(e.target.value)}>
+              {LANGS.map(([code, name]) => (
+                <option key={code} value={code}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <textarea aria-label="Mail" className="crm-field" rows={10} maxLength={4000} value={body} placeholder="Plain text. No signature: it is added." onChange={(e) => setBody(e.target.value)} />
+          <p className="text-muted-foreground">Checked like an AI draft{lang !== "en" ? ", plus an AI facts check for this language" : ""}. Saving sends nothing.</p>
+          <div className="flex gap-2">
+            <button type="button" disabled={pending || body.trim().length < 20} className="crm-btn crm-btn-primary crm-btn-sm" onClick={() => onSave({ kind, subject, body, language: lang }, () => setEditing(false))}>
+              {pending ? "Checking…" : "Check and save"}
+            </button>
+            <button type="button" className="crm-btn crm-btn-ghost crm-btn-sm" onClick={() => setEditing(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : m ? (
+        <>
+          <p className="mb-1"><span className="text-muted-foreground">To </span>{d.email}</p>
+          <p className="mb-1"><span className="text-muted-foreground">From </span>{d.mailbox?.email ?? "no email connected to this workspace"}</p>
+          {m.problems.length ? <p className="mb-2 text-[#a16207]">Fix before sending: {m.problems.join("; ")}.</p> : null}
+          {m.failed ? <p className="mb-2 text-[#b42318]">Last try failed: {m.failed}</p> : null}
+          {m.subject ? <p className="mb-2 font-medium">{m.subject}</p> : null}
+          <p className="whitespace-pre-line rounded-[10px] border border-[var(--crm-line)] bg-white p-3 leading-relaxed">{m.body}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {m.sending ? (
+              <span className="text-muted-foreground">Sending… if this stays, look in the mailbox&apos;s Sent folder before trying again.</span>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={pending || !canSend}
+                  title={!d.mailbox ? "Connect an email to this workspace first" : !canSend ? "Fix the draft first" : `Send from ${d.mailbox.email}`}
+                  className="crm-btn crm-btn-primary crm-btn-sm"
+                  onClick={() => {
+                    if (window.confirm(`Send this ${winback ? "win-back " : ""}follow-up to ${d.email} from ${d.mailbox?.email}?`)) onSend();
+                  }}
+                >
+                  <MailSendIcon /> {pending ? "Sending…" : "Send now"}
+                </button>
+                <button type="button" disabled={pending} className="crm-btn crm-btn-secondary crm-btn-sm" onClick={() => setEditing(true)}>
+                  Edit
+                </button>
+                <button type="button" disabled={pending} className="crm-btn crm-btn-ghost crm-btn-sm text-[#b42318]" onClick={onDiscard}>
+                  Discard
+                </button>
+              </>
+            )}
+          </div>
+          {winback ? <p className="mt-2 text-muted-foreground">Win-back: it goes only when you press Send.</p> : null}
+        </>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" disabled={pending} className="crm-btn crm-btn-secondary crm-btn-sm" onClick={() => setEditing(true)}>
+            <NoteIcon /> {kind === "first" ? "Write the first mail by hand" : "Write a follow-up"}
+          </button>
+          {kind === "followup" ? <span className="text-muted-foreground">{d.lead?.fit ? "A hand-written one replaces the next automatic follow-up." : "On the follow-up day the CRM drafts one for you to check."}</span> : null}
+        </div>
+      )}
     </section>
   );
 }

@@ -6,7 +6,7 @@ import { cn } from "@kit/ui/lib/utils";
 
 import { createProspectAction, moveProspectAction } from "@/app/(app)/dashboard/_crm/outreach-actions";
 import { dayOf, relDay, today } from "@/lib/crm/dates";
-import { LEAD_STAGE_LABEL, leadFindings, originLine, sourceLabel } from "@/lib/crm/outreach";
+import { LEAD_STAGE_LABEL, leadFindings, manualView, originLine, sourceLabel } from "@/lib/crm/outreach";
 import { colorOf } from "@/lib/crm/palette";
 
 import { FormDialog } from "../form-dialog";
@@ -160,6 +160,7 @@ export async function OutreachView({
         })),
         mailbox: openBoxes?.sender ? { email: openBoxes.sender.email, mode: openBoxes.sender.settings.mode } : null,
         sent: sentInfo ? { at: sentInfo.at, from: sentInfo.from } : null,
+        ...manualView(openRow.leadData),
       }
     : null;
   const link = (o: Partial<OutreachParams>) => {

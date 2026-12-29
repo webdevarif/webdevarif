@@ -3,10 +3,12 @@ import "server-only";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-import { createOutreach, findWorkspace, getOutreachById, listOutreachEvents, listOutreachPage, logActivity, type ApiKeyRow, type OutreachTrackerRow } from "@kit/database";
+import { createOutreach, findWorkspace, getOutreachById, listManualDrafts, listOutreachEvents, listOutreachPage, logActivity, type ApiKeyRow, type OutreachTrackerRow } from "@kit/database";
 
 import { EVENT_KINDS, PROSPECT_STATUSES, STATUS_LABEL, logProspectEvent, setProspectStatus, who } from "@/lib/crm/outreach";
 import { CrmError } from "@/lib/crm/service";
+import { discardManualDraft, optOut, sendManualFollowup, setManualDraft, setProspectKind, type ManualDraft } from "@/lib/outreach/manual";
+import { KIND_LABEL, LANGUAGE_RE, PROSPECT_KINDS, kindOf } from "@/lib/outreach/manual-rules";
 import { sendProspect } from "@/lib/outreach/send";
 
 /** Outreach (prospects) over MCP, under the crm:read / crm:write scopes. */
@@ -25,8 +27,14 @@ async function run(fn: () => Promise<Text>): Promise<Text> {
   }
 }
 
+const tags = (r: OutreachTrackerRow) => {
+  const d = (r.leadData ?? {}) as { optOut?: boolean };
+  return `${kindOf(r.leadData) === "winback" ? " [Win-back]" : ""}${d.optOut ? " [Do not contact]" : ""}`;
+};
 const line = (r: OutreachTrackerRow) =>
-  `- ${who(r)} [${STATUS_LABEL[r.status] ?? r.status}]${r.contactEmail ? ` · ${r.contactEmail}` : ""}${r.nextFollowUpAt ? ` · follow up ${r.nextFollowUpAt.toISOString().slice(0, 10)}` : ""}\n  id: ${r.id}`;
+  `- ${who(r)} [${STATUS_LABEL[r.status] ?? r.status}]${tags(r)}${r.contactEmail ? ` · ${r.contactEmail}` : ""}${r.nextFollowUpAt ? ` · follow up ${r.nextFollowUpAt.toISOString().slice(0, 10)}` : ""}\n  id: ${r.id}`;
+const manualLine = (m: ManualDraft) =>
+  `  follow-up draft (${m.language}, by ${m.by}, ${m.at.slice(0, 16).replace("T", " ")}): ${m.subject ? `subject "${m.subject}" · ` : ""}${m.threaded ? "reply in thread" : "new mail"}${m.problems.length ? ` · problems: ${m.problems.join("; ")}` : " · ready for Arif"}${m.failed ? ` · last send failed: ${m.failed}` : ""}`;
 
 export function registerOutreachTools(server: Pick<McpServer, "registerTool">, key: ApiKeyRow): void {
   const userId = key.userId;
@@ -64,9 +72,13 @@ export function registerOutreachTools(server: Pick<McpServer, "registerTool">, k
         const row = await getOutreachById(id, userId);
         if (!row) throw new CrmError("No prospect with that id.");
         const ev = await listOutreachEvents(userId, id);
+        const d = (row.leadData ?? {}) as { manual?: ManualDraft; draft?: { subject?: string; problems?: string[]; manual?: boolean; language?: string }; optOutReason?: string; optOutScope?: string };
         return text(
           [
             line(row),
+            `  type: ${KIND_LABEL[kindOf(row.leadData)]}${d.optOutReason ? ` · do not contact (${d.optOutScope ?? "address"}): ${d.optOutReason}` : ""}${row.leadStage ? ` · stage: ${row.leadStage}` : ""}`,
+            ...(d.draft?.subject ? [`  first-mail draft${d.draft.manual ? " (hand-written)" : ""}: "${d.draft.subject}"${d.draft.problems?.length ? ` · problems: ${d.draft.problems.join("; ")}` : ""}`] : []),
+            ...(d.manual ? [manualLine(d.manual)] : []),
             ...ev.map(
               (e) =>
                 `  ${e.occurredAt.toISOString().slice(0, 16).replace("T", " ")} ${e.kind === "status" ? `status ${e.fromStatus ?? "?"} → ${e.toStatus}` : `${e.kind}${e.direction ? ` (${e.direction})` : ""}`}${e.subject ? ` · ${e.subject}` : ""}${e.body ? ` — ${e.body.slice(0, 300).replace(/\n/g, " ")}` : ""} [${e.source}]`,
@@ -87,6 +99,7 @@ export function registerOutreachTools(server: Pick<McpServer, "registerTool">, k
     estimatedValue: z.number().int().min(0).optional(),
     source: z.string().trim().max(100).optional(),
     notes: z.string().trim().max(3000).optional(),
+    type: z.enum(PROSPECT_KINDS).default("cold").describe("winback = a merchant who installed the app before (consent route): mailed only on Arif's click."),
   });
   server.registerTool(
     "outreach_add",
@@ -94,7 +107,7 @@ export function registerOutreachTools(server: Pick<McpServer, "registerTool">, k
     async (args: unknown) =>
       guard(key, "crm:write") ??
       run(async () => {
-        const { workspace, ...v } = aS.parse(args);
+        const { workspace, type, ...v } = aS.parse(args);
         if (!v.companyName && !v.contactName && !v.contactEmail) throw new CrmError("Give at least a company, a name or an email.");
         const ws = workspace ? await findWorkspace(userId, workspace) : null;
         if (workspace && !ws) throw new CrmError(`No workspace "${workspace}".`);
@@ -103,7 +116,7 @@ export function registerOutreachTools(server: Pick<McpServer, "registerTool">, k
           const hit = same.rows.find((r) => r.contactEmail?.toLowerCase() === v.contactEmail!.toLowerCase());
           if (hit) return text(`Already there: ${line(hit)}`);
         }
-        const row = await createOutreach({ userId, workspaceId: ws?.id ?? null, ...v, status: "draft", companyName: v.companyName ?? null });
+        const row = await createOutreach({ userId, workspaceId: ws?.id ?? null, ...v, status: "draft", companyName: v.companyName ?? null, ...(type === "winback" ? { leadData: { kind: "winback" } } : {}) });
         if (v.notes) await logProspectEvent(userId, row.id, { kind: "note", body: v.notes }, "mcp");
         await logActivity({ userId, workspaceId: ws?.id ?? null, kind: "outreach_added", summary: `New prospect: ${who(row)}`, source: "mcp" });
         return text(`Added ${line(row)}`);
@@ -154,7 +167,7 @@ export function registerOutreachTools(server: Pick<McpServer, "registerTool">, k
   });
   server.registerTool(
     "outreach_drafts",
-    { title: "Email drafts waiting", description: "Prospects with an AI email draft waiting to be sent (approved first, then by fit score): subject, fit and any check problems.", inputSchema: dS, annotations: { readOnlyHint: true } },
+    { title: "Email drafts waiting", description: "Drafts waiting to be sent: first mails (approved, AI drafts, hand-written ones at Check by hand) and hand-written follow-ups, with subject and any check problems.", inputSchema: dS, annotations: { readOnlyHint: true } },
     async (args: unknown) =>
       guard(key, "crm:read") ??
       run(async () => {
@@ -163,33 +176,117 @@ export function registerOutreachTools(server: Pick<McpServer, "registerTool">, k
         if (!ws) throw new CrmError(`No workspace "${f.workspace}".`);
         const r = await listOutreachPage(userId, { scope: ws.id, stage: "approved", sort: "recent", limit: f.limit, offset: 0 });
         const d = await listOutreachPage(userId, { scope: ws.id, stage: "drafted", sort: "recent", limit: f.limit, offset: 0 });
-        const rows = [...r.rows, ...d.rows].slice(0, f.limit);
-        if (!rows.length) return text("No drafts waiting.");
-        return text(
-          rows
-            .map((p) => {
-              const ld = (p.leadData ?? {}) as { fit?: { fit?: string; score?: number }; draft?: { subject?: string; problems?: string[] } };
-              return `${line(p)}\n  stage: ${p.leadStage} · fit: ${ld.fit?.fit ?? "?"} ${ld.fit?.score ?? ""} · subject: ${ld.draft?.subject ?? "-"}${ld.draft?.problems?.length ? ` · problems: ${ld.draft.problems.join("; ")}` : ""}`;
-            })
-            .join("\n"),
-        );
+        const c = await listOutreachPage(userId, { scope: ws.id, stage: "check", sort: "recent", limit: f.limit, offset: 0 });
+        const hand = c.rows.filter((p) => ((p.leadData ?? {}) as { draft?: { manual?: boolean } }).draft?.manual);
+        const rows = [...r.rows, ...d.rows, ...hand].slice(0, f.limit);
+        const fus = await listManualDrafts(userId, ws.id, f.limit);
+        if (!rows.length && !fus.length) return text("No drafts waiting.");
+        const first = rows.map((p) => {
+          const ld = (p.leadData ?? {}) as { fit?: { fit?: string; score?: number }; draft?: { subject?: string; problems?: string[]; manual?: boolean } };
+          return `${line(p)}\n  first mail · stage: ${p.leadStage}${ld.draft?.manual ? " · hand-written" : ` · fit: ${ld.fit?.fit ?? "?"} ${ld.fit?.score ?? ""}`} · subject: ${ld.draft?.subject ?? "-"}${ld.draft?.problems?.length ? ` · problems: ${ld.draft.problems.join("; ")}` : ""}`;
+        });
+        const follow = fus.map((p) => `${line(p)}\n${manualLine(((p.leadData ?? {}) as { manual: ManualDraft }).manual)}`);
+        return text([...first, ...follow].join("\n"));
       }),
   );
 
-  const xS = z.object({ id: z.string().uuid().describe("Prospect id from outreach_drafts.") });
+  const xS = z.object({
+    id: z.string().uuid().describe("Prospect id from outreach_drafts."),
+    which: z.enum(["first", "followup"]).optional().describe("first = the first-mail draft; followup = the hand-written follow-up. Default: followup when one is waiting and the store was contacted, else first."),
+  });
   server.registerTool(
     "outreach_send",
     {
       title: "Send one outreach email",
       description:
-        "Sends this prospect's draft now from its workspace's connected mailbox. Refused when the draft has problems, the address was used before, the store opted out, or the workspace's daily limit is reached. Needs the outreach:send scope.",
+        "Sends this prospect's draft now from its workspace's connected mailbox: the first mail, or a waiting hand-written follow-up. Refused when the draft has problems, the address was used before, the store or its domain asked not to be contacted, the daily limit is reached, or the prospect is a win-back (those go only on Arif's click in the CRM). Needs the outreach:send scope.",
       inputSchema: xS,
     },
     async (args: unknown) =>
       guard(key, "outreach:send") ??
       run(async () => {
         const f = xS.parse(args);
-        const r = await sendProspect(userId, f.id, "mcp");
+        const row = await getOutreachById(f.id, userId);
+        if (!row) throw new CrmError("No prospect with that id.");
+        const hasFollowup = !!((row.leadData ?? {}) as { manual?: unknown }).manual;
+        const which = f.which ?? (hasFollowup && row.status !== "draft" ? "followup" : "first");
+        const r = which === "followup" ? await sendManualFollowup(userId, f.id, "mcp") : await sendProspect(userId, f.id, "mcp");
+        return text(r.message, !r.ok);
+      }),
+  );
+
+  const wS = z.object({
+    id: z.string().uuid().describe("Prospect id."),
+    kind: z.enum(["first", "followup"]).optional().describe("first = the first mail (store not contacted yet); followup = a later mail to a contacted store. Default from the prospect's status."),
+    subject: z.string().trim().max(90).optional().describe("Needed for a first mail, and for a follow-up when the CRM does not know the first mail's thread (then it goes as a new mail)."),
+    body: z.string().trim().min(20).max(4000).describe("Plain text, no signature (it is added). One link at most: the store's own preview, or the App Store listing for first mails and win-backs."),
+    language: z.string().trim().regex(LANGUAGE_RE).default("en").describe("Language code of the mail, e.g. en, fr. Not English: a free-LLM facts check runs."),
+  });
+  server.registerTool(
+    "outreach_draft_set",
+    {
+      title: "Put a hand-written draft on a prospect",
+      description:
+        "Saves a human-written first mail or follow-up on a prospect. Runs the same checks as AI drafts (facts only, no unbuilt features, links, prices, rival names, length) plus a facts check by the free LLM for non-English mails. A first mail lands at 'Check by hand' in the normal draft flow; a follow-up waits in the prospect sheet. Never sends by itself. Saving again replaces the waiting draft.",
+      inputSchema: wS,
+    },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = wS.parse(args);
+        const r = await setManualDraft(userId, f.id, { kind: f.kind, subject: f.subject ?? null, body: f.body, language: f.language }, "mcp");
+        return text(`${r.message}\nkind: ${r.kind}${r.problems.length ? `\nproblems: ${r.problems.join("; ")}` : ""}`);
+      }),
+  );
+
+  const xdS = z.object({ id: z.string().uuid() });
+  server.registerTool(
+    "outreach_draft_discard",
+    { title: "Discard a hand-written follow-up", description: "Drops the hand-written follow-up waiting on a prospect (first-mail drafts are rejected in the CRM instead).", inputSchema: xdS },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const r = await discardManualDraft(userId, xdS.parse(args).id, "mcp");
+        return text(r.message, !r.ok);
+      }),
+  );
+
+  const oS = z.object({
+    id: z.string().uuid().optional().describe("Prospect id. Or give email (+ workspace) when there is no prospect yet."),
+    email: z.string().trim().email().max(255).optional(),
+    workspace: z.string().trim().optional().describe("Workspace slug, with email."),
+    scope: z.enum(["domain", "address"]).default("domain").describe("domain (default) = the address AND its whole company domain and store; a free mailbox (gmail.com…) is always address only."),
+    reason: z.string().trim().min(3).max(500).describe("Their words or why, e.g. 'Replied: please do not email me again'."),
+  });
+  server.registerTool(
+    "outreach_opt_out",
+    {
+      title: "Do not contact",
+      description: "Stops every future mail (first mails, follow-ups, from any prospect) to this address and, by default, its company domain and store. Marks the prospect Lost and drops waiting drafts. Use when someone asks not to be messaged.",
+      inputSchema: oS,
+    },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = oS.parse(args);
+        const r = await optOut(userId, { id: f.id, email: f.email, workspace: f.workspace, scope: f.scope, reason: f.reason }, "mcp");
+        return text(`${r.message}\nid: ${r.id}`);
+      }),
+  );
+
+  const tS = z.object({ id: z.string().uuid(), type: z.enum(PROSPECT_KINDS).describe("cold = scraped/found lead; winback = a merchant who installed the app before."), note: z.string().trim().max(500).optional() });
+  server.registerTool(
+    "outreach_set_type",
+    {
+      title: "Cold lead or win-back",
+      description: `Marks a prospect as a cold lead or a win-back (installed the app before). Win-backs are mailed only when Arif presses Send in the CRM, up to 3 a day, not counted in the cold daily limit, and their follow-ups are drafts for him.`,
+      inputSchema: tS,
+    },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = tS.parse(args);
+        const r = await setProspectKind(userId, f.id, f.type, f.note, "mcp");
         return text(r.message, !r.ok);
       }),
   );
@@ -203,4 +300,8 @@ export const OUTREACH_TOOL_SCOPES: Record<string, "crm:read" | "crm:write" | "ou
   outreach_add: "crm:write",
   outreach_log: "crm:write",
   outreach_set_status: "crm:write",
+  outreach_draft_set: "crm:write",
+  outreach_draft_discard: "crm:write",
+  outreach_opt_out: "crm:write",
+  outreach_set_type: "crm:write",
 };

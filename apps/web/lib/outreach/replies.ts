@@ -7,6 +7,7 @@ import { askJson } from "@/lib/leads/qualify";
 
 import { addressOf, textOf, type GmailMessage } from "./composio";
 import { MailError, allMailboxes, mailboxesOf, noteReaderRun, readMail } from "./mailbox";
+import { optOutScopeFor, without } from "./manual-rules";
 import { REPLY_SYSTEM, ReplySchema, bouncedAddresses, followupAfterAway, matchSender, matchThread, replyQueries, returnDateOf } from "./rules";
 
 /**
@@ -97,7 +98,9 @@ async function storeReply(p: OutreachTrackerRow, m: GmailMessage, res: ReplySync
     res.stopped += 1;
     await setProspectStatus(p.userId, p.id, "lost", { source: "email", note: intent === "unsubscribe" ? "Asked not to be emailed again." : summary });
     const fresh = await getOutreachById(p.id, p.userId);
-    await updateOutreach(p.id, p.userId, { nextFollowUpAt: null, leadData: { ...((fresh?.leadData ?? {}) as object), optOut: intent === "unsubscribe" ? true : undefined, ended: intent } });
+    const rest = without((fresh?.leadData ?? {}) as Record<string, unknown>, "manual");
+    const stop = intent === "unsubscribe" ? { optOut: true, optOutScope: optOutScopeFor(p.contactEmail, p.website), optOutAt: new Date().toISOString(), optOutReason: `Asked to stop (reply: ${summary.slice(0, 160)})` } : {};
+    await updateOutreach(p.id, p.userId, { nextFollowUpAt: null, leadData: { ...rest, ...stop, ended: intent } });
   }
 }
 

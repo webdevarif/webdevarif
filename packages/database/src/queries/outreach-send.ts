@@ -23,13 +23,27 @@ export async function claimForSend(userId: string, id: string, fromStages: strin
   return row ?? null;
 }
 
-/** Mails (first mails and follow-ups) the pipeline sent for this workspace since a time. */
-export async function countPipelineSendsSince(userId: string, workspaceId: string, since: Date): Promise<number> {
+const isWinback = sql`coalesce(${outreachTracker.leadData} ->> 'kind', '') = 'winback'`;
+
+/**
+ * Mails (first mails and follow-ups) the CRM sent for this workspace since a
+ * time. Cold leads and win-backs have separate caps, so they count apart.
+ */
+export async function countPipelineSendsSince(userId: string, workspaceId: string, since: Date, kind: "cold" | "winback" = "cold"): Promise<number> {
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(outreachEvents)
     .innerJoin(outreachTracker, eq(outreachTracker.id, outreachEvents.outreachId))
-    .where(and(eq(outreachEvents.userId, userId), eq(outreachTracker.workspaceId, workspaceId), inArray(outreachEvents.kind, ["sent", "followup"]), sql`${outreachEvents.externalId} like 'send:%'`, gte(outreachEvents.occurredAt, since)));
+    .where(
+      and(
+        eq(outreachEvents.userId, userId),
+        eq(outreachTracker.workspaceId, workspaceId),
+        inArray(outreachEvents.kind, ["sent", "followup"]),
+        sql`${outreachEvents.externalId} like 'send:%'`,
+        gte(outreachEvents.occurredAt, since),
+        kind === "winback" ? isWinback : sql`not (${isWinback})`,
+      ),
+    );
   return r?.n ?? 0;
 }
 
@@ -80,12 +94,12 @@ export async function addressAlreadyUsed(userId: string, email: string, exceptId
   return !!r;
 }
 
-/** Prospects waiting to go out, best first: approved before plain drafts, then higher fit score. */
+/** Prospects waiting to go out automatically, best first: approved before plain drafts, then higher fit score. Never win-backs (Arif's click only). */
 export async function listSendQueue(userId: string, workspaceId: string, stages: string[], limit: number): Promise<OutreachTrackerRow[]> {
   return db
     .select()
     .from(outreachTracker)
-    .where(and(eq(outreachTracker.userId, userId), eq(outreachTracker.workspaceId, workspaceId), inArray(outreachTracker.leadStage, stages), eq(outreachTracker.status, "draft"), isNotNull(outreachTracker.contactEmail)))
+    .where(and(eq(outreachTracker.userId, userId), eq(outreachTracker.workspaceId, workspaceId), inArray(outreachTracker.leadStage, stages), eq(outreachTracker.status, "draft"), isNotNull(outreachTracker.contactEmail), sql`not (${isWinback})`))
     .orderBy(sql`case when ${outreachTracker.leadStage} = 'approved' then 0 else 1 end`, sql`coalesce((${outreachTracker.leadData} -> 'fit' ->> 'score')::int, 0) desc`, asc(outreachTracker.createdAt))
     .limit(limit);
 }
@@ -126,12 +140,25 @@ export async function claimForFollowup(userId: string, id: string, followUps: nu
   return row ?? null;
 }
 
-/** Contacted prospects of a workspace still in the follow-up sequence (no answer yet). */
+/**
+ * Contacted lead-pipeline prospects of a workspace still in the automatic
+ * follow-up sequence (no answer yet). Prospects added by hand (no AI fit
+ * check) and win-backs are not here: their follow-ups are drafts for Arif.
+ */
 export async function listFollowupCandidates(userId: string, workspaceId: string, limit = 200): Promise<OutreachTrackerRow[]> {
   return db
     .select()
     .from(outreachTracker)
-    .where(and(eq(outreachTracker.userId, userId), eq(outreachTracker.workspaceId, workspaceId), eq(outreachTracker.leadStage, "sent"), eq(outreachTracker.status, "sent")))
+    .where(
+      and(
+        eq(outreachTracker.userId, userId),
+        eq(outreachTracker.workspaceId, workspaceId),
+        eq(outreachTracker.leadStage, "sent"),
+        eq(outreachTracker.status, "sent"),
+        sql`${outreachTracker.leadData} ? 'fit'`,
+        sql`not (${isWinback})`,
+      ),
+    )
     .orderBy(asc(outreachTracker.sentAt))
     .limit(limit);
 }
@@ -190,4 +217,65 @@ export async function patchConnectionConfig(id: string, patch: Record<string, un
     .update(workspaceConnections)
     .set({ config: sql`${workspaceConnections.config} || ${JSON.stringify(patch)}::jsonb`, updatedAt: new Date() })
     .where(eq(workspaceConnections.id, id));
+}
+
+/** Every "do not contact" of this user: the address, the store and how wide the block is. */
+export async function listOptOuts(userId: string): Promise<{ email: string | null; website: string | null; scope: string | null }[]> {
+  return db
+    .select({ email: outreachTracker.contactEmail, website: outreachTracker.website, scope: sql<string | null>`${outreachTracker.leadData} ->> 'optOutScope'` })
+    .from(outreachTracker)
+    .where(and(eq(outreachTracker.userId, userId), sql`${outreachTracker.leadData} ->> 'optOut' = 'true'`))
+    .limit(5000);
+}
+
+/** Contacted manual prospects (no AI fit check, or win-back) whose follow-up day has come and that have no draft waiting. */
+export async function listManualFollowupCandidates(userId: string, workspaceId: string, limit = 20): Promise<OutreachTrackerRow[]> {
+  return db
+    .select()
+    .from(outreachTracker)
+    .where(
+      and(
+        eq(outreachTracker.userId, userId),
+        eq(outreachTracker.workspaceId, workspaceId),
+        eq(outreachTracker.status, "sent"),
+        isNotNull(outreachTracker.contactEmail),
+        sql`${outreachTracker.nextFollowUpAt} <= now()`,
+        sql`(not (${outreachTracker.leadData} ? 'fit') or ${isWinback} or ${outreachTracker.leadData} is null)`,
+        sql`not coalesce(${outreachTracker.leadData} ? 'manual', false)`,
+        sql`coalesce(${outreachTracker.leadData} ->> 'optOut', '') <> 'true'`,
+      ),
+    )
+    .orderBy(asc(outreachTracker.nextFollowUpAt))
+    .limit(limit);
+}
+
+/** Prospects with a hand-written (or CRM-drafted) follow-up waiting for Arif. */
+export async function listManualDrafts(userId: string, workspaceId: string, limit = 50): Promise<OutreachTrackerRow[]> {
+  return db
+    .select()
+    .from(outreachTracker)
+    .where(and(eq(outreachTracker.userId, userId), eq(outreachTracker.workspaceId, workspaceId), sql`${outreachTracker.leadData} ? 'manual'`))
+    .orderBy(desc(outreachTracker.updatedAt))
+    .limit(limit);
+}
+
+/**
+ * Claims a hand-written follow-up for sending: one conditional UPDATE on the
+ * exact draft (its "at"), never returned by a timer. Null when it changed or
+ * is already being sent.
+ */
+export async function claimManualSend(userId: string, id: string, draftAt: string): Promise<OutreachTrackerRow | null> {
+  const [row] = await db
+    .update(outreachTracker)
+    .set({ leadData: sql`${outreachTracker.leadData} || jsonb_build_object('manualSending', ${new Date().toISOString()}::text)`, updatedAt: new Date() })
+    .where(
+      and(
+        eq(outreachTracker.id, id),
+        eq(outreachTracker.userId, userId),
+        sql`${outreachTracker.leadData} -> 'manual' ->> 'at' = ${draftAt}`,
+        sql`not (${outreachTracker.leadData} ? 'manualSending')`,
+      ),
+    )
+    .returning();
+  return row ?? null;
 }

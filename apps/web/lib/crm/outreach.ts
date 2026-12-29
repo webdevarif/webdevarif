@@ -62,6 +62,35 @@ export const LEAD_STAGE_LABEL: Record<string, string> = {
   ended: "Sequence ended",
 };
 
+/** Hand-written follow-up, prospect type and "do not contact", shaped for the prospect sheet. */
+export type ManualView = {
+  kind: "cold" | "winback";
+  optOut: { reason: string; scope: string } | null;
+  manual: { subject: string | null; body: string; language: string; problems: string[]; by: string; at: string; threaded: boolean; failed: string | null; sending: boolean } | null;
+  draftMeta: { manual: boolean; language: string | null } | null;
+};
+
+export function manualView(raw: unknown): ManualView {
+  const d = (raw ?? {}) as {
+    kind?: string;
+    optOut?: boolean;
+    optOutReason?: string;
+    optOutScope?: string;
+    manualSending?: string;
+    manual?: { subject?: string | null; body?: string; language?: string; problems?: string[]; by?: string; at?: string; threaded?: boolean; failed?: string };
+    draft?: { manual?: boolean; language?: string };
+  };
+  const m = d.manual;
+  return {
+    kind: d.kind === "winback" ? "winback" : "cold",
+    optOut: d.optOut ? { reason: d.optOutReason ?? "Asked not to be contacted.", scope: d.optOutScope ?? "address" } : null,
+    manual: m?.body
+      ? { subject: m.subject ?? null, body: m.body, language: m.language ?? "en", problems: m.problems ?? [], by: m.by ?? "owner", at: m.at ?? "", threaded: !!m.threaded, failed: m.failed ?? null, sending: !!d.manualSending }
+      : null,
+    draftMeta: d.draft ? { manual: !!d.draft.manual, language: d.draft.language ?? null } : null,
+  };
+}
+
 export type LeadFindings = {
   stage: string;
   stageLabel: string;

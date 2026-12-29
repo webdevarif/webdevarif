@@ -262,10 +262,10 @@ export function draftUserPrompt(b: StoreBrief, fit: Fit, situation?: Situation, 
   }\nWrite the email.`;
 }
 
-const BANNED = /\b(guarantee[ds]?|unlimited|number one|best[- ]in)\b|#1\b|\d+\s?%/i;
+export const BANNED = /\b(guarantee[ds]?|unlimited|number one|best[- ]in)\b|#1\b|\d+\s?%/i;
 // "I noticed your store has no vehicle search" is fine (it is on their site); "I read your review" is not.
-const REVIEW_TELL = /\b(your|the|their) (app store )?(review|rating)s?\b|\byou (wrote|reviewed|rated|left a review)\b|\bI (saw|read|noticed) (that )?you (wrote|reviewed|rated|left|tried|used|uninstalled|removed)\b/i;
-const RIVAL_NAME = /\b(easy ?search|vfitz|autofit|convermax|parts? ?finder|searchauto)\b/i;
+export const REVIEW_TELL = /\b(your|the|their) (app store )?(review|rating)s?\b|\byou (wrote|reviewed|rated|left a review)\b|\bI (saw|read|noticed) (that )?you (wrote|reviewed|rated|left|tried|used|uninstalled|removed)\b/i;
+export const RIVAL_NAME = /\b(easy ?search|vfitz|autofit|convermax|parts? ?finder|searchauto)\b/i;
 // Not built yet (GoFitment agent, 26 Dec 2026): never promised in a mail.
 export const UNBUILT_CLAIM = /\bFTP\b|auto[- ]?sync|scheduled (supplier )?(sync|import|feed)|supplier feed sync|(number|licen[cs]e|registration)[- ]plate|built[- ]in vehicle database/i;
 

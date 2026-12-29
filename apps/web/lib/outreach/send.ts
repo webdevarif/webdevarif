@@ -27,6 +27,8 @@ import { askJson } from "@/lib/leads/qualify";
 
 import { textOf } from "./composio";
 import { MailError, allMailboxes, mailboxProblem, mailboxesOf, readMail, sendMail, sendReply, type Sender } from "./mailbox";
+import { capProblem, draftManualFollowups, suppressedReason } from "./manual";
+import { kindOf, winbackBlocker } from "./manual-rules";
 import {
   FOLLOWUP_DAYS,
   FollowupSchema,
@@ -77,11 +79,19 @@ export async function sendProspect(userId: string, id: string, by: By, sender?: 
   if (!s) return { ok: false, message: "No email is connected to this workspace. Connect one (Connect → Email outreach) first." };
 
   const c = candidate(p);
+  const kind = kindOf(p.leadData);
   const blockers = sendBlockers(c, by, s.settings.mode);
-  if (!blockers.length && (await addressAlreadyUsed(userId, c.email!, p.id, p.website))) blockers.push("this store or address was already contacted from another prospect");
+  const wb = winbackBlocker(kind, by);
+  if (wb) blockers.unshift(wb);
   if (!blockers.length) {
-    const sent = await countPipelineSendsSince(userId, p.workspaceId, new Date(Date.now() - 24 * 3600_000));
-    if (sent >= s.settings.dailyCap) blockers.push(`the daily limit (${s.settings.dailyCap} in 24 hours) is reached`);
+    const sup = await suppressedReason(userId, c.email, p.website);
+    if (sup) blockers.push(sup);
+  }
+  // A win-back store installed the app (consent route): an earlier CRM row for the same store does not block it.
+  if (!blockers.length && kind === "cold" && (await addressAlreadyUsed(userId, c.email!, p.id, p.website))) blockers.push("this store or address was already contacted from another prospect");
+  if (!blockers.length) {
+    const cap = await capProblem(userId, p.workspaceId, kind, s.settings.dailyCap);
+    if (cap) blockers.push(cap);
   }
   if (blockers.length) return { ok: false, message: `Not sent: ${blockers.join("; ")}.` };
 
@@ -137,6 +147,12 @@ export async function sendFollowup(p: OutreachTrackerRow, step: number, s: Sende
   const d = (p.leadData ?? {}) as Lead & { sent?: SentInfo };
   const thread = d.sent?.threadId;
   if (!p.contactEmail || !thread) return { ok: false, message: "No email or thread for this prospect." };
+  const sup = await suppressedReason(p.userId, p.contactEmail, p.website);
+  if (sup) {
+    await updateOutreach(p.id, p.userId, { nextFollowUpAt: null, leadStage: "ended" });
+    return { ok: false, message: `Not sent: ${sup}.` };
+  }
+  if (kindOf(p.leadData) === "winback") return { ok: false, message: "Not sent: win-back follow-ups are drafts for Arif, never automatic." };
   // Replies are synced every few hours: look in the inbox right now so a
   // follow-up never goes to someone who has just answered or bounced.
   if (!reader) return { ok: false, message: "Held: no inbox connected to check for an answer first (connect Gmail through Composio)." };
@@ -219,6 +235,9 @@ export async function runAutomation(now = new Date()): Promise<AutoRunResult> {
     const log = (summary: string) => logActivity({ userId, workspaceId, kind: "outreach_auto", summary: summary.slice(0, 500), source: "system" });
 
     await dailyDigest(userId, workspaceId, s, st, now, log);
+    // Manual prospects and win-backs: follow-up DRAFTS for Arif, in any mode (nothing is sent).
+    const drafted = await draftManualFollowups(userId, workspaceId, now, 2).catch(() => 0);
+    if (drafted) await log(`Wrote ${drafted} follow-up draft${drafted === 1 ? "" : "s"} for you to check (hand-added prospects and win-backs; nothing sent).`);
     if (s.settings.mode === "off") continue;
     res.workspaces += 1;
 
@@ -245,7 +264,9 @@ export async function runAutomation(now = new Date()): Promise<AutoRunResult> {
     const due: { p: OutreachTrackerRow; step: number }[] = [];
     for (const p of cands) {
       const t = touches.get(p.id);
-      const d = (p.leadData ?? {}) as { optOut?: boolean; bounced?: boolean; sent?: SentInfo };
+      const d = (p.leadData ?? {}) as { optOut?: boolean; bounced?: boolean; sent?: SentInfo; manual?: unknown };
+      // A hand-written follow-up is waiting for Arif: it replaces the automatic one.
+      if (d.manual) continue;
       const state = followupState(
         { status: p.status, stage: p.leadStage, followUps: p.followUpCount ?? 0, lastOutAt: t?.lastOutAt ?? null, replied: !!t?.replied, optOut: d.optOut === true, bounced: d.bounced === true, threaded: !!d.sent?.threadId, notBefore: p.nextFollowUpAt ?? null },
         now,
@@ -262,7 +283,7 @@ export async function runAutomation(now = new Date()): Promise<AutoRunResult> {
       res.skipped.push(`${s.email}: waiting between mails`);
       continue;
     }
-    const sent24 = await countPipelineSendsSince(userId, workspaceId, new Date(now.getTime() - 24 * 3600_000));
+    const sent24 = await countPipelineSendsSince(userId, workspaceId, new Date(now.getTime() - 24 * 3600_000), "cold");
     if (sent24 >= s.settings.dailyCap) {
       res.skipped.push(`${s.email}: daily limit reached (${sent24}/${s.settings.dailyCap})`);
       continue;

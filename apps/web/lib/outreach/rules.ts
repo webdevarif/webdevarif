@@ -75,7 +75,7 @@ export function sendBlockers(c: SendCandidate, by: "owner" | "mcp" | "auto", mod
   return p;
 }
 
-const FREE_MAIL = /^(gmail|googlemail|yahoo|hotmail|outlook|live|icloud|me|aol|proton|protonmail|gmx|mail|yandex|zoho)\./i;
+export const FREE_MAIL = /^(gmail|googlemail|yahoo|hotmail|outlook|live|icloud|me|aol|proton|protonmail|gmx|mail|yandex|zoho)\./i;
 
 /** Gmail queries for replies from these addresses (and their company domains), in batches. */
 export function replyQueries(emails: string[], days: number, batch = 12): string[] {

@@ -11,6 +11,8 @@ import { EVENT_KINDS, PROSPECT_STATUSES, logProspectEvent, setProspectStatus, ty
 import { CrmError } from "@/lib/crm/service";
 import { reviseDraft } from "@/lib/leads/qualify";
 import { mailboxesOf, saveSendSettings } from "@/lib/outreach/mailbox";
+import { discardManualDraft, optOut, sendManualFollowup, setManualDraft, setProspectKind } from "@/lib/outreach/manual";
+import { LANGUAGE_RE, PROSPECT_KINDS, type ProspectKind } from "@/lib/outreach/manual-rules";
 import { syncRepliesFor } from "@/lib/outreach/replies";
 import { MAX_DAILY_CAP, SEND_MODES, type SendMode } from "@/lib/outreach/rules";
 import { resumeAutomation, sendProspect } from "@/lib/outreach/send";
@@ -275,6 +277,69 @@ export async function resumeAutomationAction(workspaceId: string): Promise<Res> 
   const user = await requireUser();
   try {
     const r = await resumeAutomation(user.id, workspaceId);
+    refresh();
+    return r;
+  } catch (err) {
+    return failRes(err);
+  }
+}
+
+/** Write a first mail or a follow-up by hand: checked like an AI draft, never sent here. */
+export async function saveManualDraftAction(id: string, v: { kind?: "first" | "followup"; subject?: string; body: string; language?: string }): Promise<Res> {
+  const user = await requireUser();
+  try {
+    const language = (v.language ?? "en").trim();
+    if (!LANGUAGE_RE.test(language)) return { ok: false, message: "Pick the mail's language." };
+    if (v.body.trim().length < 20) return { ok: false, message: "Write the mail first." };
+    const r = await setManualDraft(user.id, id, { kind: v.kind, subject: v.subject ?? null, body: v.body.slice(0, 4000), language }, "owner");
+    refresh();
+    return { ok: !r.problems.length, message: r.message };
+  } catch (err) {
+    return failRes(err);
+  }
+}
+
+export async function discardManualDraftAction(id: string): Promise<Res> {
+  const user = await requireUser();
+  try {
+    const r = await discardManualDraft(user.id, id, "owner");
+    refresh();
+    return r;
+  } catch (err) {
+    return failRes(err);
+  }
+}
+
+/** Send the waiting hand-written follow-up now (Arif's click: the only way a win-back goes). */
+export async function sendManualNowAction(id: string): Promise<Res> {
+  const user = await requireUser();
+  try {
+    const r = await sendManualFollowup(user.id, id, "owner");
+    refresh();
+    return r;
+  } catch (err) {
+    return failRes(err);
+  }
+}
+
+/** Do not contact: no mail to this address (and its company domain) again. */
+export async function optOutAction(id: string, reason: string): Promise<Res> {
+  const user = await requireUser();
+  try {
+    if (reason.trim().length < 3) return { ok: false, message: "Write why (their words), so it is on record." };
+    const r = await optOut(user.id, { id, reason: reason.trim().slice(0, 500) }, "owner");
+    refresh();
+    return { ok: r.ok, message: r.message };
+  } catch (err) {
+    return failRes(err);
+  }
+}
+
+export async function setProspectKindAction(id: string, kind: string): Promise<Res> {
+  const user = await requireUser();
+  try {
+    if (!(PROSPECT_KINDS as readonly string[]).includes(kind)) return { ok: false, message: "Unknown type." };
+    const r = await setProspectKind(user.id, id, kind as ProspectKind, undefined, "owner");
     refresh();
     return r;
   } catch (err) {
