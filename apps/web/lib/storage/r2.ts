@@ -208,6 +208,33 @@ export async function getObject(key: string): Promise<FetchedObject | null> {
   }
 }
 
+export type RangedObject = { body: ReadableStream; contentType: string; length: number; total: number; range: string | null };
+
+/** Stream an object, honouring an HTTP Range header (video players seek with it). Null when gone. */
+export async function getObjectRange(key: string, range: string | null): Promise<RangedObject | null> {
+  try {
+    const res = await client().send(new GetObjectCommand({ Bucket: bucket(), Key: objectKey(key), ...(range ? { Range: range } : {}) }));
+    if (!res.Body) return null;
+    const total = res.ContentRange ? Number(res.ContentRange.split("/")[1]) : Number(res.ContentLength ?? 0);
+    return {
+      body: res.Body.transformToWebStream() as ReadableStream,
+      contentType: res.ContentType ?? "application/octet-stream",
+      length: Number(res.ContentLength ?? 0),
+      total,
+      range: res.ContentRange ?? null,
+    };
+  } catch (err) {
+    const name = (err as { name?: string })?.name;
+    if (name === "NoSuchKey" || name === "NotFound") return null;
+    throw err;
+  }
+}
+
+/** Finished films and covers of a work item (Videos in production). Never public. */
+export const PRODUCTION_PREFIX = "production";
+export const productionKey = (userId: string, itemId: string, name: string) => `${PRODUCTION_PREFIX}/${userId}/${itemId}/${name.replace(/[^A-Za-z0-9._-]/g, "_")}`;
+export const ownsProductionKey = (userId: string, key: string) => !!key && !key.includes("..") && key.startsWith(`${PRODUCTION_PREFIX}/${userId}/`);
+
 /**
  * Remove objects. Best-effort by design: the database row is the record of
  * truth, and a key left behind in the bucket is cheaper than a delete that
