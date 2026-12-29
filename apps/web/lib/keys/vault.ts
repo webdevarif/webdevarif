@@ -49,7 +49,8 @@ async function testAnthropic(v: Record<string, string>): Promise<TestResult> {
 }
 
 async function testGemini(v: Record<string, string>): Promise<TestResult> {
-  const r = await getJson(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=${encodeURIComponent(v.key!)}`);
+  // Header, not ?key=: the new AQ. keys are documented for x-goog-api-key, and it keeps the key out of URLs.
+  const r = await getJson("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000", { headers: { "x-goog-api-key": v.key! } });
   if (r.status !== 200) return { ok: false, message: `Google answered ${r.status}: ${errText(r.body)}` };
   const names = ((r.body as { models?: { name: string }[] }).models ?? []).map((m) => m.name.replace(/^models\//, ""));
   const tts = names.filter((n) => /tts/i.test(n));

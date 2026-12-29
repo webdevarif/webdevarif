@@ -36,7 +36,8 @@ export const SERVICES: ServiceInfo[] = [
     use: "Narration voice (Gemini text-to-speech, free tier first).",
     getUrl: "https://aistudio.google.com/apikey",
     steps: ["Sign in at aistudio.google.com with your Google account.", "Get API key → Create API key.", "No card needed for the free tier."],
-    fields: [{ name: "key", label: "API key", placeholder: "AIza…", pattern: /^AIza[0-9A-Za-z_-]{30,}$/, problem: "A Gemini key starts with AIza." }],
+    // AI Studio keys made since May 2026 are authorization keys starting "AQ."; older ones start "AIza".
+    fields: [{ name: "key", label: "API key", placeholder: "AQ.… or AIza…", pattern: /^(AQ\.[0-9A-Za-z._-]{30,}|AIza[0-9A-Za-z_-]{30,})$/, problem: "A Gemini key starts with AQ. or AIza." }],
   },
   {
     id: "vidiq",
