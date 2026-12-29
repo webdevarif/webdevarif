@@ -24,6 +24,21 @@ export const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/webmasters.readonly",
 ].join(" ");
 
+/**
+ * YouTube Analytics for a channel: read its numbers, and (only on an explicit
+ * owner action) write title translations. Picked per channel on Google's
+ * account chooser (Brand Accounts show there).
+ */
+export const YT_SCOPES = [
+  "openid",
+  "email",
+  "https://www.googleapis.com/auth/yt-analytics.readonly",
+  "https://www.googleapis.com/auth/youtube.force-ssl",
+].join(" ");
+export type GoogleFlow = "ga" | "yt";
+
+const TOKEN_URL = process.env.GOOGLE_TOKEN_URL || "https://oauth2.googleapis.com/token";
+
 const TIMEOUT_MS = 15_000;
 export class GoogleError extends Error {}
 
@@ -35,12 +50,12 @@ export async function googleRedirectUri(): Promise<string> {
   return `${await publicOrigin()}/api/connect/google/callback`;
 }
 
-export function googleAuthorizeUrl(redirect: string, state: string): string {
+export function googleAuthorizeUrl(redirect: string, state: string, scopes: string = GOOGLE_SCOPES): string {
   const q = new URLSearchParams({
     client_id: env.GOOGLE_OAUTH_CLIENT_ID ?? "",
     redirect_uri: redirect,
     response_type: "code",
-    scope: GOOGLE_SCOPES,
+    scope: scopes,
     access_type: "offline",
     prompt: "consent select_account",
     include_granted_scopes: "true",
@@ -52,7 +67,7 @@ export function googleAuthorizeUrl(redirect: string, state: string): string {
 async function tokenCall(body: Record<string, string>): Promise<{ access_token: string; refresh_token?: string; expires_in: number; scope?: string; id_token?: string }> {
   let res: Response;
   try {
-    res = await fetch("https://oauth2.googleapis.com/token", {
+    res = await fetch(TOKEN_URL, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ client_id: env.GOOGLE_OAUTH_CLIENT_ID ?? "", client_secret: env.GOOGLE_OAUTH_CLIENT_SECRET ?? "", ...body }),
@@ -70,11 +85,13 @@ async function tokenCall(body: Record<string, string>): Promise<{ access_token: 
   return json as never;
 }
 
-export async function exchangeGoogleCode(code: string, redirect: string): Promise<GoogleGrant> {
+export async function exchangeGoogleCode(code: string, redirect: string, flow: GoogleFlow = "ga"): Promise<GoogleGrant> {
   const t = await tokenCall({ grant_type: "authorization_code", code, redirect_uri: redirect });
   if (!t.refresh_token) throw new GoogleError("Google gave no long-lived access. Remove this app at myaccount.google.com/permissions and connect again.");
   const scopes = t.scope ?? "";
-  if (!scopes.includes("analytics.readonly") && !scopes.includes("webmasters.readonly")) throw new GoogleError("Neither Analytics nor Search Console access was ticked on Google's page.");
+  if (flow === "yt") {
+    if (!scopes.includes("yt-analytics.readonly")) throw new GoogleError("YouTube Analytics access was not ticked on Google's page.");
+  } else if (!scopes.includes("analytics.readonly") && !scopes.includes("webmasters.readonly")) throw new GoogleError("Neither Analytics nor Search Console access was ticked on Google's page.");
   let email: string | null = null;
   try {
     const me = await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: { Authorization: `Bearer ${t.access_token}` }, signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" });
@@ -106,20 +123,20 @@ const STATE = "g_oauth_state";
 const PENDING = "g_oauth_pending";
 const opts = (path: string) => ({ httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path, maxAge: 900 });
 
-export async function newGoogleState(workspaceId: string, slug: string): Promise<string> {
+export async function newGoogleState(workspaceId: string, slug: string, flow: GoogleFlow = "ga"): Promise<string> {
   const state = randomBytes(24).toString("hex");
-  (await cookies()).set(STATE, encryptSecret(JSON.stringify({ state, workspaceId, slug })), opts("/api/connect/google"));
+  (await cookies()).set(STATE, encryptSecret(JSON.stringify({ state, workspaceId, slug, flow })), opts("/api/connect/google"));
   return state;
 }
 
-export async function takeGoogleState(given: string | null): Promise<{ workspaceId: string; slug: string } | null> {
+export async function takeGoogleState(given: string | null): Promise<{ workspaceId: string; slug: string; flow: GoogleFlow } | null> {
   const jar = await cookies();
   const raw = jar.get(STATE)?.value;
   jar.delete({ name: STATE, path: "/api/connect/google" });
   if (!raw || !given) return null;
   try {
-    const v = JSON.parse(decryptSecret(raw)) as { state: string; workspaceId: string; slug: string };
-    return v.state === given ? { workspaceId: v.workspaceId, slug: v.slug } : null;
+    const v = JSON.parse(decryptSecret(raw)) as { state: string; workspaceId: string; slug: string; flow?: GoogleFlow };
+    return v.state === given ? { workspaceId: v.workspaceId, slug: v.slug, flow: v.flow === "yt" ? "yt" : "ga" } : null;
   } catch {
     return null;
   }

@@ -2,10 +2,11 @@ import { cn } from "@kit/ui/lib/utils";
 
 import { VERDICT_LABEL, type NicheRow, type Verdict } from "@/lib/crm/channel-growth";
 import { ROLE_LABEL, type ChannelPlan, type Role } from "@/lib/crm/channel-plan";
+import { TRAFFIC_LABEL } from "@/lib/crm/youtube-analytics";
 import { fmtDay } from "@/lib/crm/dates";
 import { fmtNum } from "@/lib/crm/format";
 
-import { NicheSelect, PlanDialog } from "./channel-plan-client";
+import { DisconnectButton, IdeaButtons, NicheSelect, PlanDialog, ScanButton, SyncButton, TranslateDialog } from "./channel-plan-client";
 
 /**
  * The channel plan on a YouTube workspace's Analytics tab: role, promise,
@@ -31,7 +32,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-export function ChannelPlanView({ plan }: { plan: ChannelPlan }) {
+export function ChannelPlanView({ plan, ytError }: { plan: ChannelPlan; ytError?: string | null }) {
   const p = plan.profile;
   const niches = p?.microNiches ?? [];
   const label = (k: string | null) => (k ? (niches.find((x) => x.key === k)?.label ?? k) : "Untagged");
@@ -42,11 +43,16 @@ export function ChannelPlanView({ plan }: { plan: ChannelPlan }) {
     language: p?.language ?? "",
     promise: p?.promise ?? "",
     microNiches: niches.map((x) => x.label).join("\n"),
+    competitors: (p?.competitors ?? []).map((c) => `https://www.youtube.com/channel/${c.id}`).join("\n"),
     phoneLabel: p?.phoneLabel ?? "",
     phoneVerifiedOn: p?.phoneVerifiedOn ?? "",
     notes: p?.notes ?? "",
   };
   const rough = plan.report.rows.some((r) => !r.measured);
+  const a = plan.analytics;
+  const hasRetention = plan.report.rows.some((r) => r.retention != null);
+  const traffic = a.summary?.traffic ?? [];
+  const trafficTotal = traffic.reduce((x, t) => x + t.views, 0);
   return (
     <section className="crm-card mb-3 p-0" aria-label="Channel plan">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--crm-line)] px-4 py-3">
@@ -99,6 +105,72 @@ export function ChannelPlanView({ plan }: { plan: ChannelPlan }) {
         </dl>
       </div>
 
+      {plan.youtube ? (
+        <div className="border-t border-[var(--crm-line)] px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h3 className="text-[0.8125rem] font-semibold">YouTube Analytics</h3>
+              <p className="text-[0.75rem] text-muted-foreground">
+                {a.connected
+                  ? `Connected${a.email ? ` as ${a.email}` : ""}${a.syncedAt ? ` · updated ${fmtDay(a.syncedAt.slice(0, 10))}` : ""}. How much of each video people watch, and where viewers come from.`
+                  : "Connect to see how much of each video people watch and where viewers come from. Read-only, except title translations you write yourself."}
+              </p>
+            </div>
+            {a.connected ? (
+              <div className="flex gap-1.5">
+                <SyncButton workspaceId={plan.workspace.id} />
+                <DisconnectButton workspaceId={plan.workspace.id} />
+              </div>
+            ) : (
+              <a href={`/api/connect/google/start?workspace=${encodeURIComponent(plan.workspace.slug)}&flow=yt`} className="crm-btn crm-btn-primary crm-btn-sm">
+                Connect YouTube Analytics
+              </a>
+            )}
+          </div>
+          {ytError || a.lastError ? (
+            <p role="alert" className="mt-2 text-[0.75rem] text-[#b42318]">
+              {ytError ?? a.lastError}
+            </p>
+          ) : null}
+          {a.summary ? (
+            <div className="mt-3 grid gap-4 lg:grid-cols-[auto_minmax(0,1fr)]">
+              <dl className="num flex gap-5 text-[0.8125rem]">
+                <div>
+                  <dt className="text-[0.6875rem] text-muted-foreground">Views, 28 days</dt>
+                  <dd className="font-semibold">{fmtNum(a.summary.views)}</dd>
+                </div>
+                <div>
+                  <dt className="text-[0.6875rem] text-muted-foreground">Minutes watched</dt>
+                  <dd className="font-semibold">{fmtNum(a.summary.minutes)}</dd>
+                </div>
+                <div>
+                  <dt className="text-[0.6875rem] text-muted-foreground">Subscribers</dt>
+                  <dd className="font-semibold">
+                    +{fmtNum(a.summary.subsGained)} / −{fmtNum(a.summary.subsLost)}
+                  </dd>
+                </div>
+              </dl>
+              {traffic.length ? (
+                <ul className="min-w-0 space-y-1" aria-label="Where viewers came from">
+                  {traffic.slice(0, 6).map((t) => {
+                    const pct = trafficTotal ? Math.round((t.views / trafficTotal) * 100) : 0;
+                    return (
+                      <li key={t.source} className="grid grid-cols-[9.5rem_minmax(0,1fr)_3rem] items-center gap-2 text-[0.75rem]">
+                        <span className="truncate">{TRAFFIC_LABEL[t.source] ?? t.source}</span>
+                        <span className="h-1.5 rounded-full bg-[#f1f1ee]">
+                          <span className="block h-1.5 rounded-full bg-[var(--crm-ink-2)]" style={{ width: `${Math.max(2, pct)}%` }} />
+                        </span>
+                        <span className="num text-right text-muted-foreground">{pct}%</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="border-t border-[var(--crm-line)] px-4 py-3">
         <h3 className="mb-2 text-[0.8125rem] font-semibold">Micro-niche verdict</h3>
         {plan.report.rows.length ? (
@@ -111,6 +183,7 @@ export function ChannelPlanView({ plan }: { plan: ChannelPlan }) {
                   <th className="pb-1.5 text-right font-medium">Videos</th>
                   <th className="pb-1.5 text-right font-medium">Median views</th>
                   <th className="pb-1.5 text-right font-medium">vs channel</th>
+                  {hasRetention ? <th className="pb-1.5 text-right font-medium">Watched</th> : null}
                   <th className="pb-1.5 pl-3 font-medium">Verdict</th>
                 </tr>
               </thead>
@@ -125,6 +198,7 @@ export function ChannelPlanView({ plan }: { plan: ChannelPlan }) {
                       {r.measured ? "" : "*"}
                     </td>
                     <td className="num py-1.5 text-right">{r.ratio == null ? "–" : `${r.ratio.toFixed(1)}×`}</td>
+                    {hasRetention ? <td className="num py-1.5 text-right">{r.retention == null ? "–" : `${Math.round(r.retention)}%`}</td> : null}
                     <td className="py-1.5 pl-3">
                       <span className={cn("rounded-[5px] px-2 py-0.5 text-[0.75rem] font-semibold", VERDICT_TONE[r.verdict])}>{VERDICT_LABEL[r.verdict]}</span>
                     </td>
@@ -143,12 +217,47 @@ export function ChannelPlanView({ plan }: { plan: ChannelPlan }) {
         </p>
       </div>
 
+      <div className="border-t border-[var(--crm-line)] px-4 py-3">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className="text-[0.8125rem] font-semibold">Ideas from competitors</h3>
+            <p className="text-[0.75rem] text-muted-foreground">
+              {p?.competitors.length
+                ? `Videos that got at least 3× their channel's usual views, from ${p.competitors.length} channel${p.competitors.length === 1 ? "" : "s"} you watch. Checked daily.`
+                : "Add competitor channels in Edit plan; their breakout videos show up here."}
+            </p>
+          </div>
+          {p?.competitors.length ? <ScanButton workspaceId={plan.workspace.id} /> : null}
+        </div>
+        {plan.ideas.length ? (
+          <ul className="divide-y divide-[var(--crm-line)]">
+            {plan.ideas.map((i) => (
+              <li key={i.id} className="flex flex-col gap-2 py-2 sm:flex-row sm:items-center">
+                <div className="min-w-0 flex-1">
+                  <a href={`https://www.youtube.com/watch?v=${i.videoId}`} target="_blank" rel="noreferrer" className="block truncate text-[0.8125rem] font-medium hover:underline">
+                    {i.title}
+                  </a>
+                  <span className="text-[0.75rem] text-muted-foreground">
+                    {i.channelTitle} · {i.format === "short" ? "Short" : "Long"} · {fmtNum(i.views)} views
+                    {i.ratio != null ? ` · ${i.ratio.toFixed(1)}× usual` : ""}
+                    {i.status === "saved" ? " · saved" : ""}
+                  </span>
+                </div>
+                <IdeaButtons workspaceId={plan.workspace.id} id={i.id} status={i.status} />
+              </li>
+            ))}
+          </ul>
+        ) : p?.competitors.length ? (
+          <p className="text-[0.8125rem] text-muted-foreground">No breakout videos found yet.</p>
+        ) : null}
+      </div>
+
       {plan.youtube && plan.videos.length ? (
         <div className="border-t border-[var(--crm-line)]">
           <h3 className="px-4 pb-1 pt-3 text-[0.8125rem] font-semibold">Early views by video</h3>
           <ul className="divide-y divide-[var(--crm-line)]">
             {plan.videos.slice(0, 50).map((v) => (
-              <li key={v.videoId} className="grid grid-cols-1 items-center gap-2 px-4 py-2 sm:grid-cols-[minmax(0,1fr)_auto_11rem]">
+              <li key={v.videoId} className="grid grid-cols-1 items-center gap-2 px-4 py-2 sm:grid-cols-[minmax(0,1fr)_auto_11rem_auto]">
                 <div className="min-w-0">
                   <a href={`https://www.youtube.com/watch?v=${v.videoId}`} target="_blank" rel="noreferrer" className="block truncate text-[0.8125rem] font-medium hover:underline">
                     {v.title}
@@ -170,12 +279,19 @@ export function ChannelPlanView({ plan }: { plan: ChannelPlan }) {
                     <dt className="text-[0.6875rem] text-muted-foreground">Now</dt>
                     <dd className="font-semibold">{n(v.views)}</dd>
                   </div>
+                  {a.connected ? (
+                    <div>
+                      <dt className="text-[0.6875rem] text-muted-foreground">Watched</dt>
+                      <dd>{v.avgViewPct == null ? "–" : `${Math.round(v.avgViewPct)}%`}</dd>
+                    </div>
+                  ) : null}
                 </dl>
                 {niches.length ? (
                   <NicheSelect workspaceId={plan.workspace.id} videoId={v.videoId} value={v.microNiche} niches={niches} source={plan.nicheSource[v.videoId] ?? null} />
                 ) : (
                   <span className="text-[0.75rem] text-muted-foreground">Add micro-niches to tag</span>
                 )}
+                {a.connected ? <TranslateDialog workspaceId={plan.workspace.id} videoId={v.videoId} title={v.title} /> : <span />}
               </li>
             ))}
           </ul>

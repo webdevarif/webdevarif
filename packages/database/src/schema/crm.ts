@@ -8,6 +8,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  real,
   text,
   timestamp,
   uniqueIndex,
@@ -334,6 +335,8 @@ export const channelProfiles = pgTable("channel_profiles", {
   /** A label for the number only (operator + last digits), never the full number. */
   phoneLabel: varchar("phone_label", { length: 60 }),
   phoneVerifiedOn: date("phone_verified_on", { mode: "string" }),
+  /** Channels watched for outliers: [{ id (UC…), title }]. */
+  competitors: jsonb("competitors").$type<{ id: string; title: string }[]>().notNull().default([]),
   notes: text("notes"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -356,6 +359,12 @@ export const youtubeVideos = pgTable(
     microNiche: varchar("micro_niche", { length: 40 }),
     /** Who set the tag: "owner" | "mcp" | "ai". The AI never overwrites the others. */
     nicheSource: varchar("niche_source", { length: 8 }),
+    /** From the YouTube Analytics API (owner's OAuth), lifetime to the latest day it has. */
+    avgViewPct: real("avg_view_pct"),
+    avgViewSec: integer("avg_view_sec"),
+    watchMinutes: integer("watch_minutes"),
+    subsGained: integer("subs_gained"),
+    analyticsAt: timestamp("analytics_at", { withTimezone: true }),
     firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("youtube_videos_conn_video_idx").on(t.connectionId, t.videoId)],
@@ -381,3 +390,36 @@ export const youtubeVideoStats = pgTable(
 );
 
 export type YoutubeVideoStatRow = typeof youtubeVideoStats.$inferSelect;
+
+/**
+ * Topic ideas for a channel: competitor videos that did far better than
+ * that competitor's usual (outliers). The owner saves, uses or dismisses them.
+ */
+export const channelIdeas = pgTable(
+  "channel_ideas",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** "outlier" */
+    source: varchar("source", { length: 16 }).notNull().default("outlier"),
+    videoId: varchar("video_id", { length: 16 }).notNull(),
+    title: text("title").notNull(),
+    channelId: varchar("channel_id", { length: 32 }).notNull(),
+    channelTitle: text("channel_title").notNull(),
+    format: varchar("format", { length: 8 }).notNull(),
+    views: bigint("views", { mode: "number" }).notNull().default(0),
+    ratio: real("ratio"),
+    publishedAt: timestamp("published_at", { withTimezone: true }).notNull(),
+    /** "new" | "saved" | "used" | "dismissed" */
+    status: varchar("status", { length: 12 }).notNull().default("new"),
+    foundAt: timestamp("found_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("channel_ideas_ws_video_idx").on(t.workspaceId, t.videoId), index("channel_ideas_ws_status_idx").on(t.workspaceId, t.status)],
+);
+
+export type ChannelIdeaRow = typeof channelIdeas.$inferSelect;

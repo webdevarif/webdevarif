@@ -4,10 +4,12 @@ import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
 
 import { db } from "../client";
 import {
+  channelIdeas,
   channelProfiles,
   workspaces,
   youtubeVideoStats,
   youtubeVideos,
+  type ChannelIdeaRow,
   type ChannelProfileRow,
   type YoutubeVideoRow,
   type YoutubeVideoStatRow,
@@ -27,7 +29,7 @@ export async function getChannelProfile(userId: string, workspaceId: string): Pr
   return row ?? null;
 }
 
-export type ChannelProfilePatch = Partial<Pick<ChannelProfileRow, "role" | "audience" | "language" | "promise" | "microNiches" | "phoneLabel" | "phoneVerifiedOn" | "notes">>;
+export type ChannelProfilePatch = Partial<Pick<ChannelProfileRow, "role" | "audience" | "language" | "promise" | "microNiches" | "competitors" | "phoneLabel" | "phoneVerifiedOn" | "notes">>;
 
 /** Creates the profile on first save; later saves change only the fields given. */
 export async function saveChannelProfile(userId: string, workspaceId: string, patch: ChannelProfilePatch): Promise<ChannelProfileRow> {
@@ -107,5 +109,57 @@ export async function setVideoNiche(connectionId: string, videoId: string, micro
       ),
     )
     .returning({ id: youtubeVideos.id });
+  return rows.length > 0;
+}
+
+// ─── Analytics API numbers per video ──────────────────────────────────
+
+export type VideoAnalytics = { videoId: string; avgViewPct: number | null; avgViewSec: number | null; watchMinutes: number | null; subsGained: number | null };
+
+/** Writes the Analytics API numbers onto videos already seen (unknown videos are skipped). */
+export async function saveVideoAnalytics(connectionId: string, rows: VideoAnalytics[]): Promise<number> {
+  let n = 0;
+  const at = new Date();
+  for (const r of rows) {
+    const done = await db
+      .update(youtubeVideos)
+      .set({ avgViewPct: r.avgViewPct, avgViewSec: r.avgViewSec, watchMinutes: r.watchMinutes, subsGained: r.subsGained, analyticsAt: at })
+      .where(and(eq(youtubeVideos.connectionId, connectionId), eq(youtubeVideos.videoId, r.videoId)))
+      .returning({ id: youtubeVideos.id });
+    n += done.length;
+  }
+  return n;
+}
+
+// ─── Ideas (competitor outliers) ──────────────────────────────────────
+
+export type IdeaInput = Omit<typeof channelIdeas.$inferInsert, "id" | "status" | "foundAt">;
+
+/** Adds new ideas; an idea already there keeps its status and gets the fresh numbers. Returns how many were new. */
+export async function saveIdeas(rows: IdeaInput[]): Promise<number> {
+  if (!rows.length) return 0;
+  const out = await db
+    .insert(channelIdeas)
+    .values(rows)
+    .onConflictDoUpdate({ target: [channelIdeas.workspaceId, channelIdeas.videoId], set: { views: sql`excluded.views`, ratio: sql`excluded.ratio`, title: sql`excluded.title` } })
+    .returning({ inserted: sql<boolean>`(xmax = 0)` });
+  return out.filter((r) => r.inserted).length;
+}
+
+export async function listIdeas(userId: string, workspaceId: string, statuses?: string[], limit = 100): Promise<ChannelIdeaRow[]> {
+  return db
+    .select()
+    .from(channelIdeas)
+    .where(and(eq(channelIdeas.userId, userId), eq(channelIdeas.workspaceId, workspaceId), ...(statuses?.length ? [inArray(channelIdeas.status, statuses)] : [])))
+    .orderBy(sql`case ${channelIdeas.status} when 'saved' then 0 when 'new' then 1 else 2 end`, sql`${channelIdeas.ratio} desc nulls last`)
+    .limit(limit);
+}
+
+export async function setIdeaStatus(userId: string, workspaceId: string, id: string, status: string): Promise<boolean> {
+  const rows = await db
+    .update(channelIdeas)
+    .set({ status })
+    .where(and(eq(channelIdeas.id, id), eq(channelIdeas.userId, userId), eq(channelIdeas.workspaceId, workspaceId)))
+    .returning({ id: channelIdeas.id });
   return rows.length > 0;
 }

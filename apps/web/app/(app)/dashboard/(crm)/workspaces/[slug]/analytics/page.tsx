@@ -30,8 +30,10 @@ export const dynamic = "force-dynamic";
  * (visitors, sessions, top pages) and/or a Shopify app (installs, MRR,
  * churn). Each card opens the full report.
  */
-export default async function WorkspaceAnalytics({ params }: { params: Promise<{ slug: string }> }) {
+export default async function WorkspaceAnalytics({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { slug } = await params;
+  const sp = await searchParams;
+  const ytError = typeof sp.yt_error === "string" ? sp.yt_error.slice(0, 300) : null;
   const user = await requireUser();
   const ws = await findWorkspace(user.id, slug);
   if (!ws || ws.slug !== slug) notFound();
@@ -69,7 +71,7 @@ export default async function WorkspaceAnalytics({ params }: { params: Promise<{
           action={<ConnectDialog workspaceId={ws.id} connections={connections.map(toPublic)} suggest={["youtube"]} label="Connect YouTube" />}
         />
       ) : null}
-      {plan ? <ChannelPlanView plan={plan} /> : null}
+      {plan ? <ChannelPlanView plan={plan} ytError={ytError} /> : null}
       {pages.map((fb, i) =>
         fb.ok ? (
           <div key={fbConns[i]!.id} className="mb-3">

@@ -8,6 +8,8 @@ import {
   listChannelProfiles,
   listChannelVideos,
   listConnections,
+  listIdeas,
+  type ChannelIdeaRow,
   listVideoStats,
   logActivity,
   saveChannelProfile,
@@ -20,9 +22,13 @@ import {
 
 import { askJson } from "@/lib/leads/qualify";
 
+import { analyticsLink, analyticsSummary, TRAFFIC_LABEL, type AnalyticsSummary } from "./youtube-analytics";
+
 import { addDays, maskPhone, nicheReport, phoneKey, phoneLedger, videoGrowth, type NicheRow, type PhoneUsage, type VideoGrowth } from "./channel-growth";
 import { CrmError } from "./service";
-import { dayKey } from "./youtube";
+import { ownKey } from "@/lib/youtube-tools/sources";
+
+import { dayKey, resolveChannel } from "./youtube";
 
 /**
  * A YouTube channel workspace's plan: its profile (role, audience, promise,
@@ -45,6 +51,8 @@ export type ChannelPlan = {
   report: { rows: NicheRow[]; channelMedian: Record<"short" | "long", number | null> };
   phone: PhoneUsage | null;
   trackedSince: string | null;
+  analytics: { connected: boolean; email: string | null; syncedAt: string | null; lastError: string | null; summary: AnalyticsSummary | null };
+  ideas: ChannelIdeaRow[];
 };
 
 async function wsOf(userId: string, workspace: string): Promise<WorkspaceRow> {
@@ -72,7 +80,7 @@ export async function loadChannelPlan(userId: string, ws: WorkspaceRow, connecti
     videos = rows.map((r) => {
       const pts = by.get(r.videoId) ?? [];
       return videoGrowth(
-        { videoId: r.videoId, title: r.title, publishedAt: r.publishedAt.toISOString(), durationSec: r.durationSec, microNiche: r.microNiche, views: pts.at(-1)?.views ?? 0 },
+        { videoId: r.videoId, title: r.title, publishedAt: r.publishedAt.toISOString(), durationSec: r.durationSec, microNiche: r.microNiche, views: pts.at(-1)?.views ?? 0, avgViewPct: r.avgViewPct },
         pts,
         today,
       );
@@ -87,8 +95,11 @@ export async function loadChannelPlan(userId: string, ws: WorkspaceRow, connecti
     );
     phone = ledger.find((l) => phoneKey(l.phoneLabel) === phoneKey(profile.phoneLabel!)) ?? null;
   }
+  const link = yt ? analyticsLink(yt) : null;
   return {
     workspace: { id: ws.id, name: ws.name, slug: ws.slug },
+    analytics: { connected: !!link, email: link?.email ?? null, syncedAt: link?.syncedAt ?? null, lastError: link?.lastError ?? null, summary: yt ? analyticsSummary(yt) : null },
+    ideas: await listIdeas(userId, ws.id, ["new", "saved"], 30),
     profile,
     youtube: yt ? { connectionId: yt.id, label: yt.label } : null,
     facebookPages: conns.filter((c) => c.provider === "facebook").map((c) => c.label ?? "Facebook Page"),
@@ -110,6 +121,7 @@ export const ProfileInput = z.object({
   language: z.string().trim().max(16).nullable().optional(),
   promise: z.string().trim().max(300).nullable().optional(),
   microNiches: z.array(z.object({ key: z.string().trim().min(1).max(40), label: z.string().trim().min(1).max(60) })).max(20).optional(),
+  competitors: z.array(z.object({ id: z.string().regex(/^UC[A-Za-z0-9_-]{22}$/), title: z.string().trim().min(1).max(120) })).max(15).optional(),
   phoneLabel: z.string().trim().max(60).nullable().optional(),
   phoneVerifiedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   notes: z.string().trim().max(2000).nullable().optional(),
@@ -127,6 +139,10 @@ export async function updateChannelProfile(userId: string, ws: WorkspaceRow, inp
   if (v.microNiches !== undefined) {
     const seen = new Set<string>();
     patch.microNiches = v.microNiches.filter((n) => (seen.has(n.key) ? false : (seen.add(n.key), true)));
+  }
+  if (v.competitors !== undefined) {
+    const seen = new Set<string>();
+    patch.competitors = v.competitors.filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)));
   }
   if (v.phoneLabel !== undefined) patch.phoneLabel = v.phoneLabel ? maskPhone(v.phoneLabel) : null;
   if (v.phoneVerifiedOn !== undefined) patch.phoneVerifiedOn = v.phoneVerifiedOn || null;
@@ -195,12 +211,40 @@ export function planSummary(p: ChannelPlan, nicheLabel: (k: string | null) => st
       : p.profile?.phoneLabel
         ? `phone ${p.profile.phoneLabel}: no verification date`
         : "phone: not recorded",
+    `competitors watched: ${p.profile?.competitors.map((c) => c.title).join(", ") || "none"} · open ideas: ${p.ideas.length}`,
+    p.analytics.connected
+      ? `YouTube Analytics: connected${p.analytics.syncedAt ? `, synced ${p.analytics.syncedAt.slice(0, 16)}` : ""}${p.analytics.lastError ? ` (last error: ${p.analytics.lastError})` : ""}`
+      : "YouTube Analytics: not connected (retention and traffic sources unknown)",
+    p.analytics.summary
+      ? `last 28 days: ${p.analytics.summary.views} views, ${p.analytics.summary.minutes} min watched, +${p.analytics.summary.subsGained}/-${p.analytics.summary.subsLost} subs; traffic: ${p.analytics.summary.traffic
+          .slice(0, 5)
+          .map((t) => `${TRAFFIC_LABEL[t.source] ?? t.source} ${t.views}`)
+          .join(", ")}`
+      : null,
     `tracked since: ${p.trackedSince ?? "not yet"} · videos: ${p.videos.length}`,
     `channel median (7-day views, or lifetime for older videos): long ${p.report.channelMedian.long ?? "–"}, shorts ${p.report.channelMedian.short ?? "–"}`,
     ...p.report.rows.map(
       (r) =>
-        `- ${nicheLabel(r.microNiche)} [${r.format}] ${r.videos} video(s), median ${r.median ?? "–"}${r.ratio != null ? ` (${r.ratio.toFixed(2)}x channel)` : ""}${r.measured ? "" : " (rough: lifetime views)"} → ${r.verdict}`,
+        `- ${nicheLabel(r.microNiche)} [${r.format}] ${r.videos} video(s), median ${r.median ?? "–"}${r.ratio != null ? ` (${r.ratio.toFixed(2)}x channel)` : ""}${r.measured ? "" : " (rough: lifetime views)"}${r.retention != null ? `, watched ${r.retention}%` : ""} → ${r.verdict}`,
     ),
   ];
   return lines.filter(Boolean).join("\n");
+}
+
+/** Turns @handles, links or UC ids into { id, title } with the owner's own key (1 unit each). Unknown ones are reported, not saved. */
+export async function resolveCompetitors(userId: string, refs: string[]): Promise<{ ok: { id: string; title: string }[]; failed: string[] }> {
+  const key = await ownKey(userId).catch(() => null);
+  if (!key) throw new CrmError("Connect a YouTube channel in the CRM first: competitor lookups use its API key.");
+  const ok: { id: string; title: string }[] = [];
+  const failed: string[] = [];
+  for (const raw of refs.map((r) => r.trim()).filter(Boolean).slice(0, 15)) {
+    try {
+      const m = raw.match(/(UC[A-Za-z0-9_-]{22})/);
+      const info = await resolveChannel(key, m ? m[1]! : raw);
+      ok.push({ id: info.channelId, title: info.title });
+    } catch {
+      failed.push(raw);
+    }
+  }
+  return { ok, failed };
 }

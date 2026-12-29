@@ -351,6 +351,13 @@
       "when": 1798530396895,
       "tag": "0049_channel_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798532064171,
+      "tag": "0050_channel_analytics_ideas",
+      "breakpoints": true
     }
   ]
 }

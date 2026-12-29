@@ -48,10 +48,12 @@ export type VideoGrowth = {
   views48h: number | null;
   views7d: number | null;
   ageDays: number;
+  /** Average % of the video watched (YouTube Analytics), when connected. */
+  avgViewPct: number | null;
 };
 
 export function videoGrowth(
-  v: { videoId: string; title: string; publishedAt: string; durationSec: number; microNiche: string | null; views: number },
+  v: { videoId: string; title: string; publishedAt: string; durationSec: number; microNiche: string | null; views: number; avgViewPct?: number | null },
   points: Point[],
   today: string,
 ): VideoGrowth {
@@ -66,6 +68,7 @@ export function videoGrowth(
     views48h: viewsAfter(points, publishedDay, 2, today),
     views7d: viewsAfter(points, publishedDay, 7, today),
     ageDays: Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${publishedDay}T00:00:00Z`)) / DAY_MS)),
+    avgViewPct: v.avgViewPct ?? null,
   };
 }
 
@@ -107,6 +110,8 @@ export type NicheRow = {
   ratio: number | null;
   /** True when every number in it is a measured 7-day count. */
   measured: boolean;
+  /** Median average-%-watched of its videos (YouTube Analytics), null when not connected. */
+  retention: number | null;
   verdict: Verdict;
 };
 
@@ -139,6 +144,7 @@ export function nicheReport(videos: VideoGrowth[]): { rows: NicheRow[]; channelM
       median: m,
       ratio,
       measured: xs.every((x) => x.s.measured),
+      retention: median(xs.map((x) => x.v.avgViewPct).filter((p): p is number => p != null)),
       verdict: niche ? verdictOf(xs.length, ratio) : "test_more",
     };
   });

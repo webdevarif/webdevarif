@@ -65,6 +65,7 @@ const v = (id: string, niche: string | null, format: "short" | "long", views7d: 
   views48h: null,
   views7d,
   ageDays,
+  avgViewPct: null,
 });
 
 test("niche report compares each niche with the channel median of the same format", () => {
@@ -93,6 +94,9 @@ test("niche report compares each niche with the channel median of the same forma
   const untagged = rows.find((r) => r.microNiche === null)!;
   assert.equal(untagged.verdict, "test_more");
   assert.equal(rows[0]!.format, "long", "long videos first");
+  assert.equal(food.retention, null, "no analytics connected");
+  const withRet = nicheReport([{ ...v("r1", "a", "long", 100), avgViewPct: 40 }, { ...v("r2", "a", "long", 100), avgViewPct: 50 }, v("r3", "a", "long", 100)]).rows[0]!;
+  assert.equal(withRet.retention, 45, "median of the videos that have it");
   const lifetime = nicheReport([v("o1", "x", "long", null, 700, 40)]).rows[0]!;
   assert.equal(lifetime.measured, false);
 });

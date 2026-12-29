@@ -5,7 +5,10 @@ import { z } from "zod";
 
 import { findWorkspace, type ApiKeyRow } from "@kit/database";
 
-import { ProfileInput, ROLES, channelPlanBySlug, loadChannelPlan, planSummary, tagVideo, updateChannelProfile } from "@/lib/crm/channel-plan";
+import { listIdeas, setIdeaStatus } from "@kit/database";
+
+import { ProfileInput, ROLES, channelPlanBySlug, loadChannelPlan, planSummary, resolveCompetitors, tagVideo, updateChannelProfile } from "@/lib/crm/channel-plan";
+import { scanCompetitors, translateApply, translateDraft } from "@/lib/crm/youtube-analytics";
 import { parseNiches } from "@/lib/crm/channel-growth";
 import { CrmError } from "@/lib/crm/service";
 
@@ -55,6 +58,7 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
     workspace: z.string().trim().describe("Channel workspace slug, name or id."),
     role: z.enum(ROLES).optional().describe("core = a channel you grow; lab = testing a new audience; paused."),
     microNichesText: z.string().trim().max(2000).optional().describe("Alternative to microNiches: labels separated by commas or new lines (keys are made from the labels). Replaces the list."),
+    competitorsText: z.string().trim().max(3000).optional().describe("Competitor channels to watch for outliers: @handles, links or UC ids, separated by commas or new lines (max 15). Replaces the list."),
     phoneLabel: z.string().trim().max(60).nullable().optional().describe("Operator or name and the last digits, e.g. 'GP …4521'. A full number is masked before it is stored."),
     phoneVerifiedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional().describe("Day the channel was phone-verified, YYYY-MM-DD."),
   });
@@ -68,11 +72,14 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
     async (args: unknown) =>
       guard(key, "crm:write") ??
       run(async () => {
-        const { workspace, microNichesText, ...rest } = sS.parse(args);
+        const { workspace, microNichesText, competitorsText, ...rest } = sS.parse(args);
         const w = await ws(workspace);
-        const input = { ...rest, ...(microNichesText !== undefined ? { microNiches: parseNiches(microNichesText) } : {}) };
+        const comps = competitorsText !== undefined ? await resolveCompetitors(userId, competitorsText.split(/[\n,]+/)) : null;
+        const input = { ...rest, ...(microNichesText !== undefined ? { microNiches: parseNiches(microNichesText) } : {}), ...(comps ? { competitors: comps.ok } : {}) };
         const row = await updateChannelProfile(userId, w, input, "mcp");
-        return text(`Saved. ${w.name}: ${row.role}, ${row.microNiches.length} micro-niche(s)${row.phoneLabel ? `, phone ${row.phoneLabel}${row.phoneVerifiedOn ? ` (${row.phoneVerifiedOn})` : ""}` : ""}.`);
+        return text(
+          `Saved. ${w.name}: ${row.role}, ${row.microNiches.length} micro-niche(s), ${row.competitors.length} competitor(s)${row.phoneLabel ? `, phone ${row.phoneLabel}${row.phoneVerifiedOn ? ` (${row.phoneVerifiedOn})` : ""}` : ""}.${comps?.failed.length ? ` Not found: ${comps.failed.join(", ")}.` : ""}`,
+        );
       }),
   );
 
@@ -95,7 +102,7 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
         return text(
           p.videos
             .slice(0, f.limit)
-            .map((v) => `- ${v.videoId} [${v.format}] ${v.publishedDay} · ${v.microNiche ?? "untagged"} · views ${v.views} · 48h ${v.views48h ?? "–"} · 7d ${v.views7d ?? "–"} · ${v.title}`)
+            .map((v) => `- ${v.videoId} [${v.format}] ${v.publishedDay} · ${v.microNiche ?? "untagged"} · views ${v.views} · 48h ${v.views48h ?? "–"} · 7d ${v.views7d ?? "–"}${v.avgViewPct != null ? ` · watched ${v.avgViewPct}%` : ""} · ${v.title}`)
             .join("\n"),
         );
       }),
@@ -113,12 +120,99 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
         return text(f.microNiche ? `Tagged ${f.videoId} as ${f.microNiche}.` : `Cleared the tag of ${f.videoId}.`);
       }),
   );
+
+  const iS = z.object({ workspace: z.string().trim(), status: z.array(z.enum(["new", "saved", "used", "dismissed"])).optional().describe("Default: new and saved."), scan: z.boolean().default(false).describe("Scan the competitors now first (about 3 quota units each).") });
+  server.registerTool(
+    "channel_ideas",
+    {
+      title: "Topic ideas from competitors",
+      description: "Competitor videos that did at least 3x that competitor's usual views (last 120 days), as topic ideas for this channel. Found daily for the competitors in the channel plan.",
+      inputSchema: iS,
+      annotations: { readOnlyHint: true },
+    },
+    async (args: unknown) =>
+      guard(key, "crm:read") ??
+      run(async () => {
+        const f = iS.parse(args);
+        const w = await ws(f.workspace);
+        let head = "";
+        if (f.scan) {
+          const r = await scanCompetitors(userId, w);
+          head = `Scanned ${r.scanned} competitor(s): ${r.newIdeas} new idea(s).${r.errors.length ? ` Errors: ${r.errors.join("; ")}` : ""}\n`;
+        }
+        const rows = await listIdeas(userId, w.id, f.status ?? ["new", "saved"], 100);
+        if (!rows.length) return text(`${head}No ideas yet. Add competitors to the plan (channel_plan_set competitorsText), then scan.`);
+        return text(head + rows.map((r) => `- ${r.id} [${r.status}] ${r.ratio ?? "–"}x · ${r.format} · ${r.views} views · ${r.channelTitle} · ${r.title} · https://www.youtube.com/watch?v=${r.videoId}`).join("\n"));
+      }),
+  );
+
+  const isS = z.object({ workspace: z.string().trim(), id: z.string().uuid(), status: z.enum(["new", "saved", "used", "dismissed"]) });
+  server.registerTool(
+    "channel_idea_set",
+    { title: "Save, use or dismiss an idea", description: "Marks a topic idea saved (to make), used (made) or dismissed.", inputSchema: isS },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = isS.parse(args);
+        const ok = await setIdeaStatus(userId, (await ws(f.workspace)).id, f.id, f.status);
+        return ok ? text(`Idea marked ${f.status}.`) : text("No such idea in this workspace.", true);
+      }),
+  );
+
+  const trS = z.object({
+    workspace: z.string().trim(),
+    videoId: z.string().trim().regex(/^[A-Za-z0-9_-]{11}$/),
+    languages: z.array(z.string().regex(/^[a-z]{2,3}$/)).min(1).max(8).describe("Language codes, e.g. ['es','hi','ar']."),
+  });
+  server.registerTool(
+    "channel_translate_draft",
+    {
+      title: "Draft title translations",
+      description: "Drafts translations of one of the channel's videos' title and description with the free AI. Writes nothing; apply with channel_translate_apply after the owner agrees. Needs YouTube Analytics connected for the channel.",
+      inputSchema: trS,
+      annotations: { readOnlyHint: true },
+    },
+    async (args: unknown) =>
+      guard(key, "crm:read") ??
+      run(async () => {
+        const f = trS.parse(args);
+        return text(JSON.stringify(await translateDraft(userId, await ws(f.workspace), f.videoId, f.languages), null, 2));
+      }),
+  );
+
+  const taS = z.object({
+    workspace: z.string().trim(),
+    videoId: z.string().trim().regex(/^[A-Za-z0-9_-]{11}$/),
+    translations: z.record(z.string(), z.object({ title: z.string().trim().min(1).max(100), description: z.string().max(5000).default("") })),
+    confirm: z.literal(true).describe("Must be true: this changes the video on YouTube (50 quota units)."),
+  });
+  server.registerTool(
+    "channel_translate_apply",
+    {
+      title: "Write title translations to YouTube",
+      description: "Writes translated titles/descriptions onto the video on YouTube, keeping its own title, description and tags unchanged. Only with the owner's OK for that video.",
+      inputSchema: taS,
+      annotations: { destructiveHint: true },
+    },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = taS.parse(args);
+        const r = await translateApply(userId, await ws(f.workspace), f.videoId, f.translations, "mcp");
+        return text(`Written on ${r.videoId}: ${r.written.join(", ")} (video language ${r.defaultLanguage}).`);
+      }),
+  );
 }
+
 
 export const CHANNEL_TOOL_SCOPES: Record<string, "crm:read" | "crm:write"> = {
   channel_plan_get: "crm:read",
   channel_plan_set: "crm:write",
   channel_videos: "crm:read",
   channel_video_tag: "crm:write",
+  channel_ideas: "crm:read",
+  channel_idea_set: "crm:write",
+  channel_translate_draft: "crm:read",
+  channel_translate_apply: "crm:write",
 };
 
