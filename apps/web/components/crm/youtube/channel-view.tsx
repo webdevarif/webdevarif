@@ -210,7 +210,7 @@ export function ChannelAnalytics({ live }: { live: ChannelLive }) {
 
       <p className="px-1 text-[0.75rem] text-muted-foreground">
         Free public numbers from the YouTube Data API. Subscriber counts are rounded by YouTube once a channel passes 1,000.
-        Watch hours, impressions and traffic sources need the channel owner&apos;s sign-in (YouTube Analytics API) and are not shown here yet.
+        Watch time, how much of each video people watch and traffic sources come from YouTube Analytics: connect it in the Channel plan section. Impressions and click-through rate are only in YouTube Studio.
       </p>
     </div>
   );
