@@ -7,8 +7,8 @@ import { test } from "node:test";
 
 import { checkServiceFields, hintOf, packSecret, serviceInfo, SERVICES, unpackSecret } from "../lib/keys/services";
 
-test("five services, unique ids, every field has a pattern", () => {
-  assert.deepEqual(SERVICES.map((s) => s.id), ["anthropic", "gemini", "vidiq", "openrouter", "modal"]);
+test("six services, unique ids, every field has a pattern", () => {
+  assert.deepEqual(SERVICES.map((s) => s.id), ["anthropic", "gemini", "vidiq", "openrouter", "hermes", "modal"]);
   for (const s of SERVICES) for (const f of s.fields) assert.ok(f.pattern instanceof RegExp, `${s.id}.${f.name}`);
 });
 

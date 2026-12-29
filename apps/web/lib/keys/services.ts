@@ -4,7 +4,7 @@
  * from, shape checks and the hint shown after saving.
  */
 
-export type ServiceId = "anthropic" | "gemini" | "vidiq" | "openrouter" | "modal";
+export type ServiceId = "anthropic" | "gemini" | "vidiq" | "openrouter" | "modal" | "hermes";
 
 export type ServiceField = { name: string; label: string; placeholder: string; pattern: RegExp; problem: string };
 
@@ -56,6 +56,14 @@ export const SERVICES: ServiceInfo[] = [
     steps: ["Sign in at openrouter.ai.", "Settings → Keys → Create key."],
     fields: [{ name: "key", label: "API key", placeholder: "sk-or-…", pattern: /^sk-or-[A-Za-z0-9_-]{20,}$/, problem: "An OpenRouter key starts with sk-or-." }],
     envFallback: "OPENROUTER_API_KEY",
+  },
+  {
+    id: "hermes",
+    name: "Hermes server (AI agent)",
+    use: "Runs reviews and follow-ups on the server with your Claude plan; it reads and writes this CRM with its own API key.",
+    getUrl: "https://hermes.oyolloo.com",
+    steps: ["The agent runs on the Surfacly server (Dokploy app hermes-agent).", "It reaches the CRM with the API key named \"Hermes server\" (API keys page).", "Add its address here to check it from the CRM."],
+    fields: [{ name: "key", label: "Server address", placeholder: "https://hermes.oyolloo.com", pattern: /^https:\/\/[a-z0-9.-]+(:\d+)?\/?$/i, problem: "Use the server's https address, e.g. https://hermes.oyolloo.com." }],
   },
   {
     id: "modal",

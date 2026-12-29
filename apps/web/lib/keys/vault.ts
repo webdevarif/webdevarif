@@ -1,6 +1,6 @@
 import "server-only";
 
-import { deleteServiceKey, findServiceKeyRow, listServiceKeys, recordServiceKeyTest, upsertServiceKey, type ServiceKeyPublic } from "@kit/database";
+import { deleteServiceKey, findServiceKeyRow, listApiKeys, listServiceKeys, recordServiceKeyTest, upsertServiceKey, type ServiceKeyPublic } from "@kit/database";
 
 import { decryptSecret, encryptSecret, isEncryptionConfigured } from "@/lib/shopify/crypto";
 
@@ -110,7 +110,25 @@ async function testModal(v: Record<string, string>): Promise<TestResult> {
   }
 }
 
-const TESTERS: Record<ServiceId, (v: Record<string, string>) => Promise<TestResult>> = {
+/** Hermes: the server answers its health check, and its CRM API key has been used lately. */
+async function testHermes(v: Record<string, string>, userId: string): Promise<TestResult> {
+  const base = v.key!.replace(/\/+$/, "");
+  const r = await getJson(`${base}/api/health`);
+  const b = r.body as { ok?: boolean; version?: string };
+  if (r.status !== 200 || !b?.ok) return { ok: false, message: `The server did not answer (${r.status}).` };
+  const keys = (await listApiKeys(userId)).filter((k) => /hermes server/i.test(k.name) && !k.revokedAt);
+  const last = keys.map((k) => k.lastUsedAt).filter((d): d is Date => !!d).sort((a, z) => z.getTime() - a.getTime())[0];
+  const ago = last ? Math.round((Date.now() - last.getTime()) / 60000) : null;
+  if (!keys.length) return { ok: false, message: `Server up (Hermes ${b.version}), but no active "Hermes server" API key exists, so it cannot reach the CRM.`, meta: { version: b.version } };
+  return {
+    ok: true,
+    message: `Server up, Hermes ${b.version}. CRM key ${ago === null ? "not used yet" : ago < 90 ? `used ${ago} min ago` : `used ${Math.round(ago / 60)} h ago`}.`,
+    meta: { version: b.version, lastUsedAt: last?.toISOString() ?? null },
+  };
+}
+
+const TESTERS: Record<ServiceId, (v: Record<string, string>, userId: string) => Promise<TestResult>> = {
+  hermes: testHermes,
   anthropic: testAnthropic,
   gemini: testGemini,
   openrouter: testOpenRouter,
@@ -147,7 +165,7 @@ export async function testServiceKey(userId: string, service: string): Promise<T
   if (!values) throw new KeyError(`No ${info.name} key saved yet.`);
   let result: TestResult;
   try {
-    result = await TESTERS[info.id](values);
+    result = await TESTERS[info.id](values, userId);
   } catch (err) {
     result = { ok: false, message: `Could not reach ${info.name}: ${err instanceof Error ? err.message.slice(0, 160) : String(err)}` };
   }
