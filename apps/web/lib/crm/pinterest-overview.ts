@@ -3,6 +3,7 @@ import "server-only";
 import { listConnections, listWorkItems, updateConnection, type ConnectionRow, type WorkItemRow, type WorkspaceRow } from "@kit/database";
 
 import { accessFor, PinterestError } from "./pinterest";
+import { composioOf, composioProfile } from "./pinterest-composio";
 
 /**
  * A Pinterest workspace at a glance: the account (followers, monthly views,
@@ -48,6 +49,21 @@ export type PinterestOverview = {
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 async function fetchAccount(conn: ConnectionRow): Promise<PinAccount> {
+  const via = composioOf(conn);
+  if (via) {
+    const d = await composioProfile(via);
+    return {
+      username: d.username,
+      profileImage: d.profile_image ?? null,
+      followers: num(d.follower_count),
+      following: num(d.following_count),
+      monthlyViews: num(d.monthly_views),
+      pins: num(d.pin_count),
+      boards: num(d.board_count),
+      website: d.website_url || null,
+      sandbox: false,
+    };
+  }
   if (!conn.secret) throw new PinterestError("No token. Reconnect Pinterest.");
   const a = await accessFor(conn.secret, (sealed) => updateConnection(conn.id, { secret: sealed }));
   const res = await fetch(`${a.host}/v5/user_account`, { headers: { Authorization: `Bearer ${a.token}` }, signal: AbortSignal.timeout(12_000), cache: "no-store" });
@@ -109,7 +125,7 @@ export async function loadPinterestOverview(userId: string, ws: WorkspaceRow, co
   const done = cards.filter((c) => c.status === "published" || c.status === "failed").sort((a, b) => ((a.at ?? "") < (b.at ?? "") ? 1 : -1));
   const week = Date.now() + 7 * 86_400_000;
   return {
-    connection: conn ? { id: conn.id, label: conn.label, board, sandbox: (conn.config as { env?: string }).env === "sandbox" } : null,
+    connection: conn ? { id: conn.id, label: conn.label, board, sandbox: !composioOf(conn) && (conn.config as { env?: string }).env === "sandbox" } : null,
     engine: (() => {
       const e = conn ? (conn.config as { engine?: { enabled?: boolean; boardName?: string; times?: string[]; capUsd?: number } }).engine : null;
       return e ? { enabled: !!e.enabled, board: e.boardName ?? "Website Color Palettes", perDay: e.times?.length ?? 3, capUsd: e.capUsd ?? 5 } : null;

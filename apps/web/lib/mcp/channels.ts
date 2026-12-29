@@ -12,6 +12,8 @@ import { scanCompetitors, translateApply, translateDraft } from "@/lib/crm/youtu
 import { loadPinterestOverview } from "@/lib/crm/pinterest-overview";
 import { setIconFromUrl } from "@/lib/crm/workspace-icon";
 import { EngineError, engineStatus, runPaletteEngine, saveEngine } from "@/lib/pins/engine";
+import { listComposioPinterest, useComposioFor } from "@/lib/crm/pinterest-composio";
+import { ComposioError } from "@/lib/outreach/composio";
 import { parseNiches } from "@/lib/crm/channel-growth";
 import { CrmError } from "@/lib/crm/service";
 
@@ -24,7 +26,7 @@ async function run(fn: () => Promise<Text>): Promise<Text> {
   try {
     return await fn();
   } catch (err) {
-    if (err instanceof CrmError || err instanceof EngineError) return text(err.message, true);
+    if (err instanceof CrmError || err instanceof EngineError || err instanceof ComposioError) return text(err.message, true);
     if (err instanceof z.ZodError) return text(err.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "), true);
     throw err;
   }
@@ -307,6 +309,28 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
         return text(`Made ${r.made}, failed ${r.failed}, spent $${r.spentUsd}.${r.skipped ? ` ${r.skipped}` : ""}${r.errors.length ? ` Errors: ${r.errors.slice(0, 3).join(" | ")}` : ""}`);
       }),
   );
+
+  const ucS = z.object({ workspace: z.string().trim(), username: z.string().trim().optional().describe("Pinterest username of an account connected in Composio. Leave empty to list them.") });
+  server.registerTool(
+    "pinterest_use_composio",
+    {
+      title: "Post this workspace's pins through Composio",
+      description: "Our Pinterest app is on Trial (pins visible only to the owner). This routes the workspace's Pinterest connection through the owner's Composio account with that username, so pins post publicly and the account numbers are real. Without a username it lists the Composio Pinterest accounts.",
+      inputSchema: ucS,
+    },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = ucS.parse(args);
+        if (!f.username) {
+          const list = await listComposioPinterest();
+          return text(list.length ? `Composio Pinterest accounts: ${list.map((a) => "@" + a.username).join(", ")}.` : "No active Pinterest account in Composio.");
+        }
+        const c = await pinConn(f.workspace);
+        const r = await useComposioFor(c, f.username);
+        return text(`${f.workspace} now posts to Pinterest through Composio as @${r.username}; ordinary posts go to "${r.boardName ?? "–"}", the pin engine posts to its own board on that account.`);
+      }),
+  );
 }
 
 
@@ -324,5 +348,6 @@ export const CHANNEL_TOOL_SCOPES: Record<string, "crm:read" | "crm:write"> = {
   pin_engine_setup: "crm:write",
   pin_engine_status: "crm:read",
   pin_engine_run: "crm:write",
+  pinterest_use_composio: "crm:write",
 };
 

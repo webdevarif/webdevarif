@@ -7,6 +7,7 @@ import { createWorkItem, findWorkspace, listWorkItems, logActivity, updateConnec
 import { env } from "@kit/shared/env";
 
 import { pinterestAccess } from "@/lib/crm/connections";
+import { composioBoards, composioCreateBoard, composioOf } from "@/lib/crm/pinterest-composio";
 import { buildPostImageKey, isR2Configured, putObject } from "@/lib/storage/r2";
 
 import { renderPalettePin } from "./palette-pin";
@@ -153,9 +154,18 @@ function decode(bytes: Uint8Array, contentType: string): { data: Uint8Array; wid
   throw new EngineError(`Cannot read ${contentType} photos.`);
 }
 
+const BOARD_DESCRIPTION = "Website color palettes and font pairings for small business websites, brand kits and Shopify stores.";
+
 /** The engine's board: found by name, else created. */
 async function ensureBoard(conn: ConnectionRow, cfg: EngineConfig): Promise<string> {
   if (cfg.boardId) return cfg.boardId;
+  const via = composioOf(conn);
+  if (via) {
+    const found = (await composioBoards(via)).find((b) => b.name.trim().toLowerCase() === cfg.boardName.trim().toLowerCase());
+    const id = found?.id ?? (await composioCreateBoard(via, cfg.boardName, BOARD_DESCRIPTION));
+    await saveEngine(conn, { boardId: id });
+    return id;
+  }
   const a = await pinterestAccess(conn);
   const list = (await fetch(`${a.host}/v5/boards?page_size=100`, { headers: { Authorization: `Bearer ${a.token}` }, signal: AbortSignal.timeout(15_000) }).then((r) => r.json())) as {
     items?: { id: string; name: string }[];
@@ -165,7 +175,7 @@ async function ensureBoard(conn: ConnectionRow, cfg: EngineConfig): Promise<stri
     const res = await fetch(`${a.host}/v5/boards`, {
       method: "POST",
       headers: { Authorization: `Bearer ${a.token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ name: cfg.boardName, description: "Website color palettes and font pairings for small business websites, brand kits and Shopify stores.", privacy: "PUBLIC" }),
+      body: JSON.stringify({ name: cfg.boardName, description: BOARD_DESCRIPTION, privacy: "PUBLIC" }),
       signal: AbortSignal.timeout(15_000),
     });
     const b = (await res.json().catch(() => ({}))) as { id?: string; message?: string };

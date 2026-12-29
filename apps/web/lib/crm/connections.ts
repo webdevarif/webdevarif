@@ -39,6 +39,7 @@ import { clearPending as clearSocialPending, readPending as readSocialPending } 
 import { env } from "@kit/shared/env";
 import { resolveChannel, YoutubeError } from "./youtube";
 import { publicOrigin } from "./pinterest";
+import { composioCreatePin, composioOf } from "./pinterest-composio";
 import { ComposioError, createGmailConnectLink, listGmailAccounts } from "@/lib/outreach/composio";
 import { SmtpError, smtpConfigFrom, verifySmtp } from "@/lib/outreach/smtp";
 
@@ -690,6 +691,28 @@ async function publishTo(conn: ConnectionRow, payload: Record<string, unknown>):
     }
     case "pinterest": {
       if (!imageUrl && !stored) throw new ChannelError("A pin needs an image.");
+      const via = composioOf(conn);
+      if (via) {
+        // Composio's Pinterest app posts publicly while ours is on Trial.
+        const engine = (conn.config as { engine?: { boardId?: string | null } }).engine;
+        const boardId = payload.engine ? (engine?.boardId ?? via.boardId) : via.boardId;
+        if (!boardId) throw new ChannelError("No board picked for this Pinterest account. Run pinterest_use_composio again.");
+        try {
+          const r = await composioCreatePin(via, {
+            boardId,
+            title: typeof payload.title === "string" ? payload.title : undefined,
+            description: text,
+            link: link || undefined,
+            altText: typeof payload.altText === "string" ? payload.altText : undefined,
+            image: stored ? { contentType: stored.contentType, base64: Buffer.from(stored.body).toString("base64") } : { url: imageUrl ?? "" },
+            aiModified: !!payload.engine,
+          });
+          return { externalId: r.id, url: r.url };
+        } catch (err) {
+          if (err instanceof ComposioError) throw new ChannelError(`Pinterest via Composio: ${err.message}`);
+          throw err;
+        }
+      }
       const a = await pinterestAccess(conn);
       const { data } = await call<{ id: string }>(`${a.host}/v5/pins`, {
         method: "POST",
