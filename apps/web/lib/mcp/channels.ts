@@ -18,6 +18,8 @@ import { ComposioError } from "@/lib/outreach/composio";
 import { parseNiches } from "@/lib/crm/channel-growth";
 import { CrmError } from "@/lib/crm/service";
 import { probeYoutubeUpload, publishItemToYoutube } from "@/lib/crm/youtube-publish";
+import { signMediaLink } from "@/lib/storage/media-link";
+import { findWorkItem } from "@kit/database";
 
 /** YouTube channel plans over MCP: profile, micro-niche tags, the weekly verdict. */
 
@@ -438,6 +440,22 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
         return text(`Uploaded https://youtu.be/${r.videoId}: status ${JSON.stringify(r.status)}; captions ${r.captions}; thumbnail ${r.thumbnail}.`);
       }),
   );
+  const muS = z.object({ item: z.string().uuid(), kind: z.enum(["video", "cover"]).default("video") });
+  server.registerTool(
+    "item_media_url",
+    { title: "Link to an item's film or cover", description: "A one-hour download link to the item's finished film (or cover), for reviewers on any machine. Read-only.", inputSchema: muS, annotations: { readOnlyHint: true } },
+    async (args: unknown) =>
+      guard(key, "crm:read") ??
+      run(async () => {
+        const f = muS.parse(args);
+        const it = await findWorkItem(userId, f.item);
+        const media = (it?.payload as { media?: { videoKey?: string; coverKey?: string; durationS?: number } } | null)?.media;
+        if (!it || !(f.kind === "cover" ? media?.coverKey : media?.videoKey)) return text("This item has no such file.", true);
+        const { exp, sig } = signMediaLink(it.id, f.kind);
+        const base = process.env.NEXT_PUBLIC_APP_URL || "https://webdevarif.com";
+        return text(`${base}/api/crm/item-media?item=${it.id}&kind=${f.kind}&exp=${exp}&sig=${sig}\nValid 1 hour.${media?.durationS ? ` Film ${media.durationS} s.` : ""}`);
+      }),
+  );
   const ybS = z.object({ workspace: z.string().trim(), clipKey: z.string().trim().describe("R2 key of a test clip under production/<user>/probe/."), keep: z.boolean().default(false) });
   server.registerTool(
     "youtube_upload_probe",
@@ -488,5 +506,6 @@ export const CHANNEL_TOOL_SCOPES: Record<string, "crm:read" | "crm:write"> = {
   service_key_remove: "crm:write",
   youtube_publish: "crm:write",
   youtube_upload_probe: "crm:write",
+  item_media_url: "crm:read",
 };
 

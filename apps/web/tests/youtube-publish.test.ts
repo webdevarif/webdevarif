@@ -37,3 +37,14 @@ test("publish gate: unfinished earlier steps block", () => {
   const s = steps("arif"); s[0] = step("R11", 11, "argus", false);
   assert.match(publishBlocker(item, s, input, now)!, /Earlier steps are not finished: R11/);
 });
+
+import { signMediaLink, verifyMediaLink } from "../lib/storage/media-link";
+test("media links: valid until expiry, bound to item and kind", () => {
+  const S = "k".repeat(40); const t = Date.parse("2026-12-30T00:00:00Z");
+  const { exp, sig } = signMediaLink("item-1", "video", 3600, t, S);
+  assert.equal(verifyMediaLink("item-1", "video", String(exp), sig, t + 1000, S), true);
+  assert.equal(verifyMediaLink("item-2", "video", String(exp), sig, t + 1000, S), false);
+  assert.equal(verifyMediaLink("item-1", "cover", String(exp), sig, t + 1000, S), false);
+  assert.equal(verifyMediaLink("item-1", "video", String(exp), sig, t + 3_700_000, S), false);
+  assert.equal(verifyMediaLink("item-1", "video", String(exp), sig + "x", t, S), false);
+});

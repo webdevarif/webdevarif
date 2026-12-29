@@ -192,6 +192,13 @@ export async function findWorkItem(userId: string, id: string): Promise<WorkItem
   return row ?? null;
 }
 
+/** Only for signed agent media links (the signature already names the item). */
+export async function findWorkItemAnyUser(id: string): Promise<WorkItemRow | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const [row] = await db.select().from(workItems).where(eq(workItems.id, id)).limit(1);
+  return row ?? null;
+}
+
 export async function createWorkItem(input: NewWorkItemRow): Promise<WorkItemRow> {
   const [row] = await db.insert(workItems).values(input).returning();
   if (!row) throw new Error("work item insert returned no row");
