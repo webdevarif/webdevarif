@@ -20,6 +20,7 @@ import { CrmError } from "@/lib/crm/service";
 import { nextSlotFor, probeYoutubeUpload, publishItemToYoutube, rescheduleYoutube } from "@/lib/crm/youtube-publish";
 import { probeFacebookReel, publishItemToFacebook } from "@/lib/crm/facebook-publish";
 import { signMediaLink } from "@/lib/storage/media-link";
+import { productionSummary } from "@/lib/crm/production-summary";
 import { findWorkItem } from "@kit/database";
 
 /** YouTube channel plans over MCP: profile, micro-niche tags, the weekly verdict. */
@@ -44,6 +45,24 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
     if (!w) throw new CrmError(`No workspace "${ref}".`);
     return w;
   };
+
+  const psS = z.object({ workspace: z.string().trim().describe("Channel workspace slug, name or id.") });
+  server.registerTool(
+    "production_summary",
+    {
+      title: "A channel's production line in numbers",
+      description:
+        "The Production tab as JSON: posting plan, this week and month done/target (scheduled or live), videos waiting for the owner (and the oldest wait in days), being made, failed, queued, next upload, scheduled in the next 3 days, YouTube videos past their time but not public, and open alerts.",
+      inputSchema: psS,
+    },
+    async (args: unknown) =>
+      guard(key, "crm:read") ??
+      run(async () => {
+        const w = await findWorkspace(userId, psS.parse(args).workspace);
+        if (!w) return text("No such workspace.", true);
+        return text(JSON.stringify(await productionSummary(userId, w)));
+      }),
+  );
 
   const gS = z.object({ workspace: z.string().trim().describe("Channel workspace slug, name or id.") });
   server.registerTool(
@@ -574,6 +593,7 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
 
 
 export const CHANNEL_TOOL_SCOPES: Record<string, "crm:read" | "crm:write"> = {
+  production_summary: "crm:read",
   channel_plan_get: "crm:read",
   channel_plan_set: "crm:write",
   channel_videos: "crm:read",
