@@ -277,12 +277,25 @@ export function ProductionView({ p, now = new Date() }: { p: Production; now?: D
       ) : null}
 
       {p.by.waiting.length ? (
-        <Section title="Waiting for you" count={p.by.waiting.length} tone="sky" hint="Watch, then approve. It is scheduled on its own after that.">
+        <Section title="Waiting for you" count={p.by.waiting.length} tone="sky" hint="Watch, then approve. It is scheduled on its own after that. Soonest first.">
           <ul>
-            {p.by.waiting.map((e) => (
+            {p.by.waiting.slice(0, 3).map((e) => (
               <WaitingCard key={e.item.id} e={e} now={now} />
             ))}
           </ul>
+          {p.by.waiting.length > 3 ? (
+            <details className="group border-t border-[var(--crm-line)]">
+              <summary className="cursor-pointer list-none px-4 py-2.5 text-[0.8125rem] font-medium text-[var(--crm-ink-2)] hover:bg-[#fafaf8] [&::-webkit-details-marker]:hidden">
+                <span className="group-open:hidden">Show {p.by.waiting.length - 3} more waiting</span>
+                <span className="hidden group-open:inline">Show fewer</span>
+              </summary>
+              <ul>
+                {p.by.waiting.slice(3).map((e) => (
+                  <WaitingCard key={e.item.id} e={e} now={now} />
+                ))}
+              </ul>
+            </details>
+          ) : null}
         </Section>
       ) : null}
 

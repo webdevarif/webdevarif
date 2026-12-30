@@ -112,7 +112,7 @@ export function Film({ item, m }: { item: WorkItemRow; m: Media }) {
     <figure className={cn("shrink-0", m.vertical === false ? "w-full sm:w-[320px]" : "w-[168px]")}>
       <video
         controls
-        preload="metadata"
+        preload={m.coverKey ? "none" : "metadata"}
         playsInline
         src={`${src}&kind=video`}
         poster={m.coverKey ? `${src}&kind=cover` : undefined}
