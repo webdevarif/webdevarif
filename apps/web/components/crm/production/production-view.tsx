@@ -10,6 +10,8 @@ import { dhakaWeek } from "@/lib/crm/youtube-slots";
 import { cn } from "@kit/ui/lib/utils";
 
 import { StepsSheet } from "./steps-sheet";
+import { MoveControls } from "./move-controls";
+import { dhakaIso } from "@/lib/crm/youtube-slots";
 
 /**
  * A channel's production line on one screen, in the order the owner acts on
@@ -83,6 +85,7 @@ function Steps({ e, now }: { e: ProductionEntry; now: Date }) {
           <Film item={e.item} m={m} />
         </div>
       ) : null}
+      {e.item.status !== "done" && e.stage !== "live" ? <MoveControls itemId={e.item.id} at={e.item.scheduledAt ? dhakaIso(e.item.scheduledAt.getTime()) : null} /> : null}
       <Pipeline itemId={e.item.id} steps={e.steps} now={now} />
     </div>
   );

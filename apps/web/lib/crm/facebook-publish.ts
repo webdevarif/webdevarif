@@ -113,6 +113,39 @@ async function reelStatus(id: string, token: string): Promise<Record<string, unk
   return { ...(r.body.status ?? {}), published: r.body.published, scheduled_publish_time: r.body.scheduled_publish_time, http: r.status };
 }
 
+async function setReelTime(id: string, token: string, at: number): Promise<Record<string, unknown>> {
+  const r = await fbJson<{ success?: boolean }>(`${GRAPH}/${id}`, {
+    method: "POST",
+    body: new URLSearchParams({ scheduled_publish_time: String(Math.floor(at / 1000)), published: "false", access_token: token }),
+  });
+  if (r.status >= 300 || r.body.success === false) throw new CrmError(`Facebook refused the new time: ${fbErr(r.body, r.status)}`);
+  const back = await reelStatus(id, token);
+  const got = Number(back.scheduled_publish_time) * 1000;
+  if (!Number.isFinite(got) || Math.abs(got - at) > 90_000) throw new CrmError(`Facebook kept the old time (it reads ${Number.isFinite(got) ? new Date(got).toISOString().slice(0, 16) + "Z" : "no time"}).`);
+  return back;
+}
+
+/** Moves a reel that is still waiting for its time on the Page; reads the time back, because Meta may keep the old one silently. */
+export async function rescheduleFacebook(userId: string, itemId: string, publishAtIn: string): Promise<{ videoId: string; from: string; to: string }> {
+  const item = await findWorkItem(userId, itemId);
+  if (!item?.workspaceId) throw new CrmError("No item with that id (or it has no workspace).");
+  const p = (item.payload ?? {}) as Payload;
+  const f = p.facebook;
+  if (!f?.videoId) throw new CrmError("This item was not put on Facebook by API, so there is nothing to move.");
+  const at = Date.parse(publishAtIn);
+  if (!Number.isFinite(at)) throw new CrmError("publishAt is not a valid date-time.");
+  if (at - Date.now() < MIN_LEAD_MS) throw new CrmError("Facebook needs the new time at least 15 minutes ahead.");
+  if (at - Date.now() > MAX_LEAD_MS) throw new CrmError("Facebook takes a time at most 28 days ahead.");
+  const { token } = await pageOf(userId, item.workspaceId);
+  const cur = await reelStatus(f.videoId, token);
+  if (cur.published === true) throw new CrmError("Not moved: the reel is already public on Facebook.");
+  const back = await setReelTime(f.videoId, token, at);
+  const rec: FacebookRecord = { ...f, publishAt: new Date(at).toISOString(), status: back };
+  await updateWorkItem(userId, itemId, { payload: { ...p, facebook: rec } });
+  await logActivity({ userId, workspaceId: item.workspaceId, itemId, kind: "note", summary: `Facebook API: moved reel "${shortTitle(item.title).slice(0, 60)}" from ${f.publishAt.slice(0, 16)}Z to ${rec.publishAt.slice(0, 16)}Z`, source: "mcp" });
+  return { videoId: f.videoId, from: f.publishAt, to: rec.publishAt };
+}
+
 async function setCover(id: string, token: string, coverKey: string): Promise<true | string> {
   const o = await getObject(coverKey);
   if (!o) return "cover file missing";
@@ -177,7 +210,7 @@ async function mirrorFacebookItem(userId: string, workspaceId: string, title: st
  * One-off check of the Facebook path: uploads a test clip as a reel scheduled
  * 27 days ahead (never public), reads its status, then deletes it.
  */
-export async function probeFacebookReel(userId: string, workspaceId: string, clipKey: string): Promise<{ videoId: string; status: Record<string, unknown>; deleted: boolean }> {
+export async function probeFacebookReel(userId: string, workspaceId: string, clipKey: string, moveTest = false): Promise<{ videoId: string; status: Record<string, unknown>; deleted: boolean }> {
   if (!clipKey.startsWith(`production/${userId}/probe/`)) throw new CrmError("The probe clip must be under production/<your id>/probe/.");
   const clip = await getObject(clipKey);
   if (!clip) throw new CrmError("Probe clip not found.");
@@ -190,7 +223,11 @@ export async function probeFacebookReel(userId: string, workspaceId: string, cli
     is_ai_generated: "true",
   });
   await new Promise((r) => setTimeout(r, 4000));
-  const status = await reelStatus(id, token).catch(() => ({}));
+  let status: Record<string, unknown> = await reelStatus(id, token).catch(() => ({}));
+  if (moveTest) {
+    // The Move button's path: a scheduled reel to a new time, read back.
+    status = { ...status, move: await setReelTime(id, token, Date.now() + 26 * 86_400_000).then(() => "ok", (e: unknown) => (e instanceof Error ? e.message : "failed")) };
+  }
   const d = await fbJson<{ success?: boolean }>(`${GRAPH}/${id}?access_token=${encodeURIComponent(token)}`, { method: "DELETE" }, 20_000).catch(() => null);
   const deleted = !!d && d.status < 300 && d.body.success !== false;
   await logActivity({ userId, workspaceId, kind: "note", summary: `Facebook API probe: test reel ${id} scheduled 27 days ahead${deleted ? ", deleted" : ", NOT deleted"}`, source: "mcp" });

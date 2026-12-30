@@ -99,7 +99,7 @@ async function channelToken(userId: string, workspaceId: string): Promise<{ toke
 }
 
 /** Every video on this channel's calendar (open or done, not dropped): YouTube publish time, else the scheduled time. */
-async function takenSlots(userId: string, workspaceId: string): Promise<Slotted[]> {
+export async function takenSlots(userId: string, workspaceId: string): Promise<Slotted[]> {
   const rows = await listWorkItems(userId, { workspaceId, kind: "video" });
   return rows
     // YouTube only: the same video on the Facebook Page the same day is not a second upload.
@@ -211,7 +211,7 @@ export async function publishItemToYoutube(userId: string, itemId: string, input
  * and waiting (not public, more than 10 minutes before its current time); the
  * new time must be a free slot. Changes nothing else on the video.
  */
-export async function rescheduleYoutube(userId: string, itemId: string, publishAtIn: string): Promise<{ videoId: string; from: string; to: string }> {
+export async function rescheduleYoutube(userId: string, itemId: string, publishAtIn: string, opts: { manual?: boolean } = {}): Promise<{ videoId: string; from: string; to: string }> {
   const item = await findWorkItem(userId, itemId);
   if (!item?.workspaceId) throw new CrmError("No item with that id (or it has no workspace).");
   const p = (item.payload ?? {}) as ItemPayload;
@@ -221,7 +221,7 @@ export async function rescheduleYoutube(userId: string, itemId: string, publishA
   if (!Number.isFinite(at)) throw new CrmError("publishAt is not a valid date-time.");
   if (at - Date.now() < MIN_LEAD_MS) throw new CrmError("publishAt must be at least 15 minutes from now.");
   if (at - Date.now() > MAX_LEAD_MS) throw new CrmError("publishAt must be within 60 days.");
-  await assertFreeSlot(userId, item, at);
+  if (!opts.manual) await assertFreeSlot(userId, item, at);
   const { token } = await channelToken(userId, item.workspaceId);
   const cur = await videoStatus(token, y.videoId);
   const curAt = typeof cur.publishAt === "string" ? Date.parse(cur.publishAt) : NaN;

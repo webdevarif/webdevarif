@@ -132,3 +132,11 @@ test("slots: a 7 reels + 1 long plan lets the long video share a day with one re
   assert.match(slotProblem(reelSat, "x", sat, true, plan)!, /already has a reel/); // never two reels
   assert.match(slotProblem(reelSat, "x", sat, false)!, /one upload a day/); // 3 + 1 plan: still one a day
 });
+
+import { manualSlotProblem } from "../lib/crm/youtube-slots";
+test("manual move: the owner's time wins over the day rule; only uploads within an hour clash", () => {
+  const taken = [{ id: "a", at: D("2027-01-09T20:00:00+06:00"), reel: false }, { id: "b", at: D("2027-01-09T23:00:00+06:00"), reel: true }];
+  assert.equal(manualSlotProblem(taken, ["x"], D("2027-01-09T21:30:00+06:00")), null); // third upload that day, 90 min apart
+  assert.match(manualSlotProblem(taken, ["x"], D("2027-01-09T22:30:00+06:00"))!, /within an hour/);
+  assert.equal(manualSlotProblem(taken, ["x", "b"], D("2027-01-09T22:30:00+06:00")), null); // swap partner ignored
+});

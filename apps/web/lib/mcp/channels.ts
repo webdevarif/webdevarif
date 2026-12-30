@@ -589,7 +589,7 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
       }),
   );
 
-  const fbpS = z.object({ workspace: z.string().trim(), clipKey: z.string().trim().describe("R2 key of a test clip under production/<user>/probe/.") });
+  const fbpS = z.object({ workspace: z.string().trim(), clipKey: z.string().trim().describe("R2 key of a test clip under production/<user>/probe/."), moveTest: z.boolean().default(false).describe("Also move the scheduled test reel to a new time (the Move button's path).") });
   server.registerTool(
     "facebook_reel_probe",
     { title: "Test the Facebook Reels path", description: "Uploads a short test clip to the workspace's Facebook Page as a reel scheduled 27 days ahead (never public), reads its status, then deletes it.", inputSchema: fbpS },
@@ -599,7 +599,7 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
         const f = fbpS.parse(args);
         const w = await findWorkspace(userId, f.workspace);
         if (!w) return text(`No workspace "${f.workspace}".`, true);
-        const r = await probeFacebookReel(userId, w.id, f.clipKey);
+        const r = await probeFacebookReel(userId, w.id, f.clipKey, f.moveTest);
         return text(`Probe reel ${r.videoId}: status ${JSON.stringify(r.status)}; deleted ${r.deleted}.`);
       }),
   );

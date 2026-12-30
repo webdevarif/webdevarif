@@ -6,6 +6,7 @@ import { findWorkItem, listSteps } from "@kit/database";
 
 import { requireUser } from "@/lib/auth/session";
 import { CrmError, tickStep } from "@/lib/crm/service";
+import { moveVideo, swapCandidates, swapVideos } from "@/lib/crm/move-video";
 
 type Result = { ok: boolean; message: string };
 
@@ -46,4 +47,36 @@ export async function requestChangesAction(itemId: string, stepKey: string, comm
     if (err instanceof CrmError) return { ok: false, message: err.message };
     throw err;
   }
+}
+
+/** The owner moves a video (Dhaka day + time); a video already uploaded moves on YouTube and Facebook too. */
+export async function moveVideoAction(itemId: string, day: string, time: string): Promise<Result> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^\d{2}:\d{2}$/.test(time)) return { ok: false, message: "Pick a day and a time." };
+  try {
+    const user = await requireUser();
+    const r = await moveVideo(user.id, itemId, `${day}T${time}:00+06:00`);
+    revalidatePath("/dashboard", "layout");
+    return { ok: !r.facebook?.startsWith("not"), message: `Moved to ${r.to.slice(0, 16).replace("T", " ")}.${r.youtube ? " YouTube moved too." : ""}${r.facebook ? ` Facebook ${r.facebook}.` : ""}` };
+  } catch (err) {
+    if (err instanceof CrmError) return { ok: false, message: err.message };
+    throw err;
+  }
+}
+
+export async function swapVideoAction(itemId: string, otherId: string): Promise<Result> {
+  try {
+    const user = await requireUser();
+    const [a, b] = await swapVideos(user.id, itemId, otherId);
+    revalidatePath("/dashboard", "layout");
+    const fbBad = [a, b].some((x) => x.facebook?.startsWith("not"));
+    return { ok: !fbBad, message: `Swapped: this one now ${a.to.slice(5, 16).replace("T", " ")}, "${b.title.slice(0, 40)}" now ${b.to.slice(5, 16).replace("T", " ")}.${fbBad ? " Facebook kept one of the old times." : ""}` };
+  } catch (err) {
+    if (err instanceof CrmError) return { ok: false, message: err.message };
+    throw err;
+  }
+}
+
+export async function swapCandidatesAction(itemId: string): Promise<{ id: string; title: string; at: string }[]> {
+  const user = await requireUser();
+  return swapCandidates(user.id, itemId);
 }

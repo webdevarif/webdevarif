@@ -40,6 +40,14 @@ export function slotProblem(taken: Slotted[], selfId: string, at: number, reel: 
   return null;
 }
 
+/** The owner's own move (Move / Swap in the CRM): his choice wins over the plan's day and week limits;
+ * only two uploads of this channel closer than an hour apart are refused. */
+export const MANUAL_GAP_MS = 60 * 60_000;
+export function manualSlotProblem(taken: Slotted[], ignore: string[], at: number): string | null {
+  const near = taken.find((t) => !ignore.includes(t.id) && Math.abs(t.at - at) < MANUAL_GAP_MS);
+  return near ? `Another upload is within an hour of that time${near.title ? ` (${near.title.slice(0, 60)})` : ""}; pick a time at least an hour apart.` : null;
+}
+
 /** First free day at hh:mm Dhaka, at least 2 hours ahead, within `days`. Returns ms or null. */
 export function nextFreeSlot(taken: Slotted[], selfId: string, reel: boolean, now = Date.now(), hh = 22, mm = 30, days = 60, rules?: SlotRules): number | null {
   const today = new Date(now + TZ_MS);
