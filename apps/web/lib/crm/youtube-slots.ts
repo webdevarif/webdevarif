@@ -1,0 +1,50 @@
+/**
+ * Publish-time rules for a channel, kept in code so agents running at the same
+ * time cannot double-book a day (owner's rule: one upload a day, at most 3 reels
+ * and 1 long video a week; weeks run Monday to Sunday, Dhaka time).
+ * Pure: the caller passes what is already on the calendar.
+ */
+
+export type Slotted = { id: string; at: number; reel: boolean; title?: string };
+
+const TZ_MS = 6 * 3_600_000; // Asia/Dhaka, no DST
+export const REELS_PER_WEEK = 3;
+export const LONGS_PER_WEEK = 1;
+export const SLOT_MIN_LEAD_MS = 2 * 3_600_000;
+
+export const dhakaDay = (ms: number) => new Date(ms + TZ_MS).toISOString().slice(0, 10);
+export function dhakaWeek(ms: number): string {
+  const d = new Date(ms + TZ_MS);
+  const back = (d.getUTCDay() + 6) % 7;
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - back)).toISOString().slice(0, 10);
+}
+
+/** A reel/short is an auto_reel item or one whose title says Short/Reel. */
+export const isReelItem = (it: { template: string | null; title: string }) => it.template === "auto_reel" || /\b(short|reel)s?\b/i.test(it.title);
+
+/** Why `at` is not a free slot for item `selfId`, or null. */
+export function slotProblem(taken: Slotted[], selfId: string, at: number, reel: boolean): string | null {
+  const others = taken.filter((t) => t.id !== selfId);
+  const day = dhakaDay(at);
+  const same = others.find((t) => dhakaDay(t.at) === day);
+  if (same) return `${day} already has a video on this channel${same.title ? ` (${same.title.slice(0, 60)})` : ""}; one upload a day.`;
+  const week = dhakaWeek(at);
+  const n = others.filter((t) => t.reel === reel && dhakaWeek(t.at) === week).length;
+  const cap = reel ? REELS_PER_WEEK : LONGS_PER_WEEK;
+  if (n >= cap) return `The week of ${week} already has ${n} ${reel ? "reels" : "long videos"}; the limit is ${cap}.`;
+  return null;
+}
+
+/** First free day at hh:mm Dhaka, at least 2 hours ahead, within `days`. Returns ms or null. */
+export function nextFreeSlot(taken: Slotted[], selfId: string, reel: boolean, now = Date.now(), hh = 22, mm = 30, days = 60): number | null {
+  const today = new Date(now + TZ_MS);
+  for (let i = 0; i <= days; i++) {
+    const at = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + i, hh, mm) - TZ_MS;
+    if (at - now < SLOT_MIN_LEAD_MS) continue;
+    if (!slotProblem(taken, selfId, at, reel)) return at;
+  }
+  return null;
+}
+
+/** ISO with the Dhaka offset, e.g. 2027-01-03T22:30:00+06:00. */
+export const dhakaIso = (ms: number) => `${new Date(ms + TZ_MS).toISOString().slice(0, 19)}+06:00`;

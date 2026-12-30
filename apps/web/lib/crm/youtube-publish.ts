@@ -1,12 +1,13 @@
 import "server-only";
 
-import { findWorkItem, findWorkspace, listConnections, listSteps, logActivity, updateWorkItem, type WorkItemStepRow } from "@kit/database";
+import { findWorkItem, findWorkspace, listConnections, listSteps, listWorkItems, logActivity, updateWorkItem, type WorkItemRow, type WorkItemStepRow } from "@kit/database";
 
 import { getObject, ownsProductionKey } from "@/lib/storage/r2";
 
 import { accessTokenFor, openGrant } from "./google";
 import { CrmError, tickStep } from "./service";
 import { analyticsLink } from "./youtube-analytics";
+import { dhakaIso, isReelItem, nextFreeSlot, slotProblem, type Slotted } from "./youtube-slots";
 
 /**
  * Publish a finished, owner-approved film to its workspace's own YouTube
@@ -90,6 +91,34 @@ async function channelToken(userId: string, workspaceId: string): Promise<{ toke
   return { token: await accessTokenFor(g), channel: link.channelTitle };
 }
 
+/** Every video on this channel's calendar (open or done, not dropped): YouTube publish time, else the scheduled time. */
+async function takenSlots(userId: string, workspaceId: string): Promise<Slotted[]> {
+  const rows = await listWorkItems(userId, { workspaceId, kind: "video" });
+  return rows
+    .filter((r) => r.status !== "dropped")
+    .map((r) => {
+      const y = (r.payload as ItemPayload | null)?.youtube?.publishAt;
+      const at = y ? Date.parse(y) : r.scheduledAt ? r.scheduledAt.getTime() : NaN;
+      return { id: r.id, at, reel: isReelItem(r), title: r.title };
+    })
+    .filter((t) => Number.isFinite(t.at));
+}
+
+/** The next free publish time for this item (22:30 Dhaka, one upload a day, 3 reels + 1 long a week). */
+export async function nextSlotFor(userId: string, itemId: string): Promise<{ at: string; reel: boolean }> {
+  const item = await findWorkItem(userId, itemId);
+  if (!item?.workspaceId) throw new CrmError("No item with that id (or it has no workspace).");
+  const reel = isReelItem(item);
+  const at = nextFreeSlot(await takenSlots(userId, item.workspaceId), item.id, reel);
+  if (at === null) throw new CrmError("No free slot in the next 60 days.");
+  return { at: dhakaIso(at), reel };
+}
+
+async function assertFreeSlot(userId: string, item: WorkItemRow, at: number) {
+  const clash = slotProblem(await takenSlots(userId, item.workspaceId!), item.id, at, isReelItem(item));
+  if (clash) throw new CrmError(`Not scheduled: ${clash} Ask youtube_next_slot for a free time.`);
+}
+
 /** Resumable upload of bytes as a video; returns the created video resource. */
 async function uploadVideo(token: string, bytes: Uint8Array, meta: object): Promise<{ id: string; status: Record<string, unknown> }> {
   const init = await ytJson<unknown>(`${UPLOAD_API}/videos?uploadType=resumable&part=snippet,status`, token, {
@@ -133,6 +162,7 @@ export async function publishItemToYoutube(userId: string, itemId: string, input
   const videoKey = p.media!.videoKey!;
   if (!ownsProductionKey(userId, videoKey)) throw new CrmError("The film is not in this account's storage.");
   if (!item.workspaceId) throw new CrmError("The item has no workspace (channel).");
+  await assertFreeSlot(userId, item, Date.parse(input.publishAt));
   const { token } = await channelToken(userId, item.workspaceId);
   const film = await getObject(videoKey);
   if (!film) throw new CrmError("The film file is gone from storage.");
@@ -144,7 +174,8 @@ export async function publishItemToYoutube(userId: string, itemId: string, input
   });
   // Record the upload before the optional extras, so a retry can never upload twice.
   const rec: YoutubeRecord = { videoId: v.id, publishAt, uploadedAt: new Date().toISOString(), captions: false, thumbnail: false, status: v.status };
-  await updateWorkItem(userId, itemId, { payload: { ...p, youtube: rec } });
+  // The calendar date and the video id (the "went public" check reads externalId) go on the item too.
+  await updateWorkItem(userId, itemId, { payload: { ...p, youtube: rec }, scheduledAt: new Date(publishAt), externalId: v.id, externalUrl: `https://youtu.be/${v.id}` });
   rec.captions = input.captionsSrt ? await addCaptions(token, v.id, input.captionsSrt, lang) : false;
   rec.thumbnail = p.media?.coverKey ? await setThumbnail(token, v.id, p.media.coverKey) : false;
   rec.status = await videoStatus(token, v.id).catch(() => v.status);
@@ -158,6 +189,44 @@ export async function publishItemToYoutube(userId: string, itemId: string, input
   }, by);
   await logActivity({ userId, workspaceId: item.workspaceId, itemId, kind: "note", summary: `YouTube API: "${input.title.slice(0, 60)}" uploaded private, goes public ${publishAt.slice(0, 16)}Z`, source: "mcp" });
   return rec;
+}
+
+/**
+ * Move an API-scheduled video to another time. Only while it is still private
+ * and waiting (not public, more than 10 minutes before its current time); the
+ * new time must be a free slot. Changes nothing else on the video.
+ */
+export async function rescheduleYoutube(userId: string, itemId: string, publishAtIn: string): Promise<{ videoId: string; from: string; to: string }> {
+  const item = await findWorkItem(userId, itemId);
+  if (!item?.workspaceId) throw new CrmError("No item with that id (or it has no workspace).");
+  const p = (item.payload ?? {}) as ItemPayload;
+  const y = p.youtube;
+  if (!y?.videoId) throw new CrmError("This item was not uploaded by API, so there is nothing to move.");
+  const at = Date.parse(publishAtIn);
+  if (!Number.isFinite(at)) throw new CrmError("publishAt is not a valid date-time.");
+  if (at - Date.now() < MIN_LEAD_MS) throw new CrmError("publishAt must be at least 15 minutes from now.");
+  if (at - Date.now() > MAX_LEAD_MS) throw new CrmError("publishAt must be within 60 days.");
+  await assertFreeSlot(userId, item, at);
+  const { token } = await channelToken(userId, item.workspaceId);
+  const cur = await videoStatus(token, y.videoId);
+  const curAt = typeof cur.publishAt === "string" ? Date.parse(cur.publishAt) : NaN;
+  if (cur.privacyStatus !== "private" || !Number.isFinite(curAt)) throw new CrmError(`Not moved: the video is ${String(cur.privacyStatus ?? "unknown")} and not waiting for a publish time.`);
+  if (curAt - Date.now() < 10 * 60_000) throw new CrmError("Not moved: it goes public within 10 minutes.");
+  const publishAt = new Date(at).toISOString();
+  const r = await ytJson<{ status?: Record<string, unknown> }>(`${DATA_API}/videos?part=status`, token, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json; charset=UTF-8" },
+    body: JSON.stringify({
+      id: y.videoId,
+      status: { privacyStatus: "private", publishAt, selfDeclaredMadeForKids: false, containsSyntheticMedia: true, embeddable: cur.embeddable ?? true, license: cur.license ?? "youtube", publicStatsViewable: cur.publicStatsViewable ?? true },
+    }),
+  });
+  if (r.status >= 300) throw new CrmError(`YouTube refused the new time: ${errText(r.body, r.status)}`);
+  const from = new Date(curAt).toISOString();
+  const status = await videoStatus(token, y.videoId).catch(() => r.body.status ?? {});
+  await updateWorkItem(userId, itemId, { payload: { ...p, youtube: { ...y, publishAt, status } }, scheduledAt: new Date(at), externalId: y.videoId, externalUrl: `https://youtu.be/${y.videoId}` });
+  await logActivity({ userId, workspaceId: item.workspaceId, itemId, kind: "note", summary: `YouTube API: moved "${item.title.slice(0, 60)}" from ${dhakaIso(curAt).slice(0, 16)} to ${dhakaIso(at).slice(0, 16)} Dhaka`, source: "mcp" });
+  return { videoId: y.videoId, from, to: String(status.publishAt ?? publishAt) };
 }
 
 /**

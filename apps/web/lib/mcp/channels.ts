@@ -17,7 +17,7 @@ import { addComposioBoard, listComposioPinterest, refreshComposioBoards, useComp
 import { ComposioError } from "@/lib/outreach/composio";
 import { parseNiches } from "@/lib/crm/channel-growth";
 import { CrmError } from "@/lib/crm/service";
-import { probeYoutubeUpload, publishItemToYoutube } from "@/lib/crm/youtube-publish";
+import { nextSlotFor, probeYoutubeUpload, publishItemToYoutube, rescheduleYoutube } from "@/lib/crm/youtube-publish";
 import { signMediaLink } from "@/lib/storage/media-link";
 import { findWorkItem } from "@kit/database";
 
@@ -440,6 +440,38 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
         return text(`Uploaded https://youtu.be/${r.videoId}: status ${JSON.stringify(r.status)}; captions ${r.captions}; thumbnail ${r.thumbnail}.`);
       }),
   );
+  const nsS = z.object({ item: z.string().uuid().describe("The video's work item id.") });
+  server.registerTool(
+    "youtube_next_slot",
+    {
+      title: "Next free publish time",
+      description: "The next free publish time for this video on its channel: 22:30 Dhaka, at least 2 hours ahead, one upload a day, at most 3 reels and 1 long video a week (Mon-Sun). Use this time for youtube_publish; publish and reschedule refuse a taken day.",
+      inputSchema: nsS,
+      annotations: { readOnlyHint: true },
+    },
+    async (args: unknown) =>
+      guard(key, "crm:read") ??
+      run(async () => {
+        const r = await nextSlotFor(userId, nsS.parse(args).item);
+        return text(`${r.at} (${r.reel ? "reel" : "long video"})`);
+      }),
+  );
+  const rsS = z.object({ item: z.string().uuid().describe("The video's work item id."), publishAt: z.string().describe("New public time, ISO 8601 with offset; must be a free slot (see youtube_next_slot).") });
+  server.registerTool(
+    "youtube_reschedule",
+    {
+      title: "Move a scheduled YouTube video",
+      description: "Moves a video this CRM uploaded by API to a new public time, only while it is still private and waiting, and only to a free slot. Changes nothing else.",
+      inputSchema: rsS,
+    },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = rsS.parse(args);
+        const r = await rescheduleYoutube(userId, f.item, f.publishAt);
+        return text(`Moved https://youtu.be/${r.videoId} from ${r.from} to ${r.to}.`);
+      }),
+  );
   const muS = z.object({ item: z.string().uuid(), kind: z.enum(["video", "cover"]).default("video") });
   server.registerTool(
     "item_media_url",
@@ -526,6 +558,8 @@ export const CHANNEL_TOOL_SCOPES: Record<string, "crm:read" | "crm:write"> = {
   service_key_remove: "crm:write",
   youtube_publish: "crm:write",
   youtube_upload_probe: "crm:write",
+  youtube_next_slot: "crm:read",
+  youtube_reschedule: "crm:write",
   item_media_url: "crm:read",
   item_media_upload_url: "crm:write",
 };

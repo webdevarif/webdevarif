@@ -57,3 +57,30 @@ test("media links: a read link cannot upload and an upload link cannot read", ()
   assert.equal(verifyMediaLink("item-1", "video", String(get.exp), get.sig, t, S, "put"), false);
   assert.equal(verifyMediaLink("item-1", "video", String(put.exp), put.sig, t, S, "get"), false);
 });
+
+import { dhakaIso, dhakaWeek, isReelItem, nextFreeSlot, slotProblem } from "../lib/crm/youtube-slots";
+const D = (iso: string) => Date.parse(iso);
+const cal = [
+  { id: "mcd", at: D("2026-12-30T22:30:00+06:00"), reel: true },
+  { id: "ep07", at: D("2026-12-31T22:00:00+06:00"), reel: false },
+  { id: "ep08", at: D("2027-01-02T22:00:00+06:00"), reel: false },
+];
+test("slots: one upload a day, reels capped at 3 a week (Mon-Sun Dhaka)", () => {
+  assert.equal(dhakaWeek(D("2027-01-03T22:30:00+06:00")), "2026-12-28");
+  assert.equal(dhakaWeek(D("2027-01-04T00:10:00+06:00")), "2027-01-04");
+  assert.match(slotProblem(cal, "gas", D("2026-12-30T22:30:00+06:00"), true)!, /one upload a day/);
+  assert.equal(slotProblem(cal, "mcd", D("2026-12-30T22:30:00+06:00"), true), null);
+  const two = [...cal, { id: "swipe", at: D("2027-01-01T22:30:00+06:00"), reel: true }, { id: "gas", at: D("2027-01-03T22:30:00+06:00"), reel: true }];
+  assert.match(slotProblem(two, "bag", D("2026-12-29T22:30:00+06:00"), true)!, /limit is 3/);
+});
+test("slots: next free slot skips taken days, full weeks and the 2-hour lead", () => {
+  const now = D("2026-12-30T07:40:00+06:00");
+  assert.equal(dhakaIso(nextFreeSlot(cal, "swipe", true, now)!), "2027-01-01T22:30:00+06:00");
+  const more = [...cal, { id: "swipe", at: D("2027-01-01T22:30:00+06:00"), reel: true }];
+  assert.equal(dhakaIso(nextFreeSlot(more, "gas", true, now)!), "2027-01-03T22:30:00+06:00");
+  const full = [...more, { id: "gas", at: D("2027-01-03T22:30:00+06:00"), reel: true }, { id: "ep09", at: D("2027-01-04T22:00:00+06:00"), reel: false }];
+  assert.equal(dhakaIso(nextFreeSlot(full, "bag", true, now)!), "2027-01-05T22:30:00+06:00");
+  assert.equal(dhakaIso(nextFreeSlot([], "x", true, D("2026-12-30T21:00:00+06:00"))!), "2026-12-31T22:30:00+06:00");
+  assert.equal(isReelItem({ template: null, title: "YT Short · swipe01r" }), true);
+  assert.equal(isReelItem({ template: "youtube_video", title: "EP07 · Dollar General" }), false);
+});
