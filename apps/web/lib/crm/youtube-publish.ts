@@ -223,7 +223,8 @@ export async function rescheduleYoutube(userId: string, itemId: string, publishA
   });
   if (r.status >= 300) throw new CrmError(`YouTube refused the new time: ${errText(r.body, r.status)}`);
   const from = new Date(curAt).toISOString();
-  const status = await videoStatus(token, y.videoId).catch(() => r.body.status ?? {});
+  // The update's own answer: a read right after it can still show the old time for a minute.
+  const status = r.body.status ?? { privacyStatus: "private", publishAt };
   await updateWorkItem(userId, itemId, { payload: { ...p, youtube: { ...y, publishAt, status } }, scheduledAt: new Date(at), externalId: y.videoId, externalUrl: `https://youtu.be/${y.videoId}` });
   await logActivity({ userId, workspaceId: item.workspaceId, itemId, kind: "note", summary: `YouTube API: moved "${item.title.slice(0, 60)}" from ${dhakaIso(curAt).slice(0, 16)} to ${dhakaIso(at).slice(0, 16)} Dhaka`, source: "mcp" });
   return { videoId: y.videoId, from, to: String(status.publishAt ?? publishAt) };
