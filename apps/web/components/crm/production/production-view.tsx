@@ -36,7 +36,8 @@ const ytId = (url: string | null) => url?.match(/(?:youtu\.be\/|[?&]v=|\/shorts\
 const ACTIVE: Stage[] = ["making", "review", "publishing", "waiting", "failed"];
 
 function Thumb({ e }: { e: ProductionEntry }) {
-  const yt = e.stage === "live" ? ytId(e.item.externalUrl) : null;
+  const id = e.item.externalId && /^[A-Za-z0-9_-]{11}$/.test(e.item.externalId) ? e.item.externalId : null;
+  const yt = e.stage === "live" ? (ytId(e.item.externalUrl) ?? id) : null;
   const src = e.hasCover ? `/api/crm/item-media?item=${e.item.id}&kind=cover` : yt ? `https://i.ytimg.com/vi/${yt}/mqdefault.jpg` : null;
   const net = netOf(e);
   return (
