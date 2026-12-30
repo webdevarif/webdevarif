@@ -361,6 +361,8 @@ export const youtubeVideos = pgTable(
     title: text("title").notNull(),
     publishedAt: timestamp("published_at", { withTimezone: true }).notNull(),
     durationSec: integer("duration_sec").notNull().default(0),
+    /** Taller than wide (YouTube player aspect). Null until the next channel load reads it. */
+    vertical: boolean("vertical"),
     /** Key from the channel profile's microNiches, or null when not tagged yet. */
     microNiche: varchar("micro_niche", { length: 40 }),
     /** Who set the tag: "owner" | "mcp" | "ai". The AI never overwrites the others. */

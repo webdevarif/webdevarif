@@ -189,7 +189,7 @@ export function checkTitle(title: string, opts: { keyword?: string; previous?: s
 
 // ─── Outliers ─────────────────────────────────────────────────────────
 
-export type OutlierInput = { id: string; title: string; publishedAt: string; views: number; durationSec: number };
+export type OutlierInput = { id: string; title: string; publishedAt: string; views: number; durationSec: number; vertical?: boolean | null };
 export type Outlier = OutlierInput & { format: "short" | "long"; ageDays: number; ratio: number | null; outlier: boolean };
 
 const median = (xs: number[]) => {
@@ -207,7 +207,7 @@ const median = (xs: number[]) => {
 export function outliers(videos: OutlierInput[], now: Date, threshold = 3, minAgeDays = 3): { videos: Outlier[]; median: { short: number | null; long: number | null } } {
   const rows = videos.map((v) => ({
     ...v,
-    format: (v.durationSec > 0 && v.durationSec <= 60 ? "short" : "long") as "short" | "long",
+    format: (v.durationSec > 0 && (v.vertical === true ? v.durationSec <= 180 : v.vertical === false ? false : v.durationSec <= 60) ? "short" : "long") as "short" | "long",
     ageDays: Math.max(0, Math.floor((now.getTime() - Date.parse(v.publishedAt)) / 86_400_000)),
   }));
   const med = {

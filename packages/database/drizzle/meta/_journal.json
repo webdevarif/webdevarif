@@ -393,6 +393,13 @@
       "when": 1798599013537,
       "tag": "0055_channel_cadence",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1798612220979,
+      "tag": "0056_video_vertical",
+      "breakpoints": true
     }
   ]
 }

@@ -53,17 +53,17 @@ export async function listChannelProfiles(userId: string): Promise<(ChannelProfi
   return rows.map((r) => ({ ...r.p, workspaceName: r.name, workspaceSlug: r.slug }));
 }
 
-export type VideoSeen = { videoId: string; title: string; publishedAt: string; durationSec: number; views: number; likes: number; comments: number };
+export type VideoSeen = { videoId: string; title: string; publishedAt: string; durationSec: number; vertical?: boolean | null; views: number; likes: number; comments: number };
 
 /** Keeps today's numbers for every video the channel load saw (one row per video per day; later loads overwrite). */
 export async function saveVideoDay(connectionId: string, day: string, videos: VideoSeen[]): Promise<void> {
   if (!videos.length) return;
   await db
     .insert(youtubeVideos)
-    .values(videos.map((v) => ({ connectionId, videoId: v.videoId, title: v.title, publishedAt: new Date(v.publishedAt), durationSec: v.durationSec })))
+    .values(videos.map((v) => ({ connectionId, videoId: v.videoId, title: v.title, publishedAt: new Date(v.publishedAt), durationSec: v.durationSec, vertical: v.vertical ?? null })))
     .onConflictDoUpdate({
       target: [youtubeVideos.connectionId, youtubeVideos.videoId],
-      set: { title: sql`excluded.title`, publishedAt: sql`excluded.published_at`, durationSec: sql`excluded.duration_sec` },
+      set: { title: sql`excluded.title`, publishedAt: sql`excluded.published_at`, durationSec: sql`excluded.duration_sec`, vertical: sql`coalesce(excluded.vertical, ${youtubeVideos.vertical})` },
     });
   await db
     .insert(youtubeVideoStats)

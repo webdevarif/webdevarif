@@ -49,6 +49,8 @@ export type VideoStat = {
   likes: number;
   comments: number;
   durationSec: number;
+  /** Player taller than wide: a Short (YouTube allows Shorts up to 3 minutes, so length alone is not enough). */
+  vertical: boolean | null;
   thumb: string | null;
 };
 
@@ -161,6 +163,11 @@ function seconds(iso: string): number {
   return m ? Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) : 0;
 }
 
+function aspectVertical(p?: { embedWidth?: string | number; embedHeight?: string | number }): boolean | null {
+  const w = Number(p?.embedWidth), h = Number(p?.embedHeight);
+  return w > 0 && h > 0 ? h > w : null;
+}
+
 export async function latestVideos(apiKey: string, uploads: string, max = 50): Promise<VideoStat[]> {
   let list: { items?: { contentDetails: { videoId: string } }[] };
   try {
@@ -178,8 +185,10 @@ export async function latestVideos(apiKey: string, uploads: string, max = 50): P
       snippet: { title: string; publishedAt: string; thumbnails?: Record<string, { url: string }> };
       statistics: { viewCount?: string; likeCount?: string; commentCount?: string };
       contentDetails: { duration: string };
+      player?: { embedWidth?: string | number; embedHeight?: string | number };
     }[];
-  }>("videos", { part: "snippet,statistics,contentDetails", id: ids.join(",") }, apiKey);
+    // part=player with maxHeight gives the embed size in the video's own aspect (Shorts 9:16); no extra quota cost.
+  }>("videos", { part: "snippet,statistics,contentDetails,player", maxHeight: "8192", id: ids.join(",") }, apiKey);
   return (data.items ?? [])
     .map((v) => ({
       id: v.id,
@@ -189,6 +198,7 @@ export async function latestVideos(apiKey: string, uploads: string, max = 50): P
       likes: Number(v.statistics.likeCount ?? 0),
       comments: Number(v.statistics.commentCount ?? 0),
       durationSec: seconds(v.contentDetails.duration),
+      vertical: aspectVertical(v.player),
       thumb: v.snippet.thumbnails?.medium?.url ?? v.snippet.thumbnails?.default?.url ?? null,
     }))
     .sort((a, b) => (a.publishedAt < b.publishedAt ? 1 : -1));
@@ -236,7 +246,7 @@ export async function loadChannel(conn: ConnectionRow): Promise<{ ok: true; data
     await saveVideoDay(
       conn.id,
       dayKey(),
-      videos.map((v) => ({ videoId: v.id, title: v.title, publishedAt: v.publishedAt, durationSec: v.durationSec, views: v.views, likes: v.likes, comments: v.comments })),
+      videos.map((v) => ({ videoId: v.id, title: v.title, publishedAt: v.publishedAt, durationSec: v.durationSec, vertical: v.vertical, views: v.views, likes: v.likes, comments: v.comments })),
     ).catch(() => undefined);
     const rows = await listYoutubeSnapshots(conn.id, dayKey(120));
     const history = rows.map((r) => ({ day: r.day, subscribers: r.subscribers, views: r.views }));

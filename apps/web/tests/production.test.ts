@@ -120,3 +120,15 @@ test("posts: server-scheduled posts are Scheduled; posting days count a day once
   );
   assert.equal(days.length, 2);
 });
+
+import { formatOf } from "../lib/crm/channel-growth";
+test("format: vertical up to 3 minutes is a Short; without the aspect, 60 s", () => {
+  // Schematic Street, Dec 2026: 1:18 and 1:04 Shorts were counted as long videos.
+  assert.equal(formatOf(78, true), "short");
+  assert.equal(formatOf(64, true), "short");
+  assert.equal(formatOf(181, true), "long");
+  assert.equal(formatOf(657, false), "long");
+  assert.equal(formatOf(45, false), "long"); // a short horizontal clip is not a Short
+  assert.equal(formatOf(60, null), "short");
+  assert.equal(formatOf(64, null), "long");
+});

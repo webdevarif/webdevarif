@@ -12,8 +12,12 @@
  */
 
 export const SHORT_MAX_SEC = 60;
+/** YouTube Shorts can run up to 3 minutes (since Oct 2024). */
+export const SHORT_MAX_VERTICAL_SEC = 180;
 export type Format = "short" | "long";
-export const formatOf = (durationSec: number): Format => (durationSec > 0 && durationSec <= SHORT_MAX_SEC ? "short" : "long");
+/** A vertical video up to 3 minutes is a Short; without the aspect (older rows), up to 60 s. */
+export const formatOf = (durationSec: number, vertical?: boolean | null): Format =>
+  durationSec > 0 && (vertical === true ? durationSec <= SHORT_MAX_VERTICAL_SEC : vertical === false ? false : durationSec <= SHORT_MAX_SEC) ? "short" : "long";
 
 export type Point = { day: string; views: number };
 
@@ -53,7 +57,7 @@ export type VideoGrowth = {
 };
 
 export function videoGrowth(
-  v: { videoId: string; title: string; publishedAt: string; durationSec: number; microNiche: string | null; views: number; avgViewPct?: number | null },
+  v: { videoId: string; title: string; publishedAt: string; durationSec: number; vertical?: boolean | null; microNiche: string | null; views: number; avgViewPct?: number | null },
   points: Point[],
   today: string,
 ): VideoGrowth {
@@ -62,7 +66,7 @@ export function videoGrowth(
     videoId: v.videoId,
     title: v.title,
     publishedDay,
-    format: formatOf(v.durationSec),
+    format: formatOf(v.durationSec, v.vertical),
     microNiche: v.microNiche,
     views: v.views,
     views48h: viewsAfter(points, publishedDay, 2, today),

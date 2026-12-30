@@ -53,7 +53,7 @@ export async function loadProduction(userId: string, ws: Pick<WorkspaceRow, "id"
   const cadence = cadenceOf(unit === "post" && !Object.keys(stored ?? {}).length ? { reelsPerWeek: 7, longPerWeek: 0, reelTime: "10:00" } : stored);
   const yt = unit === "video" ? (await listConnections(userId, { workspaceId: ws.id })).find((c) => c.provider === "youtube") : undefined;
   const channel = yt
-    ? (await listChannelVideos(yt.id)).filter((v) => v.publishedAt.getTime() > now.getTime() - 40 * DAY).map((v) => ({ at: v.publishedAt.getTime(), reel: formatOf(v.durationSec) === "short", vid: v.videoId }))
+    ? (await listChannelVideos(yt.id)).filter((v) => v.publishedAt.getTime() > now.getTime() - 40 * DAY).map((v) => ({ at: v.publishedAt.getTime(), reel: formatOf(v.durationSec, v.vertical) === "short", vid: v.videoId }))
     : null;
   const out = unit === "post" ? postingDays(videos, now) : withChannel(outgoing(videos, now), channel, now.getTime());
   return { entries, by, week: weekCount(videos, now), unit, cadence, progress: progress(out, cadence, now.getTime()), next: by.scheduled[0] ?? null, alerts };

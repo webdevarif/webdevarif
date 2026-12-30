@@ -196,7 +196,7 @@ export async function ytOutliers(userId: string, input: { channel: string; video
     const info = await resolveChannel(key, input.channel);
     if (!info.uploadsPlaylist) return { channel: info.title, channelId: info.channelId, subscribers: info.subscribers, median: { short: null, long: null }, outliers: [], videos: [] };
     const vids = await latestVideos(key, info.uploadsPlaylist, input.videos);
-    const r = outliers(vids.map((v) => ({ id: v.id, title: v.title, publishedAt: v.publishedAt, views: v.views, durationSec: v.durationSec })), new Date(), input.threshold);
+    const r = outliers(vids.map((v) => ({ id: v.id, title: v.title, publishedAt: v.publishedAt, views: v.views, durationSec: v.durationSec, vertical: v.vertical })), new Date(), input.threshold);
     const row = (v: (typeof r.videos)[number]) => ({ videoId: v.id, title: v.title, format: v.format, published: v.publishedAt.slice(0, 10), views: v.views, ratio: v.ratio, url: `https://www.youtube.com/watch?v=${v.id}` });
     return {
       channel: info.title,

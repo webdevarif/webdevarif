@@ -81,7 +81,7 @@ export async function loadChannelPlan(userId: string, ws: WorkspaceRow, connecti
     videos = rows.map((r) => {
       const pts = by.get(r.videoId) ?? [];
       return videoGrowth(
-        { videoId: r.videoId, title: r.title, publishedAt: r.publishedAt.toISOString(), durationSec: r.durationSec, microNiche: r.microNiche, views: pts.at(-1)?.views ?? 0, avgViewPct: r.avgViewPct },
+        { videoId: r.videoId, title: r.title, publishedAt: r.publishedAt.toISOString(), durationSec: r.durationSec, vertical: r.vertical, microNiche: r.microNiche, views: pts.at(-1)?.views ?? 0, avgViewPct: r.avgViewPct },
         pts,
         today,
       );
