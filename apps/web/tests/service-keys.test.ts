@@ -7,9 +7,15 @@ import { test } from "node:test";
 
 import { checkServiceFields, hintOf, packSecret, serviceInfo, SERVICES, unpackSecret } from "../lib/keys/services";
 
-test("six services, unique ids, every field has a pattern", () => {
-  assert.deepEqual(SERVICES.map((s) => s.id), ["anthropic", "gemini", "vidiq", "openrouter", "hermes", "modal"]);
+test("seven services, unique ids, every field has a pattern", () => {
+  assert.deepEqual(SERVICES.map((s) => s.id), ["anthropic", "gemini", "vidiq", "openrouter", "groq", "hermes", "modal"]);
   for (const s of SERVICES) for (const f of s.fields) assert.ok(f.pattern instanceof RegExp, `${s.id}.${f.name}`);
+});
+
+test("groq key shape", () => {
+  const g = serviceInfo("groq")!;
+  assert.ok("values" in checkServiceFields(g, { key: "gsk_" + "a".repeat(40) }));
+  assert.ok("problem" in checkServiceFields(g, { key: "sk-or-" + "a".repeat(40) }));
 });
 
 test("shape checks catch swapped or partial keys", () => {

@@ -4,7 +4,7 @@
  * from, shape checks and the hint shown after saving.
  */
 
-export type ServiceId = "anthropic" | "gemini" | "vidiq" | "openrouter" | "modal" | "hermes";
+export type ServiceId = "anthropic" | "gemini" | "vidiq" | "openrouter" | "modal" | "groq" | "hermes";
 
 export type ServiceField = { name: string; label: string; placeholder: string; pattern: RegExp; problem: string };
 
@@ -56,6 +56,14 @@ export const SERVICES: ServiceInfo[] = [
     steps: ["Sign in at openrouter.ai.", "Settings → Keys → Create key."],
     fields: [{ name: "key", label: "API key", placeholder: "sk-or-…", pattern: /^sk-or-[A-Za-z0-9_-]{20,}$/, problem: "An OpenRouter key starts with sk-or-." }],
     envFallback: "OPENROUTER_API_KEY",
+  },
+  {
+    id: "groq",
+    name: "Groq (speech to text)",
+    use: "Matches the voice to the words on screen (Whisper large-v3, word times). Free tier: about 2 hours of audio a day, no card.",
+    getUrl: "https://console.groq.com/keys",
+    steps: ["Sign in at console.groq.com.", "API Keys → Create API Key.", "No card needed for the free tier."],
+    fields: [{ name: "key", label: "API key", placeholder: "gsk_…", pattern: /^gsk_[A-Za-z0-9]{20,}$/, problem: "A Groq key starts with gsk_." }],
   },
   {
     id: "hermes",

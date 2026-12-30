@@ -71,6 +71,17 @@ async function testOpenRouter(v: Record<string, string>): Promise<TestResult> {
   return { ok: true, message: `Key works.${left !== null ? ` Balance about $${left.toFixed(2)}.` : ""}`, meta: left !== null ? { balanceUsd: Math.round(left * 100) / 100 } : {} };
 }
 
+/** Free call: the model list must include Whisper. */
+async function testGroq(v: Record<string, string>): Promise<TestResult> {
+  const r = await getJson("https://api.groq.com/openai/v1/models", { headers: { Authorization: `Bearer ${v.key}` } });
+  if (r.status !== 200) return { ok: false, message: `Groq answered ${r.status}: ${errText(r.body)}` };
+  const ids = ((r.body as { data?: { id: string }[] }).data ?? []).map((m) => m.id);
+  const whisper = ids.filter((i) => /whisper/i.test(i));
+  return whisper.length
+    ? { ok: true, message: `Key works. Speech models: ${whisper.join(", ")}.`, meta: { models: whisper } }
+    : { ok: false, message: "The key works, but no Whisper model is offered to this account." };
+}
+
 /** vidIQ is an MCP server: initialize, then the free balance tool. */
 async function testVidiq(v: Record<string, string>): Promise<TestResult> {
   const url = "https://mcp.vidiq.com/mcp";
@@ -134,6 +145,7 @@ const TESTERS: Record<ServiceId, (v: Record<string, string>, userId: string) => 
   openrouter: testOpenRouter,
   vidiq: testVidiq,
   modal: testModal,
+  groq: testGroq,
 };
 
 // ─── Public API ───────────────────────────────────────────────────────
