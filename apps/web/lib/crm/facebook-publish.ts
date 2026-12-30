@@ -120,7 +120,9 @@ async function setReelTime(id: string, token: string, at: number): Promise<Recor
   });
   if (r.status >= 300 || r.body.success === false) throw new CrmError(`Facebook refused the new time: ${fbErr(r.body, r.status)}`);
   const back = await reelStatus(id, token);
-  const got = Number(back.scheduled_publish_time) * 1000;
+  const raw = back.scheduled_publish_time;
+  // Graph returns "2027-01-26T08:25:40+0000" here (a unix number in other places).
+  const got = typeof raw === "number" ? raw * 1000 : Date.parse(String(raw ?? "").replace(/([+-]\d\d)(\d\d)$/, "$1:$2"));
   if (!Number.isFinite(got) || Math.abs(got - at) > 90_000) throw new CrmError(`Facebook kept the old time (it reads ${Number.isFinite(got) ? new Date(got).toISOString().slice(0, 16) + "Z" : "no time"}).`);
   return back;
 }
