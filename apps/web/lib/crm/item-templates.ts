@@ -106,7 +106,26 @@ const AUTO_REEL: TemplateStep[] = (
   ] as [string, string, string, StepOwner][]
 ).map(([key, phase, label, owner]) => ({ key, phase, label, owner }));
 
+/** A reel that is already made (e.g. a planned calendar day): review, your OK, then both networks by API. */
+const AUTO_PUBLISH: TemplateStep[] = (
+  [
+    ["P1", "1. Film", "Film built and passed the technical checks", "hermes"],
+    ["P2", "2. Review", "Argus video review (every frame, text, sources)", "argus"],
+    ["P3", "3. Your OK", "You approve the reel", "arif"],
+    ["P4", "4. Publish", "Scheduled on YouTube", "hermes"],
+    ["P5", "4. Publish", "Scheduled on the Facebook Page", "hermes"],
+  ] as [string, string, string, StepOwner][]
+).map(([key, phase, label, owner]) => ({ key, phase, label, owner }));
+
 export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
+  auto_publish: {
+    key: "auto_publish",
+    label: "Reel ready to publish (review, your OK, YouTube + Facebook)",
+    kind: "video",
+    channel: "youtube",
+    workspaceTypes: ["youtube"],
+    steps: AUTO_PUBLISH,
+  },
   auto_reel: {
     key: "auto_reel",
     label: "Reel (automatic line)",

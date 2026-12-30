@@ -92,3 +92,34 @@ test("slots: the channel plan's weekly numbers replace the 3 + 1 default", () =>
   assert.match(slotProblem([], "x", D("2027-01-01T20:00:00+06:00"), false, daily)!, /limit is 0/);
   assert.equal(dhakaIso(nextFreeSlot(four, "x", true, D("2026-12-30T07:40:00+06:00"), 20, 0, 60, daily)!), "2027-01-01T20:00:00+06:00");
 });
+
+import { facebookBlocker, fbStep } from "../lib/crm/facebook-publish";
+import { ytStep } from "../lib/crm/youtube-publish";
+const pstep = (stepKey: string, position: number, owner: string, label: string, done: boolean, doneBy: string | null = done ? "hermes" : null, na = false) => ({ stepKey, position, owner, done, na, doneBy, label });
+const pSteps = (approvedBy: string | null, ytDone = false) => [
+  pstep("P1", 1, "hermes", "Film built and passed the technical checks", true),
+  pstep("P2", 2, "argus", "Argus video review (every frame, text, sources)", true, "argus"),
+  pstep("P3", 3, "arif", "You approve the reel", approvedBy !== null, approvedBy),
+  pstep("P4", 4, "hermes", "Scheduled on YouTube", ytDone),
+  pstep("P5", 5, "hermes", "Scheduled on the Facebook Page", false),
+];
+const pItem = { template: "auto_publish", payload: { media: { videoKey: "production/u/i/film.mp4" } } };
+const fbIn = { description: "দুটি হালকা বাক্য... ভিডিওর কণ্ঠ ও অ্যানিমেশন AI দিয়ে তৈরি।", publishAt: "2027-01-05T20:00:00+06:00" };
+
+test("auto_publish: YouTube and Facebook steps are told apart", () => {
+  assert.equal(ytStep(pSteps("arif"))!.stepKey, "P4");
+  assert.equal(fbStep(pSteps("arif"))!.stepKey, "P5");
+  assert.equal(publishBlocker(pItem, pSteps("arif"), { title: "দুটি হালকা বাক্য #shorts", description: "x", publishAt: fbIn.publishAt }, now), null);
+});
+
+test("facebook gate: owner approval, never twice, no links, 28 days, YouTube may still be open", () => {
+  assert.equal(facebookBlocker(pItem, pSteps("arif"), fbIn, now), null);
+  assert.match(facebookBlocker(pItem, pSteps(null), fbIn, now)!, /Waiting for your approval/);
+  assert.match(facebookBlocker(pItem, pSteps("argus"), fbIn, now)!, /Waiting for your approval/);
+  assert.match(facebookBlocker({ ...pItem, payload: { ...pItem.payload, facebook: { videoId: "1" } } }, pSteps("arif"), fbIn, now)!, /refusing a second/);
+  assert.match(facebookBlocker(pItem, pSteps("arif"), { ...fbIn, description: "see https://x.y" }, now)!, /links/);
+  assert.match(facebookBlocker(pItem, pSteps("arif"), { ...fbIn, publishAt: "2027-02-20T20:00:00+06:00" }, now)!, /28 days/);
+  assert.match(facebookBlocker({ template: "auto_reel", payload: pItem.payload }, steps("arif"), fbIn, now)!, /no Facebook publish step/);
+  const naFb = pSteps("arif").map((s) => (s.stepKey === "P5" ? { ...s, na: true } : s));
+  assert.match(facebookBlocker(pItem, naFb, fbIn, now)!, /already closed/);
+});

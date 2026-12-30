@@ -18,6 +18,7 @@ import { ComposioError } from "@/lib/outreach/composio";
 import { parseNiches } from "@/lib/crm/channel-growth";
 import { CrmError } from "@/lib/crm/service";
 import { nextSlotFor, probeYoutubeUpload, publishItemToYoutube, rescheduleYoutube } from "@/lib/crm/youtube-publish";
+import { probeFacebookReel, publishItemToFacebook } from "@/lib/crm/facebook-publish";
 import { signMediaLink } from "@/lib/storage/media-link";
 import { findWorkItem } from "@kit/database";
 
@@ -521,6 +522,43 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
       }),
   );
 
+  const fpS = z.object({
+    item: z.string().uuid().describe("The video's work item id."),
+    description: z.string().trim().min(1).max(5000).describe("The Facebook caption (no links; keep the AI line and the sources)."),
+    publishAt: z.string().describe("When the reel goes public, ISO 8601 with offset, 15 minutes to 28 days ahead."),
+    title: z.string().trim().max(255).optional(),
+  });
+  server.registerTool(
+    "facebook_reel_publish",
+    {
+      title: "Schedule an approved reel on the Facebook Page",
+      description:
+        "Uploads the item's attached film to the workspace's Facebook Page as a Reel scheduled for publishAt, AI label on, with the attached cover. Refused unless the owner approved the item in the CRM and its Facebook step is open; never posts twice. Also closes the matching 'FB · ...' calendar item of that day.",
+      inputSchema: fpS,
+    },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = fpS.parse(args);
+        const r = await publishItemToFacebook(userId, f.item, { description: f.description, publishAt: f.publishAt, title: f.title });
+        return text(`Scheduled on Facebook: reel ${r.videoId} for ${r.publishAt}. Cover: ${r.thumbnail === true ? "yes" : r.thumbnail || "none"}. Status ${JSON.stringify(r.status)}.`);
+      }),
+  );
+  const fbpS = z.object({ workspace: z.string().trim(), clipKey: z.string().trim().describe("R2 key of a test clip under production/<user>/probe/.") });
+  server.registerTool(
+    "facebook_reel_probe",
+    { title: "Test the Facebook Reels path", description: "Uploads a short test clip to the workspace's Facebook Page as a reel scheduled 27 days ahead (never public), reads its status, then deletes it.", inputSchema: fbpS },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = fbpS.parse(args);
+        const w = await findWorkspace(userId, f.workspace);
+        if (!w) return text(`No workspace "${f.workspace}".`, true);
+        const r = await probeFacebookReel(userId, w.id, f.clipKey);
+        return text(`Probe reel ${r.videoId}: status ${JSON.stringify(r.status)}; deleted ${r.deleted}.`);
+      }),
+  );
+
   const srS = z.object({ service: z.enum(svcIds) });
   server.registerTool(
     "service_key_remove",
@@ -558,6 +596,8 @@ export const CHANNEL_TOOL_SCOPES: Record<string, "crm:read" | "crm:write"> = {
   service_key_remove: "crm:write",
   youtube_publish: "crm:write",
   youtube_upload_probe: "crm:write",
+  facebook_reel_publish: "crm:write",
+  facebook_reel_probe: "crm:write",
   youtube_next_slot: "crm:read",
   youtube_reschedule: "crm:write",
   item_media_url: "crm:read",

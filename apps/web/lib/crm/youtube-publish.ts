@@ -22,7 +22,7 @@ import { dhakaIso, nextFreeSlot, slotProblem, type Slotted } from "./youtube-slo
 
 const UPLOAD_API = process.env.YOUTUBE_UPLOAD_BASE || "https://www.googleapis.com/upload/youtube/v3";
 const DATA_API = process.env.YOUTUBE_API_BASE || "https://www.googleapis.com/youtube/v3";
-const PUBLISH_TEMPLATES = new Set(["auto_reel", "youtube_video"]);
+export const PUBLISH_TEMPLATES = new Set(["auto_reel", "youtube_video", "auto_publish"]);
 const MIN_LEAD_MS = 15 * 60_000;
 const MAX_LEAD_MS = 60 * 86_400_000;
 
@@ -39,6 +39,11 @@ export type YoutubeRecord = { videoId: string; publishAt: string; uploadedAt: st
 
 type ItemPayload = { media?: { videoKey?: string; coverKey?: string }; youtube?: YoutubeRecord };
 
+/** The YouTube publish step: the first publish/schedule step that is not the Facebook one. */
+export function ytStep<T extends { stepKey: string; label: string; position: number }>(steps: T[]): T | undefined {
+  return [...steps].filter((s) => (/publish|schedul/i.test(s.label) || /^(R14|H3|P4)$/.test(s.stepKey)) && !/facebook/i.test(s.label)).sort((a, b) => a.position - b.position)[0];
+}
+
 /** Pure gate (tested): why this item may not be published yet, or null. */
 export function publishBlocker(
   item: { template: string | null; payload: unknown },
@@ -46,11 +51,11 @@ export function publishBlocker(
   input: Pick<PublishInput, "title" | "description" | "publishAt">,
   now = new Date(),
 ): string | null {
-  if (!item.template || !PUBLISH_TEMPLATES.has(item.template)) return "Only video production items (auto_reel, youtube_video) can be published.";
+  if (!item.template || !PUBLISH_TEMPLATES.has(item.template)) return "Only video production items (auto_reel, youtube_video, auto_publish) can be published.";
   const p = (item.payload ?? {}) as ItemPayload;
   if (p.youtube?.videoId) return `Already uploaded as ${p.youtube.videoId}; refusing a second upload.`;
   if (!p.media?.videoKey) return "No finished film is attached to this item.";
-  const pub = [...steps].filter((s) => /publish|schedul/i.test(s.label) || /^(R14|H3)$/.test(s.stepKey)).sort((a, b) => a.position - b.position)[0];
+  const pub = ytStep(steps);
   if (!pub) return "This item has no publish step.";
   if (pub.done) return `The publish step ${pub.stepKey} is already done.`;
   const owner = steps.filter((s) => s.owner === "arif" && s.position < pub.position);
@@ -190,7 +195,7 @@ export async function publishItemToYoutube(userId: string, itemId: string, input
   rec.thumbnail = p.media?.coverKey ? await setThumbnail(token, v.id, p.media.coverKey) : false;
   rec.status = await videoStatus(token, v.id).catch(() => v.status);
   await updateWorkItem(userId, itemId, { payload: { ...p, youtube: rec } });
-  const pubStep = steps.filter((s) => /publish|schedul/i.test(s.label) || /^(R14|H3)$/.test(s.stepKey)).sort((a, b) => a.position - b.position)[0]!;
+  const pubStep = ytStep(steps)!;
   const locked = rec.status.privacyStatus === "private" && !rec.status.publishAt;
   await tickStep(userId, itemId, pubStep.stepKey, {
     note: `${locked ? "UPLOADED BUT LOCKED PRIVATE by YouTube" : "Scheduled by API"} for ${publishAt.slice(0, 16)}Z. Captions: ${rec.captions === true ? "yes" : rec.captions || "none"}. Thumbnail: ${rec.thumbnail === true ? "yes" : rec.thumbnail || "none"}.`,
