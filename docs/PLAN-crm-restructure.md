@@ -216,3 +216,9 @@ Changing this is a ~10-line edit in `app/layout.tsx` + CSS variables; reversible
 2. "Invoice checker + PDF": confirm both (a) invoices you issue to clients as PDF, and (b) uploading received/other PDF invoices to track.
 3. Approve the keep / MCP / retire lists in section 3.
 4. Approve the font proposal, and whether to apply it now or with the redesign.
+
+## Stage: Production tab and one video status (2026-12-30)
+- `lib/crm/production.ts` (pure, tested in `tests/production.test.ts`): one stage per video (queued, making, review, waiting, publishing, scheduled, live, failed), phase chips, plain status line, Mon-Sun Dhaka week count (YT+FB of one video count once). Items uploaded on a platform (video id, or the agent note "Scheduled in YouTube Studio / Meta Business Suite") count as scheduled.
+- New workspace tab Production (`/dashboard/workspaces/<slug>/production`, youtube type): this week, Waiting for you (film, reviewer verdicts, Approve), AI is making (one line per video, steps in a read-only side sheet), Scheduled by week, Queue (6 + fold), Went out in 7 days.
+- Analytics keeps only results, with a one-line Production strip on top (old production cards and upload schedule panel removed).
+- Board cards and calendar chips show Scheduled / Live for videos (no strike-through for a scheduled video). Home has a Content machine table, one row per channel.

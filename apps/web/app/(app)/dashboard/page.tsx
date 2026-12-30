@@ -25,6 +25,8 @@ import { fmtNum } from "@/lib/crm/format";
 import { buildOverview, type Health } from "@/lib/crm/insights";
 import { colorOf } from "@/lib/crm/palette";
 import { NewWorkspaceDialog } from "@/components/crm/new-workspace";
+import { ContentMachine } from "@/components/crm/production/content-machine";
+import { loadMachine } from "@/lib/crm/production-data";
 
 export const metadata = { title: "Home · webdevarif CRM" };
 export const dynamic = "force-dynamic";
@@ -53,7 +55,7 @@ function pctDelta(now: number, prev: number): { text: string; good: boolean | nu
 
 export default async function HomePage() {
   const user = await requireUser();
-  const [o, allWs] = await Promise.all([buildOverview(user.id), listWorkspaces(user.id)]);
+  const [o, allWs, machine] = await Promise.all([buildOverview(user.id), listWorkspaces(user.id), loadMachine(user.id)]);
   const wsById = new Map(allWs.map((w) => [w.id, w]));
   const name = (user.fullName || user.username).split(" ")[0];
 
@@ -121,6 +123,8 @@ export default async function HomePage() {
           />
         </MetricGroup>
       </div>
+
+      <ContentMachine rows={machine} />
 
       <div className="mt-3 grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
         <Card title="Weekly activity" action={<span className="text-[0.8125rem] text-muted-foreground">Last 7 days</span>}>

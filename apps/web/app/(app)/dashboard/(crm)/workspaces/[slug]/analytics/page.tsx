@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { findWorkspace, listConnections, listSteps, listTemplatedItems, listShortLinksBy } from "@kit/database";
+import { findWorkspace, listConnections, listShortLinksBy } from "@kit/database";
 import { ArrowUpRightIcon, PlugIcon } from "@kit/ui/icons";
 import { cn } from "@kit/ui/lib/utils";
 
@@ -14,17 +14,15 @@ import { ChannelPlanView } from "@/components/crm/youtube/channel-plan-view";
 import { WorkspaceLinks } from "@/components/crm/workspace-links";
 import { PinterestPanel } from "@/components/crm/pinterest/pinterest-panel";
 import { loadPinterestOverview } from "@/lib/crm/pinterest-overview";
-import { VideoSchedulePanel } from "@/components/crm/youtube/video-schedule-panel";
-import { loadVideoSchedule } from "@/lib/crm/video-schedule";
-import { analyticsLink } from "@/lib/crm/youtube-analytics";
 import { requireUser } from "@/lib/auth/session";
 import { appSummary, siteSummary, type AppSummary, type SiteSummary } from "@/lib/crm/analytics";
 import { PROVIDERS } from "@/lib/crm/channels";
 import { ago } from "@/lib/crm/dates";
 import { toPublic } from "@/lib/crm/public";
 import { GoogleAnalytics } from "@/components/crm/google-view";
-import { AutoRefresh } from "@/components/crm/auto-refresh";
-import { VideosInProduction } from "@/components/crm/youtube/videos-in-production";
+import { ProductionStrip } from "@/components/crm/production/production-view";
+import { loadProduction } from "@/lib/crm/production-data";
+import { hasTab } from "@/lib/crm/workspace-types";
 import { loadGoogle } from "@/lib/crm/google-data";
 import { loadFacebookPage } from "@/lib/crm/facebook";
 import { loadChannel } from "@/lib/crm/youtube";
@@ -53,28 +51,19 @@ export default async function WorkspaceAnalytics({ params, searchParams }: { par
   const yt = connections.find((c) => c.provider === "youtube");
   const fbConns = connections.filter((c) => c.provider === "facebook");
   const [channel, pages] = await Promise.all([yt ? loadChannel(yt) : null, Promise.all(fbConns.map((c) => loadFacebookPage(c)))]);
-  const production = await Promise.all(
-    [...(await listTemplatedItems(user.id, ws.id, "auto_reel")), ...(await listTemplatedItems(user.id, ws.id, "youtube_video"))].map(async (item) => ({ item, steps: await listSteps(user.id, item.id) })),
-  );
+  const production = hasTab(ws.type, "production") ? await loadProduction(user.id, ws) : null;
   // After loadChannel, so today's video points are already saved.
   const plan = ws.type === "youtube" || yt ? await loadChannelPlan(user.id, ws, connections) : null;
   const hasLinks = (await listShortLinksBy(user.id, { workspaceId: ws.id, limit: 1 })).length > 0;
   const showLinks = hasLinks || ws.type === "social" || ws.type === "youtube";
   const pinterest = connections.find((c) => c.provider === "pinterest");
   const pinOverview = pinterest ? await loadPinterestOverview(user.id, ws, connections) : null;
-  const schedule = ws.type === "youtube" || yt ? await loadVideoSchedule(user.id, ws, { connections }) : null;
   const googleConn = connections.find((c) => c.provider === "google");
   const google = googleConn ? await loadGoogle(googleConn) : null;
 
   return (
     <PageShell>
-      <AutoRefresh on={production.some((r) => r.steps.some((x) => x.startedAt && !x.done && !x.na))} />
-      {production.length ? (
-        <div className="mb-3">
-          <VideosInProduction rows={production} />
-        </div>
-      ) : null}
-      {schedule ? <VideoSchedulePanel s={schedule} calendarHref={`/dashboard/workspaces/${ws.slug}/calendar`} analyticsConnected={!!(yt && analyticsLink(yt))} /> : null}
+      {production ? <ProductionStrip p={production} href={`/dashboard/workspaces/${ws.slug}/production`} /> : null}
       {channel?.ok ? (
         <div className="mb-3">
           <ChannelAnalytics live={channel.data} />
@@ -118,7 +107,7 @@ export default async function WorkspaceAnalytics({ params, searchParams }: { par
           <GoogleAnalytics live={google} />
         </div>
       ) : null}
-      {summaries.filter(Boolean).length === 0 ? channel || pages.length || google || production.length || showLinks || pinOverview || schedule || ws.type === "youtube" ? null : (
+      {summaries.filter(Boolean).length === 0 ? channel || pages.length || google || production || showLinks || pinOverview || ws.type === "youtube" ? null : (
         <EmptyState
           title="Nothing connected to measure yet"
           body="Connect a website from the tracker or a Shopify app. Its visitors, installs, MRR and churn then show up here on their own."

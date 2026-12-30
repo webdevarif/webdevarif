@@ -6,7 +6,7 @@ import type { ProviderId } from "./channels";
  * (a Shopify app can have its own YouTube, Pinterest and Instagram).
  */
 
-export type WorkspaceTab = "overview" | "calendar" | "outreach" | "analytics" | "roadmap";
+export type WorkspaceTab = "overview" | "production" | "calendar" | "outreach" | "analytics" | "roadmap";
 
 type TypeDef = { label: string; blurb: string; suggest: ProviderId[]; tabs: WorkspaceTab[] };
 
@@ -31,7 +31,7 @@ export const WORKSPACE_TYPES = {
     suggest: ["pinterest", "instagram", "facebook", "youtube"],
     tabs: ["overview", "calendar", "analytics"],
   },
-  youtube: { label: "YouTube channel", blurb: "Video plan, channel stats and its Facebook Page", suggest: ["youtube", "facebook", "instagram"], tabs: ["overview", "calendar", "analytics"] },
+  youtube: { label: "YouTube channel", blurb: "Video plan, channel stats and its Facebook Page", suggest: ["youtube", "facebook", "instagram"], tabs: ["overview", "production", "calendar", "analytics"] },
   outreach: { label: "Outreach", blurb: "Prospects, emails and follow-ups", suggest: ["linkedin"], tabs: ["overview", "calendar", "outreach"] },
 } satisfies Record<string, TypeDef>;
 

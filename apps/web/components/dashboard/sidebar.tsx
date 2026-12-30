@@ -86,6 +86,7 @@ function workspaceNav(ws: SidebarWorkspace): Leaf[] {
   const base = `/dashboard/workspaces/${ws.slug}`;
   const all: (Leaf & { tab: WorkspaceTab })[] = [
     { tab: "overview", href: base, label: "Overview", icon: BoardIcon, exact: true },
+    { tab: "production", href: `${base}/production`, label: "Production", icon: VideoIcon },
     { tab: "calendar", href: `${base}/calendar`, label: "Calendar", icon: CalendarIcon },
     { tab: "outreach", href: `${base}/outreach`, label: "Outreach", icon: RocketIcon },
     { tab: "analytics", href: `${base}/analytics`, label: "Analytics", icon: AnalyticsIcon },

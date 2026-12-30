@@ -208,7 +208,7 @@ function CellContent({
       {tasks.length ? (
         <span className="flex flex-col gap-0.5">
           {[...tasks].sort((x, y) => Number(x.status === "done") - Number(y.status === "done") || (x.scheduledAt?.getTime() ?? Infinity) - (y.scheduledAt?.getTime() ?? Infinity)).slice(0, 3).map((t) => (
-            <Chip key={t.id} item={t} dot={workspaceColor?.(t.workspaceId) ?? colorOf(null).solid} prog={progress?.get(t.id)} />
+            <Chip key={t.id} item={t} today={today} dot={workspaceColor?.(t.workspaceId) ?? colorOf(null).solid} prog={progress?.get(t.id)} />
           ))}
           {tasks.length > 3 ? <span className="px-1.5 text-[0.6875rem] font-medium text-muted-foreground">+{tasks.length - 3} more</span> : null}
         </span>
@@ -256,11 +256,13 @@ function CellContent({
  * flag; done = dimmed. Titles wrap to two lines. Items with a checklist show
  * a progress ring and done/total.
  */
-function Chip({ item: t, dot, prog }: { item: WorkItemRow; dot: string; prog?: { done: number; total: number } }) {
+function Chip({ item: t, today, dot, prog }: { item: WorkItemRow; today: string; dot: string; prog?: { done: number; total: number } }) {
   const p = PROVIDERS[(t.channel ?? "") as ProviderId];
   const published = t.publishStatus === "published";
-  const done = t.status === "done" || (published && !t.template);
   const video = t.kind === "video";
+  // A finished video still waiting for its public time is scheduled, not done: one status everywhere (lib/crm/production).
+  const sched = video && t.status === "done" && !published && !!t.scheduledAt && (itemDay(t) ?? "") >= today;
+  const done = (t.status === "done" || (published && !t.template)) && !sched;
   const title = displayTitle(t.title);
   const yt = video && t.channel === "youtube" && t.scheduledAt;
   const time = t.scheduledAt ? (yt ? `${dhakaTime(t.scheduledAt)} · ${easternTime(t.scheduledAt).replace(/ (EST|EDT)$/, "")} ET` : fmtTime(t.scheduledAt)) : null;
@@ -271,9 +273,10 @@ function Chip({ item: t, dot, prog }: { item: WorkItemRow; dot: string; prog?: {
       className={cn(
         "flex items-start gap-1 rounded-[5px] border px-1 py-0.5 text-[0.6875rem] leading-tight",
         video ? "border-[#ffd2b8] bg-[#fff1e9] text-[#8a3207]" : "border-[#e2e2dd] bg-white text-[var(--crm-ink-2)]",
+        sched && "border-[#bbf0cf] bg-[#ecfdf3] text-[#166534]",
         done && "border-transparent bg-[#f4f4f1] text-[var(--crm-faint)] opacity-70",
       )}
-      title={`${title}${time ? ` · ${time}` : ""}${prog ? ` · ${prog.done}/${prog.total} steps` : ""}${published ? " · Published" : ""}`}
+      title={`${title}${time ? ` · ${time}` : ""}${prog ? ` · ${prog.done}/${prog.total} steps` : ""}${published ? " · Live" : sched ? " · Scheduled" : ""}`}
     >
       <span className="mt-px shrink-0">
         {p && (video || t.channel) ? <ProviderLogo provider={p} size={12} /> : nets.length ? <ProviderLogo provider={nets[0]!} size={12} /> : t.kind === "milestone" ? <FlagIcon className="size-3 text-[#f25812]" /> : <span className="mt-0.5 block size-1.5 rounded-full" style={{ background: dot }} />}

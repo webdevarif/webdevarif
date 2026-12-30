@@ -8,6 +8,7 @@ import { setItemStatusAction } from "@/app/(app)/dashboard/_crm/actions";
 import { dayOf, fmtDay, fmtTime, relDay, today } from "@/lib/crm/dates";
 import { templatesFor } from "@/lib/crm/item-templates";
 import { colorOf } from "@/lib/crm/palette";
+import { STAGES, videoStage } from "@/lib/crm/production";
 import { CHANNELS, ITEM_KINDS, ITEM_PRIORITIES } from "@/lib/crm/schemas";
 
 import { DragZone } from "./board-dnd";
@@ -62,7 +63,9 @@ function whenText(it: WorkItemRow): { text: string; late: boolean } {
 /** Pipeline-style card for the workspace board. */
 export function ItemCard({ item, slug, progress }: { item: WorkItemRow; slug: string; progress?: { done: number; total: number } }) {
   const w = whenText(item);
-  const done = item.status === "done";
+  // Videos carry the same status as the Production tab; a scheduled one is not "done" yet.
+  const stage = item.kind === "video" && item.status === "done" ? videoStage(item, [], new Date()) : null;
+  const done = item.status === "done" && stage !== "scheduled";
   return (
     <article
       className={cn(
@@ -79,6 +82,7 @@ export function ItemCard({ item, slug, progress }: { item: WorkItemRow; slug: st
           </span>
           <span className="flex items-center gap-1.5">
             <ItemIcons item={item} size={22} />
+            {stage ? <Chip tone={STAGES[stage].tone}>{STAGES[stage].label}</Chip> : null}
             {item.priority !== "normal" ? <Chip tone={PRIORITY_TONE[item.priority] ?? "neutral"}>{cap(item.priority)}</Chip> : null}
           </span>
         </div>
