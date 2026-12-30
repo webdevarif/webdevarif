@@ -22,6 +22,7 @@ import { probeFacebookReel, publishItemToFacebook } from "@/lib/crm/facebook-pub
 import { signMediaLink } from "@/lib/storage/media-link";
 import { productionSummary } from "@/lib/crm/production-summary";
 import { findWorkItem } from "@kit/database";
+import { speechToText, STT_MODELS } from "@/lib/crm/speech";
 
 /** YouTube channel plans over MCP: profile, micro-niche tags, the weekly verdict. */
 
@@ -563,6 +564,31 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
         return text(`Scheduled on Facebook: reel ${r.videoId} for ${r.publishAt}. Cover: ${r.thumbnail === true ? "yes" : r.thumbnail || "none"}. Status ${JSON.stringify(r.status)}.`);
       }),
   );
+  const sttS = z.object({
+    audioBase64: z.string().min(16).max(34_000_000).describe("The audio file as base64 (mp3, ogg, m4a, wav, flac, webm; up to 24 MB). Not a data: URL."),
+    filename: z.string().trim().max(120).default("audio.mp3").describe("File name with the right extension, e.g. voice.mp3."),
+    language: z.string().trim().max(5).optional().describe("ISO language, e.g. en or bn. Faster and more exact when given."),
+    prompt: z.string().trim().max(800).optional().describe("Spelling hints: names and terms in the audio."),
+    model: z.enum(STT_MODELS).default("whisper-large-v3"),
+  });
+  server.registerTool(
+    "speech_to_text",
+    {
+      title: "Speech to text (Groq Whisper)",
+      description:
+        "Transcribes audio with word times through Groq (the key saved in Connections & keys; free tier about 2 hours of audio a day). Returns JSON {text, language, durationSec, words: [[word, start, end]], segments}.",
+      inputSchema: sttS,
+    },
+    async (args: unknown) =>
+      guard(key, "crm:read") ??
+      run(async () => {
+        const f = sttS.parse(args);
+        const bytes = Uint8Array.from(Buffer.from(f.audioBase64, "base64"));
+        const t = await speechToText(userId, bytes, { filename: f.filename, language: f.language, prompt: f.prompt, model: f.model });
+        return text(JSON.stringify(t));
+      }),
+  );
+
   const fbpS = z.object({ workspace: z.string().trim(), clipKey: z.string().trim().describe("R2 key of a test clip under production/<user>/probe/.") });
   server.registerTool(
     "facebook_reel_probe",
@@ -618,6 +644,7 @@ export const CHANNEL_TOOL_SCOPES: Record<string, "crm:read" | "crm:write"> = {
   youtube_upload_probe: "crm:write",
   facebook_reel_publish: "crm:write",
   facebook_reel_probe: "crm:write",
+  speech_to_text: "crm:read",
   youtube_next_slot: "crm:read",
   youtube_reschedule: "crm:write",
   item_media_url: "crm:read",
