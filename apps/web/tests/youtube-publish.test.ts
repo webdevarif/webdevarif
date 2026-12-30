@@ -123,3 +123,12 @@ test("facebook gate: owner approval, never twice, no links, 28 days, YouTube may
   const naFb = pSteps("arif").map((s) => (s.stepKey === "P5" ? { ...s, na: true } : s));
   assert.match(facebookBlocker(pItem, naFb, fbIn, now)!, /already closed/);
 });
+
+test("slots: a 7 reels + 1 long plan lets the long video share a day with one reel", () => {
+  const plan = { reelsPerWeek: 7, longPerWeek: 1 };
+  const sat = D("2027-01-09T21:00:00+06:00");
+  const reelSat = [{ id: "r", at: D("2027-01-09T23:00:00+06:00"), reel: true }];
+  assert.equal(slotProblem(reelSat, "x", sat, false, plan), null); // long + reel on Saturday
+  assert.match(slotProblem(reelSat, "x", sat, true, plan)!, /already has a reel/); // never two reels
+  assert.match(slotProblem(reelSat, "x", sat, false)!, /one upload a day/); // 3 + 1 plan: still one a day
+});

@@ -29,8 +29,10 @@ export type SlotRules = { reelsPerWeek: number; longPerWeek: number };
 export function slotProblem(taken: Slotted[], selfId: string, at: number, reel: boolean, rules: SlotRules = { reelsPerWeek: REELS_PER_WEEK, longPerWeek: LONGS_PER_WEEK }): string | null {
   const others = taken.filter((t) => t.id !== selfId);
   const day = dhakaDay(at);
-  const same = others.find((t) => dhakaDay(t.at) === day);
-  if (same) return `${day} already has a video on this channel${same.title ? ` (${same.title.slice(0, 60)})` : ""}; one upload a day.`;
+  // One upload a day; a plan with more uploads than days (e.g. 7 reels + 1 long) lets a long video share a day with one reel.
+  const shareDay = rules.reelsPerWeek + rules.longPerWeek > 7;
+  const same = others.find((t) => dhakaDay(t.at) === day && (!shareDay || t.reel === reel));
+  if (same) return `${day} already has ${shareDay ? `a ${reel ? "reel" : "long video"}` : "a video"} on this channel${same.title ? ` (${same.title.slice(0, 60)})` : ""}; ${shareDay ? "one of each a day" : "one upload a day"}.`;
   const week = dhakaWeek(at);
   const n = others.filter((t) => t.reel === reel && dhakaWeek(t.at) === week).length;
   const cap = reel ? rules.reelsPerWeek : rules.longPerWeek;
