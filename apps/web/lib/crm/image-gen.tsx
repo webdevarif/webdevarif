@@ -55,23 +55,23 @@ export async function composePostImage(scene: Buffer, opts: { headline?: string;
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={bg} width={SIZE} height={SIZE} style={{ position: "absolute", left: 0, top: 0, width: SIZE, height: SIZE, objectFit: "cover" }} alt="" />
         {headline ? (
+          // Satori sizes a flex row by its unwrapped text, so a wrapped headline spilled out of the card:
+          // the card is a column with a fixed width and the words sit in their own block.
           <div
             style={{
               position: "absolute",
               left: 48,
               top: 48,
-              maxWidth: 760,
+              width: Math.min(800, Math.max(420, Math.round(headline.length * (headline.length > 24 ? 24.5 : 29)) + 70)),
               display: "flex",
+              flexDirection: "column",
               padding: "22px 30px",
               background: "rgba(255,255,255,0.94)",
               borderLeft: "10px solid #F25812",
               borderRadius: 14,
-              fontSize: 54,
-              lineHeight: 1.15,
-              color: "#1b1b1f",
             }}
           >
-            {headline}
+            <div style={{ display: "flex", flexWrap: "wrap", fontSize: headline.length > 24 ? 48 : 54, lineHeight: 1.15, color: "#1b1b1f", fontWeight: 600 }}>{headline}</div>
           </div>
         ) : null}
         {logo ? (
