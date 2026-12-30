@@ -8,7 +8,7 @@ import { askJson } from "@/lib/leads/qualify";
 import { addressOf, textOf, type GmailMessage } from "./composio";
 import { MailError, allMailboxes, mailboxesOf, noteReaderRun, readMail } from "./mailbox";
 import { optOutScopeFor, without } from "./manual-rules";
-import { REPLY_SYSTEM, ReplySchema, bouncedAddresses, followupAfterAway, matchSender, matchThread, replyQueries, returnDateOf } from "./rules";
+import { REPLY_SYSTEM, ReplySchema, bounceKind, bouncedAddresses, followupAfterAway, matchSender, matchThread, replyQueries, returnDateOf } from "./rules";
 
 /**
  * Step 4: replies. Once a day (or on "Check replies now") the workspace's
@@ -18,12 +18,12 @@ import { REPLY_SYSTEM, ReplySchema, bouncedAddresses, followupAfterAway, matchSe
  * unsubscribe (stop for good). Bounces end the sequence too.
  */
 
-export type ReplySyncResult = { checked: number; replies: number; interested: number; stopped: number; bounced: number; error?: string };
+export type ReplySyncResult = { checked: number; replies: number; interested: number; stopped: number; bounced: number; delayed: number; error?: string };
 
 const DAY = 24 * 3600_000;
 
 export async function syncReplies(userId: string, workspaceId: string, reader: ConnectionRow, now = new Date()): Promise<ReplySyncResult> {
-  const res: ReplySyncResult = { checked: 0, replies: 0, interested: 0, stopped: 0, bounced: 0 };
+  const res: ReplySyncResult = { checked: 0, replies: 0, interested: 0, stopped: 0, bounced: 0, delayed: 0 };
   const cfg = reader.config as { lastReplySyncAt?: string };
   const since = cfg.lastReplySyncAt ? new Date(cfg.lastReplySyncAt) : new Date(now.getTime() - 14 * DAY);
   const days = Math.ceil((now.getTime() - since.getTime()) / DAY) + 1;
@@ -46,7 +46,10 @@ export async function syncReplies(userId: string, workspaceId: string, reader: C
       for (const m of await readMail(reader, `from:(mailer-daemon OR postmaster) newer_than:${Math.min(30, days)}d`, 30)) {
         for (const addr of bouncedAddresses(`${m.subject}\n${textOf(m)}`, emails)) {
           const p = prospects.find((x) => x.contactEmail?.toLowerCase() === addr.toLowerCase());
-          if (p) await storeBounce(p, m.messageId, res);
+          if (!p) continue;
+          // Only a permanent failure is a bounce; a "Delay" notice is shown on the prospect but changes nothing.
+          if (bounceKind(m.subject, textOf(m)) === "delayed") await storeDelay(p, m, res);
+          else await storeBounce(p, m.messageId, res);
         }
       }
     }
@@ -102,6 +105,17 @@ async function storeReply(p: OutreachTrackerRow, m: GmailMessage, res: ReplySync
     const stop = intent === "unsubscribe" ? { optOut: true, optOutScope: optOutScopeFor(p.contactEmail, p.website), optOutAt: new Date().toISOString(), optOutReason: `Asked to stop (reply: ${summary.slice(0, 160)})` } : {};
     await updateOutreach(p.id, p.userId, { nextFollowUpAt: null, leadData: { ...rest, ...stop, ended: intent } });
   }
+}
+
+async function storeDelay(p: OutreachTrackerRow, m: GmailMessage, res: ReplySyncResult) {
+  const ext = `delay:${m.messageId}`;
+  if (await seen(p, ext)) return;
+  res.delayed += 1;
+  const at = new Date(m.messageTimestamp);
+  const when = Number.isNaN(at.getTime()) ? new Date() : at;
+  await addOutreachEvent({ userId: p.userId, outreachId: p.id, kind: "note", direction: "in", subject: "Delivery delayed", body: `The mail server is still trying to deliver to ${p.contactEmail} (temporary problem). Nothing changes unless a real bounce follows.\n\n${textOf(m).slice(0, 600)}`, occurredAt: when, source: "email", externalId: ext });
+  const fresh = await getOutreachById(p.id, p.userId);
+  await updateOutreach(p.id, p.userId, { leadData: { ...((fresh?.leadData ?? {}) as object), delivery: { state: "delayed", at: when.toISOString() } } });
 }
 
 async function storeBounce(p: OutreachTrackerRow, messageId: string, res: ReplySyncResult) {

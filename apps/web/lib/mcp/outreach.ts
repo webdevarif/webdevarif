@@ -9,6 +9,7 @@ import { EVENT_KINDS, PROSPECT_STATUSES, STATUS_LABEL, logProspectEvent, setPros
 import { CrmError } from "@/lib/crm/service";
 import { discardManualDraft, optOut, sendManualFollowup, setManualDraft, setProspectKind, type ManualDraft } from "@/lib/outreach/manual";
 import { KIND_LABEL, LANGUAGE_RE, PROSPECT_KINDS, kindOf } from "@/lib/outreach/manual-rules";
+import { mailHostOf } from "@/lib/outreach/mx";
 import { sendProspect } from "@/lib/outreach/send";
 
 /** Outreach (prospects) over MCP, under the crm:read / crm:write scopes. */
@@ -115,6 +116,10 @@ export function registerOutreachTools(server: Pick<McpServer, "registerTool">, k
           const same = await listOutreachPage(userId, { scope: ws?.id ?? null, q: v.contactEmail, limit: 5 });
           const hit = same.rows.find((r) => r.contactEmail?.toLowerCase() === v.contactEmail!.toLowerCase());
           if (hit) return text(`Already there: ${line(hit)}`);
+        }
+        if (v.contactEmail && v.channel === "email") {
+          const host = await mailHostOf(v.contactEmail);
+          if (!host.ok) throw new CrmError(`Not added: ${host.reason}.`);
         }
         const row = await createOutreach({ userId, workspaceId: ws?.id ?? null, ...v, status: "draft", companyName: v.companyName ?? null, ...(type === "winback" ? { leadData: { kind: "winback" } } : {}) });
         if (v.notes) await logProspectEvent(userId, row.id, { kind: "note", body: v.notes }, "mcp");

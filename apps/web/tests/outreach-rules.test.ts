@@ -180,3 +180,50 @@ test("follow-ups: only the prospect's own preview link, and follow-up 1 must car
   assert.match(followupSystem(["fact"], 1, { url: PV, inFirstEmail: false }), /exact link on its own line: https:\/\/gofitment\.com\/p\//);
   assert.match(followupSystem(["fact"], 1, null), /No links at all/);
 });
+
+import { bounceKind, daemonHolds, guardVerdict as guard2, mailHostVerdict } from "../lib/outreach/rules";
+
+// Real shape of Gmail's notice, 29 Dec 2026 (customerservice@515i.com, info@trickedoutcustoms.com).
+const DELAY_SUBJECT = "Delivery Status Notification (Delay)";
+const DELAY_BODY = `** Delivery incomplete **
+
+There was a temporary problem delivering your message to customerservice@515i.com. Gmail will retry for 67 more hours. You'll be notified if the delivery fails permanently.
+
+Reporting-MTA: dns; googlemail.com
+Final-Recipient: rfc822; customerservice@515i.com
+Action: delayed
+Status: 4.4.1`;
+
+test("bounces: a Gmail Delay notice is delayed, not a bounce", () => {
+  assert.equal(bounceKind(DELAY_SUBJECT, DELAY_BODY), "delayed");
+  assert.equal(bounceKind(DELAY_SUBJECT, DELAY_BODY.replace(/\nReporting-MTA[\s\S]*$/, "")), "delayed"); // preview only
+  assert.equal(bounceKind("Delivery Status Notification (Failure)", "Address not found\nYour message wasn't delivered to a@b.com"), "failed");
+  assert.equal(bounceKind("Undelivered Mail Returned to Sender", "Final-Recipient: rfc822; a@b.com\nAction: failed\nStatus: 5.1.1"), "failed");
+  assert.equal(bounceKind("Returned mail", "Status: 5.7.1 rejected"), "failed");
+  assert.equal(bounceKind("Undeliverable: GoFitment", "Delivery has failed to these recipients"), "failed");
+  assert.equal(bounceKind("Mail delivery problem", "something odd"), "failed"); // unclear: treated as a bounce, as before
+});
+
+test("bounces: a delay holds a follow-up only while the server still retries", () => {
+  const sent = new Date("2026-12-29T18:17:00Z");
+  assert.equal(daemonHolds(DELAY_SUBJECT, DELAY_BODY, "customerservice@515i.com", sent, new Date("2026-12-30T10:00:00Z")), true);
+  assert.equal(daemonHolds(DELAY_SUBJECT, DELAY_BODY, "customerservice@515i.com", sent, new Date("2027-01-02T10:00:00Z")), false);
+  assert.equal(daemonHolds(DELAY_SUBJECT, DELAY_BODY, "other@x.com", sent, new Date("2026-12-30T10:00:00Z")), false);
+  assert.equal(daemonHolds("Delivery Status Notification (Failure)", "Address not found: customerservice@515i.com", "customerservice@515i.com", sent, new Date("2027-02-01T10:00:00Z")), true);
+});
+
+test("guard: two delays do not pause; two real bounces do", () => {
+  const sends = (b: number) => Array.from({ length: 10 }, (_, i) => ({ bounced: i < b, unsubscribed: false }));
+  assert.equal(guard2({ recent: sends(0), failuresInRow: 0, holdsInRow: 0, mailboxBroken: null }).pause, false);
+  assert.equal(guard2({ recent: sends(2), failuresInRow: 0, holdsInRow: 0, mailboxBroken: null }).pause, true);
+});
+
+test("mail host: needs a real MX record", () => {
+  assert.deepEqual(mailHostVerdict("515i.com", { mx: ["515i-com.mail.protection.outlook.com"] }), { ok: true, hosts: ["515i-com.mail.protection.outlook.com"] });
+  const none = mailHostVerdict("trickedoutcustoms.com", { error: "ENODATA" });
+  assert.equal(none.ok, false);
+  assert.match(!none.ok ? none.reason : "", /domain cannot receive mail/);
+  assert.equal(mailHostVerdict("x.com", { mx: [".", ""] }).ok, false); // null MX
+  const t = mailHostVerdict("x.com", { error: "ETIMEOUT" });
+  assert.equal(!t.ok && t.transient, true);
+});

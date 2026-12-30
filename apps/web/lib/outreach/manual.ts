@@ -47,7 +47,7 @@ import {
   type OptOutScope,
   type ProspectKind,
 } from "./manual-rules";
-import { SafetySchema, bouncedAddresses } from "./rules";
+import { SafetySchema, daemonHolds } from "./rules";
 
 /**
  * Hand-written mails (Hermes over MCP, or Arif in the prospect sheet),
@@ -210,7 +210,7 @@ export async function inboxHasAnswer(p: OutreachTrackerRow, s: Sender, reader: C
   return inbox.some((m) => {
     const from = m.sender.toLowerCase();
     if (from.includes(own)) return false;
-    if (/mailer-daemon|postmaster/.test(from)) return bouncedAddresses(`${m.subject}\n${textOf(m)}`, [p.contactEmail!]).length > 0;
+    if (/mailer-daemon|postmaster/.test(from)) return daemonHolds(m.subject, textOf(m), p.contactEmail!, new Date(m.messageTimestamp));
     return (!!threadId && m.threadId === threadId) || from.includes(`@${domain.toLowerCase()}`);
   });
 }

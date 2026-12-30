@@ -15,6 +15,7 @@ import { discardManualDraft, optOut, sendManualFollowup, setManualDraft, setPros
 import { LANGUAGE_RE, PROSPECT_KINDS, type ProspectKind } from "@/lib/outreach/manual-rules";
 import { syncRepliesFor } from "@/lib/outreach/replies";
 import { MAX_DAILY_CAP, SEND_MODES, type SendMode } from "@/lib/outreach/rules";
+import { mailHostOf } from "@/lib/outreach/mx";
 import { resumeAutomation, sendProspect } from "@/lib/outreach/send";
 import { pasteLinksFor, requalifyFor, runLeadFinderFor } from "@/lib/leads/run";
 
@@ -60,6 +61,10 @@ export async function createProspectAction(_: FormState, fd: FormData): Promise<
     }
     const ws = v.workspace ? await findWorkspace(user.id, v.workspace) : null;
     if (v.workspace && !ws) return { ok: false, message: "Workspace not found." };
+    if (v.contactEmail && v.channel === "email" && v.status !== "sent") {
+      const host = await mailHostOf(v.contactEmail);
+      if (!host.ok) return { ok: false, message: `Not added: ${host.reason}.` };
+    }
     const sent = v.status === "sent";
     const followDays = v.followUpDays ?? (sent ? 3 : undefined);
     const row = await createOutreach({

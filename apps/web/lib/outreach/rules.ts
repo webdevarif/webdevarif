@@ -147,6 +147,45 @@ export function followupAfterAway(back: Date): Date {
   return new Date(back.getTime() + 2 * 86400_000 + 4 * 3600_000);
 }
 
+/**
+ * What a mailer-daemon / postmaster message says about delivery.
+ * failed  = permanent (DSN Action: failed, status 5.x.x, "Address not found", "(Failure)", "Undeliverable").
+ * delayed = temporary (DSN Action: delayed, status 4.x.x, Gmail "(Delay)" / "Delivery incomplete ... will retry").
+ * A notice that says neither is treated as failed, as before, so a real bounce is never missed.
+ */
+export type DeliveryKind = "failed" | "delayed";
+export function bounceKind(subject: string, body: string): DeliveryKind {
+  const t = `${subject}\n${body}`;
+  if (/^\s*Action:\s*failed/im.test(t) || /^\s*Status:\s*5\.\d{1,3}\.\d{1,3}/im.test(t)) return "failed";
+  if (/Delivery Status Notification \(Failure\)|Address not found|Undeliverable|Undelivered Mail Returned|Mail Delivery (Failed|Subsystem)|delivery has failed|Message not delivered|permanent (fatal )?error/i.test(t)) return "failed";
+  if (/^\s*Action:\s*delayed/im.test(t) || /^\s*Status:\s*4\.\d{1,3}\.\d{1,3}/im.test(t)) return "delayed";
+  if (/Delivery Status Notification \(Delay\)|Delivery incomplete|temporary problem delivering|will retry for \d+ more hours|Delivery delayed|delayed delivery/i.test(t)) return "delayed";
+  return "failed";
+}
+
+/** A delay notice stops follow-ups only while the server is still retrying (Gmail: up to about 3 days). */
+export const DELAY_HOLD_MS = 3 * 86_400_000;
+
+/** Should this mailer-daemon message hold a follow-up to `email`? */
+export function daemonHolds(subject: string, body: string, email: string, sentAt: Date, now = new Date()): boolean {
+  if (!bouncedAddresses(`${subject}\n${body}`, [email]).length) return false;
+  if (bounceKind(subject, body) === "failed") return true;
+  return now.getTime() - sentAt.getTime() < DELAY_HOLD_MS;
+}
+
+export type MailHost = { ok: true; hosts: string[] } | { ok: false; reason: string; transient?: boolean };
+
+/** Pure part of the MX check (tested): needs at least one real MX host; a null MX (".") or none means it cannot receive mail. */
+export function mailHostVerdict(domain: string, r: { mx: string[] } | { error: string }): MailHost {
+  if ("error" in r) {
+    if (r.error === "ENODATA" || r.error === "ENOTFOUND" || r.error === "NXDOMAIN") return { ok: false, reason: `domain cannot receive mail (${domain} has no MX record)` };
+    return { ok: false, reason: `could not check ${domain}'s mail server (${r.error}); try again later`, transient: true };
+  }
+  const hosts = r.mx.map((h) => h.trim().replace(/\.$/, "")).filter(Boolean);
+  if (!hosts.length) return { ok: false, reason: `domain cannot receive mail (${domain} has no MX record)` };
+  return { ok: true, hosts };
+}
+
 /** Addresses of ours that a bounce message names. */
 export function bouncedAddresses(text: string, emails: string[]): string[] {
   const t = text.toLowerCase();

@@ -39,13 +39,14 @@ import {
   followupState,
   followupSystem,
   guardVerdict,
-  bouncedAddresses,
+  daemonHolds,
   inRecipientWindow,
   safetySystem,
   sendBlockers,
   sendableStages,
   type SendCandidate,
 } from "./rules";
+import { mailHostOf } from "./mx";
 
 /**
  * Step 4: sending. The Send button, the MCP tool and the automatic sender
@@ -89,6 +90,17 @@ export async function sendProspect(userId: string, id: string, by: By, sender?: 
   }
   // A win-back store installed the app (consent route): an earlier CRM row for the same store does not block it.
   if (!blockers.length && kind === "cold" && (await addressAlreadyUsed(userId, c.email!, p.id, p.website))) blockers.push("this store or address was already contacted from another prospect");
+  // The address's domain must be able to receive mail (real MX record), checked right before the first mail.
+  if (!blockers.length && c.email) {
+    const host = await mailHostOf(c.email);
+    if (!host.ok) {
+      blockers.push(host.reason);
+      if (!host.transient && !(p.leadData as { noMx?: boolean } | null)?.noMx) {
+        await updateOutreach(p.id, userId, { leadData: { ...((p.leadData ?? {}) as object), noMx: true } });
+        await addOutreachEvent({ userId, outreachId: p.id, kind: "note", subject: "Domain cannot receive mail", body: `${host.reason}. Find another address for this store.`, source: "pipeline", externalId: `nomx:${p.id}:${c.email.toLowerCase()}` });
+      }
+    }
+  }
   if (!blockers.length) {
     const cap = await capProblem(userId, p.workspaceId, kind, s.settings.dailyCap);
     if (cap) blockers.push(cap);
@@ -164,7 +176,7 @@ export async function sendFollowup(p: OutreachTrackerRow, step: number, s: Sende
       const from = m.sender.toLowerCase();
       if (from.includes(own)) return false;
       const isBounce = /mailer-daemon|postmaster/.test(from);
-      return isBounce ? bouncedAddresses(`${m.subject}\n${textOf(m)}`, [p.contactEmail!]).length > 0 : m.threadId === thread || from.includes(`@${domain.toLowerCase()}`);
+      return isBounce ? daemonHolds(m.subject, textOf(m), p.contactEmail!, new Date(m.messageTimestamp)) : m.threadId === thread || from.includes(`@${domain.toLowerCase()}`);
     });
     if (theirs.length) {
       await addOutreachEvent({ userId: p.userId, outreachId: p.id, kind: "note", subject: "Follow-up stopped", body: `Follow-up ${step} was not sent: there is mail from ${p.contactEmail} (or a bounce) in the inbox. The reply check will file it.`, source: "pipeline", externalId: `fustop:${p.id}:${step}` });
