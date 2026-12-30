@@ -23,8 +23,10 @@ export type ItemTemplate = {
 };
 
 const ARGUS = new Set(["A3", "C5", "D5", "E7", "F3", "G11"]);
-const ARIF = new Set(["G1", "F4", "G2", "D4", "G10", "H5"]);
-const OFFSET: Record<string, number> = { H5: 0, I1: 3, I2: 7, I3: 7 };
+// The owner only approves (thumbnail pick, final cut). Everything else is done by agents and the APIs;
+// steps no API can do (end screen, pinned comment, related video) are not in the line at all (owner, 2026-12-30).
+const ARIF = new Set(["G1", "F4"]);
+const OFFSET: Record<string, number> = { I1: 3, I2: 7, I3: 7 };
 
 const step = ([key, phase, label]: [string, string, string]): TemplateStep => ({
   key,
@@ -49,7 +51,7 @@ const YOUTUBE_VIDEO: [string, string, string][] = [
     ["D1", "D. Copyright, rights and policy", "Voice licence checked (Kokoro Apache-2.0 evidence in research/28-data)"],
     ["D2", "D. Copyright, rights and policy", "Images, fonts, libraries, SFX, room tone checked (no stock photo, no third-party music)"],
     ["D3", "D. Copyright, rights and policy", "Third-party claims: sources are public data, made-up brand names searched, no logos"],
-    ["D4", "D. Copyright, rights and policy", "YouTube policy: AI label, made-for-kids answer, no advice, human-input log updated"],
+    ["D4", "D. Copyright, rights and policy", "YouTube policy: AI label and not-for-kids set by the publish API, no advice, human-input log updated"],
     ["D5", "D. Copyright, rights and policy", "Argus rights audit PASS (G7)"],
     ["E1", "E. Title, description, keywords", "Keywords researched (vidIQ or reused data)"],
     ["E2", "E. Title, description, keywords", "Title chosen and scored"],
@@ -62,22 +64,20 @@ const YOUTUBE_VIDEO: [string, string, string][] = [
     ["F2", "F. Thumbnail", "Thumbnail SEO and readability checked (4 words or fewer, legible at 168 px, matches title, honest)"],
     ["F3", "F. Thumbnail", "Argus thumbnail check"],
     ["F4", "F. Thumbnail", "Owner picked one"],
-    ["G1", "G. Upload as PRIVATE and read-back", "Owner approved the final cut"],
-    ["G2", "G. Upload as PRIVATE and read-back", "Video uploaded as private"],
-    ["G3", "G. Upload as PRIVATE and read-back", "Title read back from Studio"],
-    ["G4", "G. Upload as PRIVATE and read-back", "Description read back"],
-    ["G5", "G. Upload as PRIVATE and read-back", "Tags read back"],
-    ["G6", "G. Upload as PRIVATE and read-back", "Thumbnail verified in Studio"],
-    ["G7", "G. Upload as PRIVATE and read-back", "SRT uploaded and shown as Published"],
-    ["G8", "G. Upload as PRIVATE and read-back", "Audience, AI label, paid promotion, category, language, comments read back"],
-    ["G9", "G. Upload as PRIVATE and read-back", "Added to the right playlist"],
-    ["G10", "G. Upload as PRIVATE and read-back", "End screen added"],
-    ["G11", "G. Upload as PRIVATE and read-back", "Argus upload QA PASS"],
+    ["G1", "G. Upload and read-back", "Owner approved the final cut"],
+    ["G2", "G. Upload and read-back", "Uploaded by API (private until its publish time)"],
+    ["G3", "G. Upload and read-back", "Title read back by API"],
+    ["G4", "G. Upload and read-back", "Description read back by API"],
+    ["G5", "G. Upload and read-back", "Tags read back by API"],
+    ["G6", "G. Upload and read-back", "Thumbnail set and read back by API"],
+    ["G7", "G. Upload and read-back", "Captions (SRT) uploaded by API"],
+    ["G8", "G. Upload and read-back", "Audience, AI label, category, language read back by API"],
+    ["G9", "G. Upload and read-back", "Added to the right playlist by API"],
+    ["G11", "G. Upload and read-back", "Argus upload QA PASS"],
     ["H1", "H. Schedule and publish", "Publish slot chosen (day, time, reason)"],
-    ["H2", "H. Schedule and publish", "Scheduled in Studio (Visibility shows Scheduled)"],
+    ["H2", "H. Schedule and publish", "Scheduled by API (publish time set)"],
     ["H3", "H. Schedule and publish", "Calendar item in webdevarif set"],
     ["H4", "H. Schedule and publish", "Went public (auto-checked from the public feed)"],
-    ["H5", "H. Schedule and publish", "Pinned comment posted"],
     ["H6", "H. Schedule and publish", "After going live: thumbnail, captions, playlist re-read"],
     ["I1", "I. After publish", "Day-3 analytics logged"],
     ["I2", "I. After publish", "Day-7 analytics logged and fixes decided"],
