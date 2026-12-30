@@ -27,10 +27,10 @@ const dayParts = (d: Date) => {
   return { wd: g("weekday"), day: `${g("day")} ${g("month")}`, time: `${g("hour")}:${g("minute")}` };
 };
 
-type Net = "youtube" | "facebook" | "instagram" | null;
+type Net = "youtube" | "facebook" | "instagram" | "pinterest" | "linkedin" | null;
 const netOf = (e: ProductionEntry): Net => {
   const c = (e.item.channel ?? "").toLowerCase();
-  if (c === "youtube" || c === "facebook" || c === "instagram") return c;
+  if (c === "youtube" || c === "facebook" || c === "instagram" || c === "pinterest" || c === "linkedin") return c;
   return /^YT\b/i.test(e.item.title) ? "youtube" : /^FB\b/i.test(e.item.title) ? "facebook" : /^IG\b/i.test(e.item.title) ? "instagram" : null;
 };
 const ytId = (url: string | null) => url?.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/)([A-Za-z0-9_-]{11})/)?.[1] ?? null;
@@ -39,10 +39,11 @@ const ACTIVE: Stage[] = ["making", "review", "publishing", "waiting", "failed"];
 function Thumb({ e }: { e: ProductionEntry }) {
   const id = e.item.externalId && /^[A-Za-z0-9_-]{11}$/.test(e.item.externalId) ? e.item.externalId : null;
   const yt = e.stage === "live" ? (ytId(e.item.externalUrl) ?? id) : null;
-  const src = e.hasCover ? `/api/crm/item-media?item=${e.item.id}&kind=cover` : yt ? `https://i.ytimg.com/vi/${yt}/mqdefault.jpg` : null;
+  const postImg = (e.item.payload as { imageKey?: string } | null)?.imageKey;
+  const src = postImg ? `/api/crm/post-image?key=${encodeURIComponent(postImg)}` : e.hasCover ? `/api/crm/item-media?item=${e.item.id}&kind=cover` : yt ? `https://i.ytimg.com/vi/${yt}/mqdefault.jpg` : null;
   const net = netOf(e);
   return (
-    <span className={cn("relative flex shrink-0 items-center justify-center overflow-hidden rounded-[7px] border border-[var(--crm-line)] bg-[#f4f4f1]", e.reel ? "h-14 w-[2.375rem]" : "h-10 w-[4.25rem]")}>
+    <span className={cn("relative flex shrink-0 items-center justify-center overflow-hidden rounded-[7px] border border-[var(--crm-line)] bg-[#f4f4f1]", e.item.kind === "post" ? "size-12" : e.reel ? "h-14 w-[2.375rem]" : "h-10 w-[4.25rem]")}>
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" />
@@ -103,7 +104,7 @@ function Line({ e, now, right, sheet = true, chip = true }: { e: ProductionEntry
               {st.label}
             </Chip>
           ) : null}
-          <span className="hidden text-[0.75rem] text-[var(--crm-faint)] sm:inline">{e.reel ? "Reel" : "Long"}</span>
+          <span className="hidden text-[0.75rem] text-[var(--crm-faint)] sm:inline">{e.item.kind === "post" ? (net ? PROVIDERS[net].name : "Post") : e.reel ? "Reel" : "Long"}</span>
         </span>
         {ACTIVE.includes(e.stage) ? <PhaseStrip e={e} /> : null}
         <span className="mt-1 block truncate text-[0.75rem] text-muted-foreground">{statusLine(e.stage, e.steps, e.item, now, fmt)}</span>
@@ -189,14 +190,14 @@ function GoalBar({ label, g }: { label: string; g: Goal }) {
 }
 
 /** Done / target against the channel's posting plan, with a tick when the period is complete. */
-function GoalStat({ title, x }: { title: string; x: { reels: Goal; long: Goal; complete: boolean } }) {
+function GoalStat({ title, x, unit }: { title: string; x: { reels: Goal; long: Goal; complete: boolean }; unit: "video" | "post" }) {
   return (
     <div className="min-w-0 px-4 py-3">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[0.75rem] text-muted-foreground">{title}</span>
         {x.complete ? <Chip tone="green">Done ✓</Chip> : null}
       </div>
-      <GoalBar label="Reels" g={x.reels} />
+      <GoalBar label={unit === "post" ? "Posting days" : "Reels"} g={x.reels} />
       {x.long.target || x.long.done ? <GoalBar label="Long videos" g={x.long} /> : null}
     </div>
   );
@@ -264,13 +265,15 @@ export function ProductionView({ p, now = new Date() }: { p: Production; now?: D
       ) : null}
 
       <section className="crm-card mb-1.5 grid grid-cols-2 divide-x divide-y divide-[var(--crm-line)] p-0 lg:grid-cols-5 lg:divide-y-0" aria-label="This week">
-        <GoalStat title="This week (Mon to Sun)" x={p.progress.week} />
-        <GoalStat title={p.progress.month.label} x={p.progress.month} />
+        <GoalStat title="This week (Mon to Sun)" x={p.progress.week} unit={p.unit} />
+        <GoalStat title={p.progress.month.label} x={p.progress.month} unit={p.unit} />
         <Stat label="Waiting for you" value={p.by.waiting.length} tone={p.by.waiting.length ? "sky" : undefined} hint={p.by.waiting.length ? "approve or ask for changes below" : "nothing to approve"} />
         <Stat label="AI is making" value={working.length} hint={`${p.by.queued.length} in the queue`} tone={p.by.failed.length ? "rose" : undefined} />
         <Stat label="Next upload" value={n ? `${n.wd} ${n.time}` : "None"} hint={p.next ? `${n?.day} · ${shortTitle(p.next.item.title)}` : "nothing scheduled"} />
       </section>
-      <p className="mb-3 px-1 text-[0.75rem] text-muted-foreground">Plan: {cadenceText(p.cadence)}. Counts what is scheduled or live; change it with Edit plan in Analytics.</p>
+      <p className="mb-3 px-1 text-[0.75rem] text-muted-foreground">
+        {p.unit === "post" ? `Plan: posts on ${p.cadence.reelsPerWeek} days a week. A day counts when at least one post is scheduled or out.` : `Plan: ${cadenceText(p.cadence)}. Counts what is scheduled or live; change it with Edit plan in Analytics.`}
+      </p>
 
       {!p.entries.length ? (
         <section className="crm-card mb-3 px-4 py-6 text-center text-[0.875rem] text-muted-foreground">No videos in the line yet. The AI adds them here as it plans and makes them.</section>
@@ -357,7 +360,7 @@ export function ProductionStrip({ p, href }: { p: Production; href: string }) {
   const working = p.by.making.length + p.by.review.length + p.by.publishing.length;
   const n = p.next?.item.scheduledAt ? dayParts(p.next.item.scheduledAt) : null;
   const parts = [
-    `this week ${p.progress.week.reels.done}/${p.progress.week.reels.target} reels${p.progress.week.long.target ? `, ${p.progress.week.long.done}/${p.progress.week.long.target} long` : ""}${p.progress.week.complete ? " ✓" : ""}`,
+    `this week ${p.progress.week.reels.done}/${p.progress.week.reels.target} ${p.unit === "post" ? "posting days" : "reels"}${p.progress.week.long.target ? `, ${p.progress.week.long.done}/${p.progress.week.long.target} long` : ""}${p.progress.week.complete ? " ✓" : ""}`,
     p.by.waiting.length ? `${p.by.waiting.length} waiting for you` : null,
     working ? `AI making ${working}` : null,
     n ? `next upload ${n.wd} ${n.day} ${n.time}` : null,

@@ -102,3 +102,21 @@ test("progress counts what went out from the channel and what is coming from the
   assert.equal(withChannel(crm, null, t).length, 4);
   assert.deepEqual(withChannel(crm, ch, t).map((o) => o.vid).sort(), ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc", "ddddddddddd"]);
 });
+
+import { postingDays } from "../lib/crm/production";
+test("posts: server-scheduled posts are Scheduled; posting days count a day once", () => {
+  const post = (o: Partial<{ title: string; status: string; publishStatus: string | null; scheduledAt: Date | null }>) => ({ ...item({ template: null, status: "todo", ...o }), kind: "post" });
+  assert.equal(videoStage(post({ publishStatus: "scheduled", scheduledAt: at("2026-12-31T10:00:00+06:00") }), [], now), "scheduled");
+  assert.equal(videoStage(post({ publishStatus: "scheduled", scheduledAt: at("2026-12-30T07:00:00+06:00") }), [], now), "publishing");
+  assert.equal(videoStage(post({ status: "done", publishStatus: "published", scheduledAt: at("2026-12-29T10:00:00+06:00") }), [], now), "live");
+  const days = postingDays(
+    [
+      post({ title: "FB · a", publishStatus: "scheduled", scheduledAt: at("2026-12-31T10:00:00+06:00") }),
+      post({ title: "Pin · a", publishStatus: "scheduled", scheduledAt: at("2026-12-31T10:20:00+06:00") }),
+      post({ title: "FB · b", status: "done", publishStatus: "published", scheduledAt: at("2026-12-29T10:00:00+06:00") }),
+      post({ title: "idea", scheduledAt: at("2027-01-02T10:00:00+06:00") }),
+    ],
+    now,
+  );
+  assert.equal(days.length, 2);
+});

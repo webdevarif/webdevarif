@@ -19,6 +19,19 @@ export const STAGES: Record<Stage, { label: string; tone: "neutral" | "orange" |
   failed: { label: "Failed", tone: "rose" },
 };
 
+/** Posting days: days (Dhaka) with at least one post scheduled or out; the networks of one day count once. */
+export function postingDays(items: (StageItem & { kind?: string })[], now = new Date()): Out[] {
+  const days = new Map<string, number>();
+  for (const it of items) {
+    if (it.status === "dropped" || !it.scheduledAt || it.kind !== "post") continue;
+    const st = videoStage(it, [], now);
+    if (st !== "scheduled" && st !== "live" && st !== "publishing") continue;
+    const d = dhakaDay(it.scheduledAt.getTime());
+    if (!days.has(d)) days.set(d, it.scheduledAt.getTime());
+  }
+  return [...days.values()].map((at) => ({ at, reel: true }));
+}
+
 export type StageItem = {
   title: string;
   status: string;
@@ -47,6 +60,8 @@ export function videoStage(item: StageItem, steps: StageStep[], now = new Date()
   if (item.publishStatus === "failed") return "failed";
   if (item.publishStatus === "published") return "live";
   const future = !!item.scheduledAt && item.scheduledAt.getTime() > now.getTime();
+  // A post (or video) the server will publish by itself at its time.
+  if (item.publishStatus === "scheduled" && item.status !== "done") return future ? "scheduled" : "publishing";
   const n = steps.length ? nextStep(steps) : null;
   if (item.status === "done" || (steps.length && !n)) return future ? "scheduled" : "live";
   if (!steps.length) {

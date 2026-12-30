@@ -18,13 +18,13 @@ const when = (d: Date) =>
   new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Dhaka" }).format(d).replace(",", "");
 
 /** "3/3 reels ✓ · 0/1 long": done against the channel's plan, green when the period is complete. */
-function Goals({ x }: { x: Progress["week"] }) {
+function Goals({ x, unit }: { x: Progress["week"]; unit: "video" | "post" }) {
   return (
     <span className="whitespace-nowrap">
       <span className={cn("font-semibold", x.reels.done >= x.reels.target ? "text-[#15803d]" : "text-foreground")}>
         {x.reels.done}/{x.reels.target}
       </span>{" "}
-      <span className="text-muted-foreground">reels</span>
+      <span className="text-muted-foreground">{unit === "post" ? "days" : "reels"}</span>
       {x.long.target || x.long.done ? (
         <>
           <span className="text-muted-foreground"> · </span>
@@ -76,10 +76,10 @@ export function ContentMachine({ rows }: { rows: MachineRow[] }) {
                     </Link>
                   </td>
                   <td className="num px-3 py-3">
-                    <Goals x={p.progress.week} />
+                    <Goals x={p.progress.week} unit={p.unit} />
                   </td>
                   <td className="num px-3 py-3">
-                    <Goals x={p.progress.month} />
+                    <Goals x={p.progress.month} unit={p.unit} />
                   </td>
                   <td className="px-3 py-3">
                     {p.by.waiting.length ? (
