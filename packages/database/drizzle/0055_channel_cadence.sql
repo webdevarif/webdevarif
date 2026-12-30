@@ -1,0 +1,1 @@
+ALTER TABLE "channel_profiles" ADD COLUMN "cadence" jsonb DEFAULT '{}'::jsonb NOT NULL;

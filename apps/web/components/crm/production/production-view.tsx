@@ -3,6 +3,7 @@ import { ProviderLogo } from "@/components/crm/channels";
 import { ApproveControls } from "@/components/crm/youtube/approve-controls";
 import { Film, Pipeline, mediaOf } from "@/components/crm/youtube/videos-in-production";
 import { PROVIDERS } from "@/lib/crm/channels";
+import { cadenceText, type Goal } from "@/lib/crm/cadence";
 import { phaseChips, shortTitle, STAGES, statusLine, type Stage } from "@/lib/crm/production";
 import type { Production, ProductionEntry } from "@/lib/crm/production-data";
 import { dhakaWeek } from "@/lib/crm/youtube-slots";
@@ -170,6 +171,37 @@ function Stat({ label, value, hint, tone }: { label: string; value: React.ReactN
   );
 }
 
+function GoalBar({ label, g }: { label: string; g: Goal }) {
+  const met = g.done >= g.target;
+  return (
+    <div className="mt-1.5">
+      <div className="flex items-baseline justify-between gap-2 text-[0.75rem]">
+        <span className="text-muted-foreground">{label}</span>
+        <span className={cn("num font-semibold", met ? "text-[#15803d]" : "text-foreground")}>
+          {g.target ? `${g.done}/${g.target}` : `${g.done} (none planned)`}
+        </span>
+      </div>
+      <span className="mt-0.5 block h-1.5 overflow-hidden rounded-full bg-[#eceae6]" aria-hidden>
+        <span className={cn("block h-full rounded-full", met ? "bg-[#15803d]/80" : "bg-[#f25812]")} style={{ width: `${g.target ? Math.min(100, Math.round((g.done / g.target) * 100)) : 100}%` }} />
+      </span>
+    </div>
+  );
+}
+
+/** Done / target against the channel's posting plan, with a tick when the period is complete. */
+function GoalStat({ title, x }: { title: string; x: { reels: Goal; long: Goal; complete: boolean } }) {
+  return (
+    <div className="min-w-0 px-4 py-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[0.75rem] text-muted-foreground">{title}</span>
+        {x.complete ? <Chip tone="green">Done ✓</Chip> : null}
+      </div>
+      <GoalBar label="Reels" g={x.reels} />
+      {x.long.target || x.long.done ? <GoalBar label="Long videos" g={x.long} /> : null}
+    </div>
+  );
+}
+
 function WaitingCard({ e, now }: { e: ProductionEntry; now: Date }) {
   const m = mediaOf(e.item);
   const owner = e.steps.find((s) => s.owner === "arif" && !s.done && !s.na);
@@ -231,12 +263,14 @@ export function ProductionView({ p, now = new Date() }: { p: Production; now?: D
         </div>
       ) : null}
 
-      <section className="crm-card mb-3 grid grid-cols-2 divide-x divide-y divide-[var(--crm-line)] p-0 lg:grid-cols-4 lg:divide-y-0" aria-label="This week">
-        <Stat label="Going out this week" value={`${p.week.reels} reel${p.week.reels === 1 ? "" : "s"}${p.week.long ? ` · ${p.week.long} long` : ""}`} hint="scheduled or already live, Mon to Sun" />
+      <section className="crm-card mb-1.5 grid grid-cols-2 divide-x divide-y divide-[var(--crm-line)] p-0 lg:grid-cols-5 lg:divide-y-0" aria-label="This week">
+        <GoalStat title="This week (Mon to Sun)" x={p.progress.week} />
+        <GoalStat title={p.progress.month.label} x={p.progress.month} />
         <Stat label="Waiting for you" value={p.by.waiting.length} tone={p.by.waiting.length ? "sky" : undefined} hint={p.by.waiting.length ? "approve or ask for changes below" : "nothing to approve"} />
         <Stat label="AI is making" value={working.length} hint={`${p.by.queued.length} in the queue`} tone={p.by.failed.length ? "rose" : undefined} />
         <Stat label="Next upload" value={n ? `${n.wd} ${n.time}` : "None"} hint={p.next ? `${n?.day} · ${shortTitle(p.next.item.title)}` : "nothing scheduled"} />
       </section>
+      <p className="mb-3 px-1 text-[0.75rem] text-muted-foreground">Plan: {cadenceText(p.cadence)}. Counts what is scheduled or live; change it with Edit plan in Analytics.</p>
 
       {!p.entries.length ? (
         <section className="crm-card mb-3 px-4 py-6 text-center text-[0.875rem] text-muted-foreground">No videos in the line yet. The AI adds them here as it plans and makes them.</section>
@@ -310,7 +344,7 @@ export function ProductionStrip({ p, href }: { p: Production; href: string }) {
   const working = p.by.making.length + p.by.review.length + p.by.publishing.length;
   const n = p.next?.item.scheduledAt ? dayParts(p.next.item.scheduledAt) : null;
   const parts = [
-    `${p.week.reels} reel${p.week.reels === 1 ? "" : "s"}${p.week.long ? ` + ${p.week.long} long` : ""} this week`,
+    `this week ${p.progress.week.reels.done}/${p.progress.week.reels.target} reels${p.progress.week.long.target ? `, ${p.progress.week.long.done}/${p.progress.week.long.target} long` : ""}${p.progress.week.complete ? " ✓" : ""}`,
     p.by.waiting.length ? `${p.by.waiting.length} waiting for you` : null,
     working ? `AI making ${working}` : null,
     n ? `next upload ${n.wd} ${n.day} ${n.time}` : null,

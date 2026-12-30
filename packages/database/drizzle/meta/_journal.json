@@ -386,6 +386,13 @@
       "when": 1798552129762,
       "tag": "0054_step_started_at",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1798599013537,
+      "tag": "0055_channel_cadence",
+      "breakpoints": true
     }
   ]
 }

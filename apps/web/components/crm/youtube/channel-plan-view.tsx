@@ -2,6 +2,7 @@ import { cn } from "@kit/ui/lib/utils";
 
 import { VERDICT_LABEL, type NicheRow, type Verdict } from "@/lib/crm/channel-growth";
 import { ROLE_LABEL, type ChannelPlan, type Role } from "@/lib/crm/channel-plan";
+import { cadenceOf, cadenceText } from "@/lib/crm/cadence";
 import { TRAFFIC_LABEL } from "@/lib/crm/youtube-analytics";
 import { fmtDay } from "@/lib/crm/dates";
 import { fmtNum } from "@/lib/crm/format";
@@ -47,6 +48,7 @@ export function ChannelPlanView({ plan, ytError }: { plan: ChannelPlan; ytError?
     phoneLabel: p?.phoneLabel ?? "",
     phoneVerifiedOn: p?.phoneVerifiedOn ?? "",
     notes: p?.notes ?? "",
+    ...cadenceOf(p?.cadence),
   };
   const rough = plan.report.rows.some((r) => !r.measured);
   const a = plan.analytics;
@@ -66,6 +68,7 @@ export function ChannelPlanView({ plan, ytError }: { plan: ChannelPlan; ytError?
       <div className="grid gap-x-6 px-4 py-2 lg:grid-cols-2">
         <dl>
           <Row label="Role">{p ? ROLE_LABEL[p.role as Role] ?? p.role : <span className="text-muted-foreground">Not set</span>}</Row>
+          <Row label="Posting plan">{cadenceText(cadenceOf(p?.cadence))}</Row>
           <Row label="Promise">{p?.promise ?? <span className="text-muted-foreground">Not set</span>}</Row>
           <Row label="Audience">
             {p?.audience ?? <span className="text-muted-foreground">Not set</span>}

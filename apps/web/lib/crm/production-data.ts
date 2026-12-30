@@ -1,9 +1,11 @@
 import "server-only";
 
-import { listSteps, listWorkItems, listWorkspaces, type WorkItemRow, type WorkItemStepRow, type WorkspaceRow } from "@kit/database";
+import { getChannelProfile, listChannelVideos, listConnections, listSteps, listWorkItems, listWorkspaces, type WorkItemRow, type WorkItemStepRow, type WorkspaceRow } from "@kit/database";
 
 import { hasTab } from "./workspace-types";
-import { isReel, videoStage, weekCount, type Stage, type WeekCount } from "./production";
+import { cadenceOf, progress, type Cadence, type Progress } from "./cadence";
+import { formatOf } from "./channel-growth";
+import { isReel, outgoing, videoStage, weekCount, withChannel, type Stage, type WeekCount } from "./production";
 
 /**
  * What a channel's production line looks like right now: every video that is
@@ -16,6 +18,8 @@ export type Production = {
   entries: ProductionEntry[];
   by: Record<Stage, ProductionEntry[]>;
   week: WeekCount;
+  cadence: Cadence;
+  progress: Progress;
   next: ProductionEntry | null;
   alerts: WorkItemRow[];
 };
@@ -40,7 +44,13 @@ export async function loadProduction(userId: string, ws: Pick<WorkspaceRow, "id"
   const t = (e: ProductionEntry) => e.item.scheduledAt?.getTime() ?? e.item.createdAt.getTime();
   for (const k of Object.keys(by) as Stage[]) by[k].sort((a, b) => (k === "live" ? t(b) - t(a) : t(a) - t(b)));
   const alerts = all.filter((i) => i.kind === "task" && (i.status === "todo" || i.status === "doing") && i.title.startsWith("⚠"));
-  return { entries, by, week: weekCount(videos, now), next: by.scheduled[0] ?? null, alerts };
+  const cadence = cadenceOf((await getChannelProfile(userId, ws.id))?.cadence);
+  const yt = (await listConnections(userId, { workspaceId: ws.id })).find((c) => c.provider === "youtube");
+  const channel = yt
+    ? (await listChannelVideos(yt.id)).filter((v) => v.publishedAt.getTime() > now.getTime() - 40 * DAY).map((v) => ({ at: v.publishedAt.getTime(), reel: formatOf(v.durationSec) === "short", vid: v.videoId }))
+    : null;
+  const out = withChannel(outgoing(videos, now), channel, now.getTime());
+  return { entries, by, week: weekCount(videos, now), cadence, progress: progress(out, cadence, now.getTime()), next: by.scheduled[0] ?? null, alerts };
 }
 
 export type MachineRow = { ws: WorkspaceRow; p: Production };

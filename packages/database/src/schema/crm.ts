@@ -341,6 +341,8 @@ export const channelProfiles = pgTable("channel_profiles", {
   phoneVerifiedOn: date("phone_verified_on", { mode: "string" }),
   /** Channels watched for outliers: [{ id (UC…), title }]. */
   competitors: jsonb("competitors").$type<{ id: string; title: string }[]>().notNull().default([]),
+  /** How often it posts: reels and long videos a week and their Dhaka times. Missing fields use the defaults in lib/crm/cadence. */
+  cadence: jsonb("cadence").$type<{ reelsPerWeek?: number; longPerWeek?: number; reelTime?: string; longTime?: string }>().notNull().default({}),
   notes: text("notes"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

@@ -29,6 +29,7 @@ import { CrmError } from "./service";
 import { ownKey } from "@/lib/youtube-tools/sources";
 
 import { dayKey, resolveChannel } from "./youtube";
+import { cadenceOf, cadenceText } from "./cadence";
 
 /**
  * A YouTube channel workspace's plan: its profile (role, audience, promise,
@@ -125,6 +126,16 @@ export const ProfileInput = z.object({
   phoneLabel: z.string().trim().max(60).nullable().optional(),
   phoneVerifiedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   notes: z.string().trim().max(2000).nullable().optional(),
+  cadence: z
+    .object({
+      reelsPerWeek: z.number().int().min(0).max(21),
+      longPerWeek: z.number().int().min(0).max(7),
+      reelTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+      longTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    })
+    .partial()
+    .optional()
+    .describe("Posting plan: reels and long videos a week and their Dhaka times (HH:MM). Fields left out stay as they are."),
 });
 export type ProfileInputT = z.infer<typeof ProfileInput>;
 
@@ -148,6 +159,7 @@ export async function updateChannelProfile(userId: string, ws: WorkspaceRow, inp
   if (v.phoneVerifiedOn !== undefined) patch.phoneVerifiedOn = v.phoneVerifiedOn || null;
   if (v.notes !== undefined) patch.notes = v.notes || null;
   const before = await getChannelProfile(userId, ws.id);
+  if (v.cadence !== undefined) patch.cadence = { ...cadenceOf(before?.cadence), ...v.cadence };
   const label = patch.phoneLabel !== undefined ? patch.phoneLabel : before?.phoneLabel;
   const day = patch.phoneVerifiedOn !== undefined ? patch.phoneVerifiedOn : before?.phoneVerifiedOn;
   if (day && !label) throw new CrmError("Give the phone label (operator and last digits) with the verification date.");
@@ -206,6 +218,7 @@ export function planSummary(p: ChannelPlan, nicheLabel: (k: string | null) => st
     p.profile?.audience ? `audience: ${p.profile.audience}${p.profile.language ? ` · language ${p.profile.language}` : ""}` : null,
     `micro-niches: ${p.profile?.microNiches.map((n) => n.label).join(", ") || "none set"}`,
     `Facebook Pages: ${p.facebookPages.join(", ") || "none connected"}`,
+    `posting plan: ${cadenceText(cadenceOf(p.profile?.cadence))}${p.profile && Object.keys(p.profile.cadence ?? {}).length ? "" : " (default; not set yet)"}`,
     p.phone
       ? `phone ${p.phone.phoneLabel}: ${p.phone.inLastYear}/2 channels in the last 12 months${p.phone.full ? `, full until ${p.phone.nextFreeOn}` : ""}`
       : p.profile?.phoneLabel

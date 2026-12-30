@@ -1,13 +1,15 @@
 import "server-only";
 
-import { findWorkItem, findWorkspace, listConnections, listSteps, listWorkItems, logActivity, updateWorkItem, type WorkItemRow, type WorkItemStepRow } from "@kit/database";
+import { findWorkItem, findWorkspace, getChannelProfile, listConnections, listSteps, listWorkItems, logActivity, updateWorkItem, type WorkItemRow, type WorkItemStepRow } from "@kit/database";
 
 import { getObject, ownsProductionKey } from "@/lib/storage/r2";
 
 import { accessTokenFor, openGrant } from "./google";
 import { CrmError, tickStep } from "./service";
 import { analyticsLink } from "./youtube-analytics";
-import { dhakaIso, isReelItem, nextFreeSlot, slotProblem, type Slotted } from "./youtube-slots";
+import { cadenceOf, type Cadence } from "./cadence";
+import { isReel } from "./production";
+import { dhakaIso, nextFreeSlot, slotProblem, type Slotted } from "./youtube-slots";
 
 /**
  * Publish a finished, owner-approved film to its workspace's own YouTube
@@ -95,27 +97,35 @@ async function channelToken(userId: string, workspaceId: string): Promise<{ toke
 async function takenSlots(userId: string, workspaceId: string): Promise<Slotted[]> {
   const rows = await listWorkItems(userId, { workspaceId, kind: "video" });
   return rows
-    .filter((r) => r.status !== "dropped")
+    // YouTube only: the same video on the Facebook Page the same day is not a second upload.
+    .filter((r) => r.status !== "dropped" && (r.channel === "youtube" || /^YT\b/i.test(r.title) || !!r.template))
     .map((r) => {
       const y = (r.payload as ItemPayload | null)?.youtube?.publishAt;
       const at = y ? Date.parse(y) : r.scheduledAt ? r.scheduledAt.getTime() : NaN;
-      return { id: r.id, at, reel: isReelItem(r), title: r.title };
+      return { id: r.id, at, reel: isReel(r), title: r.title };
     })
     .filter((t) => Number.isFinite(t.at));
 }
 
-/** The next free publish time for this item (22:30 Dhaka, one upload a day, 3 reels + 1 long a week). */
+export async function channelCadence(userId: string, workspaceId: string): Promise<Cadence> {
+  return cadenceOf((await getChannelProfile(userId, workspaceId))?.cadence);
+}
+
+/** The next free publish time for this item: the channel plan's time, one upload a day, the plan's reels and long videos a week. */
 export async function nextSlotFor(userId: string, itemId: string): Promise<{ at: string; reel: boolean }> {
   const item = await findWorkItem(userId, itemId);
   if (!item?.workspaceId) throw new CrmError("No item with that id (or it has no workspace).");
-  const reel = isReelItem(item);
-  const at = nextFreeSlot(await takenSlots(userId, item.workspaceId), item.id, reel);
+  const reel = isReel(item);
+  const c = await channelCadence(userId, item.workspaceId);
+  if ((reel ? c.reelsPerWeek : c.longPerWeek) === 0) throw new CrmError(`The channel plan has no ${reel ? "reels" : "long videos"} a week; change the plan first.`);
+  const [hh, mm] = (reel ? c.reelTime : c.longTime).split(":").map(Number) as [number, number];
+  const at = nextFreeSlot(await takenSlots(userId, item.workspaceId), item.id, reel, Date.now(), hh, mm, 60, c);
   if (at === null) throw new CrmError("No free slot in the next 60 days.");
   return { at: dhakaIso(at), reel };
 }
 
 async function assertFreeSlot(userId: string, item: WorkItemRow, at: number) {
-  const clash = slotProblem(await takenSlots(userId, item.workspaceId!), item.id, at, isReelItem(item));
+  const clash = slotProblem(await takenSlots(userId, item.workspaceId!), item.id, at, isReel(item), await channelCadence(userId, item.workspaceId!));
   if (clash) throw new CrmError(`Not scheduled: ${clash} Ask youtube_next_slot for a free time.`);
 }
 

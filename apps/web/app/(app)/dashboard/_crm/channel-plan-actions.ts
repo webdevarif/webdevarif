@@ -46,10 +46,17 @@ export async function saveChannelPlanAction(_: FormState, fd: FormData): Promise
         phoneLabel: str(fd, "phoneLabel") || null,
         phoneVerifiedOn: day || null,
         notes: str(fd, "notes") || null,
+        cadence: {
+          reelsPerWeek: Math.max(0, Math.min(21, Math.round(Number(str(fd, "reelsPerWeek")) || 0))),
+          longPerWeek: Math.max(0, Math.min(7, Math.round(Number(str(fd, "longPerWeek")) || 0))),
+          ...(/^\d{2}:\d{2}$/.test(str(fd, "reelTime")) ? { reelTime: str(fd, "reelTime") } : {}),
+          ...(/^\d{2}:\d{2}$/.test(str(fd, "longTime")) ? { longTime: str(fd, "longTime") } : {}),
+        },
       },
       "manual",
     );
-    revalidatePath(`/dashboard/workspaces/${ws.slug}/analytics`);
+    revalidatePath(`/dashboard/workspaces/${ws.slug}`, "layout");
+    revalidatePath("/dashboard");
     return comps.failed.length
       ? { ok: true, message: `Plan saved. Could not find: ${comps.failed.join(", ")}.` }
       : { ok: true, message: "Channel plan saved." };

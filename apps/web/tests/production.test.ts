@@ -57,3 +57,48 @@ test("week count: Mon-Sun Dhaka, scheduled or live, one video on two networks co
   assert.deepEqual(w, { reels: 2, long: 1, week: "2026-12-28" });
   assert.equal(shortTitle("EP07 · Dollar General Cut Self-Checkout (working title)"), "Dollar General Cut Self-Checkout");
 });
+
+import { cadenceOf, monthTarget, progress } from "../lib/crm/cadence";
+import { outgoing } from "../lib/crm/production";
+
+test("cadence: stored value with defaults, month target, week and month progress", () => {
+  assert.deepEqual(cadenceOf({ reelsPerWeek: 7, reelTime: "20:00", longPerWeek: "x" }), { reelsPerWeek: 7, longPerWeek: 1, reelTime: "20:00", longTime: "22:00" });
+  assert.deepEqual(cadenceOf(null), { reelsPerWeek: 3, longPerWeek: 1, reelTime: "22:30", longTime: "22:00" });
+  assert.equal(cadenceOf({ reelTime: "25:00" }).reelTime, "22:30");
+  assert.equal(monthTarget(3, Date.parse("2026-12-30T08:00:00+06:00")), 13); // 3 x 31 / 7
+  assert.equal(monthTarget(7, Date.parse("2027-02-10T08:00:00+06:00")), 28);
+  const out = outgoing(
+    [
+      { ...item({ status: "done", scheduledAt: at("2026-12-30T22:30:00+06:00") }), kind: "video" },
+      { ...item({ title: "YT Short · gas01r · Gas", status: "done", scheduledAt: at("2027-01-03T22:30:00+06:00") }), kind: "video" },
+      { ...item({ title: "YT Short · old · Old", status: "done", scheduledAt: at("2026-12-20T22:30:00+06:00") }), kind: "video" },
+      { ...item({ title: "YT · EP03 · Long one", template: null, status: "done", scheduledAt: at("2026-12-23T21:00:00+06:00") }), kind: "video" },
+    ],
+    now,
+  );
+  const p = progress(out, cadenceOf({ reelsPerWeek: 2, longPerWeek: 1 }), now.getTime());
+  assert.deepEqual(p.week.reels, { done: 2, target: 2 });
+  assert.deepEqual(p.week.long, { done: 0, target: 1 });
+  assert.equal(p.week.complete, false);
+  assert.deepEqual(p.month.reels, { done: 2, target: 9 }); // Jan 3 is next month; Dec 20 and Dec 30 count
+  assert.equal(p.month.long.done, 1);
+  assert.equal(progress(out, cadenceOf({ reelsPerWeek: 2, longPerWeek: 0 }), now.getTime()).week.complete, true);
+});
+
+import { withChannel } from "../lib/crm/production";
+test("progress counts what went out from the channel and what is coming from the CRM", () => {
+  const t = now.getTime();
+  const crm = [
+    { at: t - 86_400_000, reel: true, vid: "aaaaaaaaaaa" }, // live, also on the channel
+    { at: t - 3_600_000, reel: true, vid: "bbbbbbbbbbb" }, // live, channel sync has not seen it yet
+    { at: t - 2 * 86_400_000, reel: true, vid: null }, // live, no id: the channel list decides
+    { at: t + 86_400_000, reel: true, vid: "ccccccccccc" }, // scheduled
+  ];
+  const ch = [
+    { at: t - 86_400_000, reel: true, vid: "aaaaaaaaaaa" },
+    { at: t - 2 * 86_400_000, reel: true, vid: "ddddddddddd" }, // uploaded by hand in Studio
+  ];
+  assert.equal(withChannel(crm, ch, t).length, 4);
+  assert.equal(withChannel(crm, null, t).length, 4);
+  assert.deepEqual(withChannel(crm, ch, t).map((o) => o.vid).sort(), ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc", "ddddddddddd"]);
+});

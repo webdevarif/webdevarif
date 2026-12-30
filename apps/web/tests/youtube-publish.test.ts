@@ -84,3 +84,11 @@ test("slots: next free slot skips taken days, full weeks and the 2-hour lead", (
   assert.equal(isReelItem({ template: null, title: "YT Short · swipe01r" }), true);
   assert.equal(isReelItem({ template: "youtube_video", title: "EP07 · Dollar General" }), false);
 });
+test("slots: the channel plan's weekly numbers replace the 3 + 1 default", () => {
+  const daily = { reelsPerWeek: 7, longPerWeek: 0 };
+  const four = [0, 1, 2, 3].map((i) => ({ id: `r${i}`, at: D(`2026-12-${28 + i}T20:00:00+06:00`), reel: true }));
+  assert.equal(slotProblem(four, "x", D("2027-01-01T20:00:00+06:00"), true, daily), null);
+  assert.match(slotProblem(four, "x", D("2027-01-01T20:00:00+06:00"), true)!, /limit is 3/);
+  assert.match(slotProblem([], "x", D("2027-01-01T20:00:00+06:00"), false, daily)!, /limit is 0/);
+  assert.equal(dhakaIso(nextFreeSlot(four, "x", true, D("2026-12-30T07:40:00+06:00"), 20, 0, 60, daily)!), "2027-01-01T20:00:00+06:00");
+});

@@ -29,7 +29,7 @@ export async function getChannelProfile(userId: string, workspaceId: string): Pr
   return row ?? null;
 }
 
-export type ChannelProfilePatch = Partial<Pick<ChannelProfileRow, "role" | "audience" | "language" | "promise" | "microNiches" | "competitors" | "phoneLabel" | "phoneVerifiedOn" | "notes">>;
+export type ChannelProfilePatch = Partial<Pick<ChannelProfileRow, "role" | "audience" | "language" | "promise" | "microNiches" | "competitors" | "phoneLabel" | "phoneVerifiedOn" | "notes" | "cadence">>;
 
 /** Creates the profile on first save; later saves change only the fields given. */
 export async function saveChannelProfile(userId: string, workspaceId: string, patch: ChannelProfilePatch): Promise<ChannelProfileRow> {

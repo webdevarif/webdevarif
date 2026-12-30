@@ -20,6 +20,7 @@ import {
 } from "@/app/(app)/dashboard/_crm/channel-plan-actions";
 
 import { FormDialog } from "../form-dialog";
+import { TimePicker } from "../pickers";
 import { Field } from "../ui";
 
 export type PlanFormValues = {
@@ -33,6 +34,10 @@ export type PlanFormValues = {
   phoneLabel: string;
   phoneVerifiedOn: string;
   notes: string;
+  reelsPerWeek: number;
+  longPerWeek: number;
+  reelTime: string;
+  longTime: string;
 };
 
 /** The "Edit plan" dialog: role, audience, promise, micro-niches, phone ledger. */
@@ -42,7 +47,7 @@ export function PlanDialog({ v, label }: { v: PlanFormValues; label: string }) {
       trigger={label}
       triggerClassName="crm-btn crm-btn-secondary crm-btn-sm"
       title="Channel plan"
-      description="What this channel promises, who it is for and which micro-niches it rotates through. The phone line keeps YouTube's 2-channels-a-year rule in view."
+      description="How often it posts, what it promises, who it is for and which micro-niches it rotates through. The posting plan sets the weekly targets and the publish times."
       action={saveChannelPlanAction}
       submitLabel="Save plan"
       wide
@@ -58,6 +63,20 @@ export function PlanDialog({ v, label }: { v: PlanFormValues; label: string }) {
         </Field>
         <Field label="Language" hint="A code like en or bn.">
           <input name="language" defaultValue={v.language} maxLength={16} className="crm-field" placeholder="en" />
+        </Field>
+      </div>
+      <div className="grid gap-3 @md:grid-cols-4">
+        <Field label="Reels a week" hint="0 to 21">
+          <input type="number" name="reelsPerWeek" min={0} max={21} defaultValue={v.reelsPerWeek} className="crm-field" required />
+        </Field>
+        <Field label="Reel time" hint="Dhaka">
+          <TimePicker name="reelTime" defaultValue={v.reelTime} />
+        </Field>
+        <Field label="Long videos a week" hint="0 to 7">
+          <input type="number" name="longPerWeek" min={0} max={7} defaultValue={v.longPerWeek} className="crm-field" required />
+        </Field>
+        <Field label="Long video time" hint="Dhaka">
+          <TimePicker name="longTime" defaultValue={v.longTime} />
         </Field>
       </div>
       <Field label="Audience" hint="Who watches. Every micro-niche must suit the same people.">

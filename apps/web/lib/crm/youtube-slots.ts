@@ -1,7 +1,8 @@
 /**
  * Publish-time rules for a channel, kept in code so agents running at the same
- * time cannot double-book a day (owner's rule: one upload a day, at most 3 reels
- * and 1 long video a week; weeks run Monday to Sunday, Dhaka time).
+ * time cannot double-book a day: one YouTube upload a day, and at most the
+ * channel plan's reels and long videos a week (lib/crm/cadence; defaults 3 + 1);
+ * weeks run Monday to Sunday, Dhaka time.
  * Pure: the caller passes what is already on the calendar.
  */
 
@@ -23,25 +24,27 @@ export function dhakaWeek(ms: number): string {
 export const isReelItem = (it: { template: string | null; title: string }) => it.template === "auto_reel" || /\b(short|reel)s?\b/i.test(it.title);
 
 /** Why `at` is not a free slot for item `selfId`, or null. */
-export function slotProblem(taken: Slotted[], selfId: string, at: number, reel: boolean): string | null {
+export type SlotRules = { reelsPerWeek: number; longPerWeek: number };
+
+export function slotProblem(taken: Slotted[], selfId: string, at: number, reel: boolean, rules: SlotRules = { reelsPerWeek: REELS_PER_WEEK, longPerWeek: LONGS_PER_WEEK }): string | null {
   const others = taken.filter((t) => t.id !== selfId);
   const day = dhakaDay(at);
   const same = others.find((t) => dhakaDay(t.at) === day);
   if (same) return `${day} already has a video on this channel${same.title ? ` (${same.title.slice(0, 60)})` : ""}; one upload a day.`;
   const week = dhakaWeek(at);
   const n = others.filter((t) => t.reel === reel && dhakaWeek(t.at) === week).length;
-  const cap = reel ? REELS_PER_WEEK : LONGS_PER_WEEK;
+  const cap = reel ? rules.reelsPerWeek : rules.longPerWeek;
   if (n >= cap) return `The week of ${week} already has ${n} ${reel ? "reels" : "long videos"}; the limit is ${cap}.`;
   return null;
 }
 
 /** First free day at hh:mm Dhaka, at least 2 hours ahead, within `days`. Returns ms or null. */
-export function nextFreeSlot(taken: Slotted[], selfId: string, reel: boolean, now = Date.now(), hh = 22, mm = 30, days = 60): number | null {
+export function nextFreeSlot(taken: Slotted[], selfId: string, reel: boolean, now = Date.now(), hh = 22, mm = 30, days = 60, rules?: SlotRules): number | null {
   const today = new Date(now + TZ_MS);
   for (let i = 0; i <= days; i++) {
     const at = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + i, hh, mm) - TZ_MS;
     if (at - now < SLOT_MIN_LEAD_MS) continue;
-    if (!slotProblem(taken, selfId, at, reel)) return at;
+    if (!slotProblem(taken, selfId, at, reel, rules)) return at;
   }
   return null;
 }

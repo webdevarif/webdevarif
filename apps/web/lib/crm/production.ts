@@ -125,6 +125,38 @@ export const isReel = (it: { template: string | null; title: string }) => isReel
 
 export type WeekCount = { reels: number; long: number; week: string };
 
+/** Videos going out (scheduled or live), one entry per video: a YouTube and a Facebook copy on the same day count once. */
+export type Out = { at: number; reel: boolean; vid?: string | null };
+
+const vidOf = (it: StageItem) =>
+  (it.externalId && /^[A-Za-z0-9_-]{11}$/.test(it.externalId) ? it.externalId : null) ?? it.externalUrl?.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/)([A-Za-z0-9_-]{11})/)?.[1] ?? null;
+
+export function outgoing(items: (StageItem & { kind?: string })[], now = new Date()): Out[] {
+  const seen = new Set<string>();
+  const out: Out[] = [];
+  for (const it of items) {
+    if (it.status === "dropped" || !it.scheduledAt || (it.kind && it.kind !== "video")) continue;
+    const st = videoStage(it, [], now);
+    if (st !== "scheduled" && st !== "live") continue;
+    const key = `${shortTitle(it.title).toLowerCase()}|${dhakaDay(it.scheduledAt.getTime())}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ at: it.scheduledAt.getTime(), reel: isReel(it), vid: vidOf(it) });
+  }
+  return out;
+}
+
+/**
+ * What went out is read from the channel itself when it is connected (videos uploaded by hand in Studio have no
+ * CRM item); what is still to come is read from the CRM schedule. A past CRM video missing from the channel list
+ * (the daily sync has not seen it yet) still counts.
+ */
+export function withChannel(crm: Out[], channel: Out[] | null, now = Date.now()): Out[] {
+  if (!channel) return crm;
+  const ids = new Set(channel.map((v) => v.vid).filter(Boolean));
+  return [...channel.filter((v) => v.at <= now), ...crm.filter((o) => o.at > now || (!!o.vid && !ids.has(o.vid)))];
+}
+
 /**
  * Videos going out in the Dhaka week (Mon-Sun) of `now`, scheduled or live.
  * One video posted to YouTube and Facebook counts once (same short title, same day).

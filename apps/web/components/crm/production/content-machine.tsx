@@ -4,6 +4,7 @@ import { cn } from "@kit/ui/lib/utils";
 
 import { Card, Chip } from "@/components/crm/ui";
 import { WorkspaceAvatar } from "@/components/crm/workspace-avatar";
+import type { Progress } from "@/lib/crm/cadence";
 import { shortTitle } from "@/lib/crm/production";
 import type { MachineRow } from "@/lib/crm/production-data";
 
@@ -16,6 +17,28 @@ import type { MachineRow } from "@/lib/crm/production-data";
 const when = (d: Date) =>
   new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Dhaka" }).format(d).replace(",", "");
 
+/** "3/3 reels ✓ · 0/1 long": done against the channel's plan, green when the period is complete. */
+function Goals({ x }: { x: Progress["week"] }) {
+  return (
+    <span className="whitespace-nowrap">
+      <span className={cn("font-semibold", x.reels.done >= x.reels.target ? "text-[#15803d]" : "text-foreground")}>
+        {x.reels.done}/{x.reels.target}
+      </span>{" "}
+      <span className="text-muted-foreground">reels</span>
+      {x.long.target || x.long.done ? (
+        <>
+          <span className="text-muted-foreground"> · </span>
+          <span className={cn("font-semibold", x.long.done >= x.long.target ? "text-[#15803d]" : "text-foreground")}>
+            {x.long.target ? `${x.long.done}/${x.long.target}` : x.long.done}
+          </span>{" "}
+          <span className="text-muted-foreground">long</span>
+        </>
+      ) : null}
+      {x.complete ? <span className="ml-1.5 font-semibold text-[#15803d]">✓</span> : null}
+    </span>
+  );
+}
+
 export function ContentMachine({ rows }: { rows: MachineRow[] }) {
   if (!rows.length) return null;
   const waiting = rows.reduce((n, r) => n + r.p.by.waiting.length, 0);
@@ -27,11 +50,12 @@ export function ContentMachine({ rows }: { rows: MachineRow[] }) {
       bodyClassName="px-0 pb-1"
     >
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] text-left text-[0.875rem]">
+        <table className="w-full min-w-[860px] text-left text-[0.875rem]">
           <thead>
             <tr className="border-y border-[var(--crm-line)] bg-[#fafaf8] text-[0.75rem] text-muted-foreground">
               <th className="px-5 py-2.5 font-medium">Channel</th>
               <th className="px-3 py-2.5 font-medium">This week</th>
+              <th className="px-3 py-2.5 font-medium">This month</th>
               <th className="px-3 py-2.5 font-medium">Waiting for you</th>
               <th className="px-3 py-2.5 font-medium">AI making</th>
               <th className="px-3 py-2.5 font-medium">Next upload</th>
@@ -52,8 +76,10 @@ export function ContentMachine({ rows }: { rows: MachineRow[] }) {
                     </Link>
                   </td>
                   <td className="num px-3 py-3">
-                    {p.week.reels} reel{p.week.reels === 1 ? "" : "s"}
-                    {p.week.long ? <span className="text-muted-foreground"> · {p.week.long} long</span> : null}
+                    <Goals x={p.progress.week} />
+                  </td>
+                  <td className="num px-3 py-3">
+                    <Goals x={p.progress.month} />
                   </td>
                   <td className="px-3 py-3">
                     {p.by.waiting.length ? (
