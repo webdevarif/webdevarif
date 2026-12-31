@@ -128,6 +128,12 @@ export const blogContents = pgTable("blog_contents", {
   internalLinks: jsonb("internal_links").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
   questions: jsonb("questions").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
   published: date("published"),
+  /** The complete article file (front matter and body) exactly as the worker sent it; the publisher fetches it back. */
+  source: text("source"),
+  /** sha256 of `source` that passed review; cleared when the source or the cover changes. */
+  reviewedSha256: varchar("reviewed_sha256", { length: 64 }),
+  /** The article's cover: one of its own blog_images (checked by the service). */
+  coverImageId: uuid("cover_image_id"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

@@ -3,7 +3,7 @@ import "server-only";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-import { findBlogTopic, listBlogContents, listBlogImages, listBlogStages, listBlogTopics, saveBlogResult, type ApiKeyRow } from "@kit/database";
+import { findBlogTopic, getBlogContent, listBlogContents, listBlogImages, listBlogStages, listBlogTopics, saveBlogResult, type ApiKeyRow } from "@kit/database";
 
 import {
   KINDS,
@@ -16,7 +16,7 @@ import {
   progressOf,
   sortTopics,
 } from "@/lib/crm/blog-rules";
-import { blogWorkspace, generateBlogImage, readPlan, reportStage, saveContent, setPlan, setTopic, upsertTopic } from "@/lib/crm/blog";
+import { blogWorkspace, generateBlogImage, readPlan, reportStage, saveContent, setPlan, setTopic, sourceSha, upsertTopic } from "@/lib/crm/blog";
 import { CrmError } from "@/lib/crm/service";
 import { signBlogImageLink } from "@/lib/storage/media-link";
 
@@ -50,6 +50,7 @@ export const BLOG_TOOL_SCOPES: Record<string, "crm:read" | "crm:write"> = {
   blog_post_update: "crm:write",
   blog_result_log: "crm:write",
   blog_post_content: "crm:write",
+  blog_post_get: "crm:read",
   blog_image_generate: "crm:write",
   blog_image_list: "crm:read",
 };
@@ -109,6 +110,14 @@ const contentS = z.object({
   internalLinks: z.array(z.string().trim().max(400)).max(60),
   questions: z.array(z.string().trim().max(300)).max(40),
   published: day.nullable().optional(),
+  source: z
+    .string()
+    .min(1)
+    .max(200_000)
+    .nullable()
+    .optional()
+    .describe("The complete article file (front matter and body), stored byte for byte. Left out = keep the stored one; null = remove it. A change clears the review."),
+  coverImageId: z.string().uuid().nullable().optional().describe("One of this article's own pictures (blog_image_list). Left out = keep; null = none. A change clears the review."),
 });
 
 export function registerBlogTools(server: Pick<McpServer, "registerTool">, key: ApiKeyRow): void {
@@ -240,6 +249,11 @@ export function registerBlogTools(server: Pick<McpServer, "registerTool">, key: 
     url: z.string().url().nullable().optional(),
     prNumber: z.number().int().positive().nullable().optional(),
     liveAt: z.string().datetime({ offset: true }).nullable().optional(),
+    sourceSha256: z
+      .string()
+      .regex(/^[0-9a-fA-F]{64}$/, "64 hex characters")
+      .optional()
+      .describe("Only with stage review, state done: the sha256 of the text that was reviewed. Refused unless it is the stored source; then that exact text counts as reviewed."),
   });
   server.registerTool(
     "blog_post_update",
@@ -305,7 +319,62 @@ export function registerBlogTools(server: Pick<McpServer, "registerTool">, key: 
         const { scope } = await blogWorkspace(userId, f.workspace);
         const { workspace: _w, ...c } = f;
         const row = await saveContent(scope, c);
-        return json({ slug: f.slug, saved: row.updatedAt.toISOString(), words: c.markdown.split(/\s+/).filter(Boolean).length });
+        return json({
+          slug: f.slug,
+          saved: row.updatedAt.toISOString(),
+          words: c.markdown.split(/\s+/).filter(Boolean).length,
+          sourceSha256: row.source ? sourceSha(row.source) : null,
+          reviewedSha256: row.reviewedSha256,
+          coverImageId: row.coverImageId,
+        });
+      }),
+  );
+
+  const getS = z.object({ workspace: ws, slug });
+  server.registerTool(
+    "blog_post_get",
+    {
+      title: "Fetch a stored blog article",
+      description:
+        "Everything stored for one article, for the publisher: the complete file in `source` (byte for byte as sent) with `sourceSha256` computed by the server, `reviewedSha256` (the text that passed review, or null) and `reviewed` (true only when they match), `coverImageId` with a one-hour `coverLink`, title, description, markdown, keywords, checks, links, questions, published, the topic's status, url, prNumber, approval and stages. Error when the slug is unknown or no article was stored yet.",
+      inputSchema: getS,
+    },
+    async (args: unknown) =>
+      guard(key, "crm:read") ??
+      run(async () => {
+        const f = getS.parse(args);
+        const { scope } = await blogWorkspace(userId, f.workspace);
+        const t = await findBlogTopic(scope, f.slug);
+        if (!t) throw new CrmError(`No blog topic "${f.slug}".`);
+        const c = await getBlogContent(t.id);
+        if (!c) throw new CrmError(`"${f.slug}" has no stored article yet (nothing was sent with blog_post_content).`);
+        const stages = await listBlogStages([t.id]);
+        const sha = c.source ? sourceSha(c.source) : null;
+        return json({
+          slug: t.slug,
+          status: t.status,
+          approved: isApproved(t),
+          prNumber: t.prNumber,
+          url: t.url,
+          liveAt: t.liveAt?.toISOString() ?? null,
+          stages: stages.map((s) => ({ stage: s.stage, state: s.state, note: s.note, at: s.updatedAt.toISOString() })),
+          title: c.title,
+          description: c.description,
+          published: c.published,
+          source: c.source,
+          sourceSha256: sha,
+          sourceBytes: c.source ? Buffer.byteLength(c.source, "utf8") : null,
+          reviewedSha256: c.reviewedSha256,
+          reviewed: Boolean(sha && c.reviewedSha256 === sha),
+          coverImageId: c.coverImageId,
+          coverLink: c.coverImageId ? imageLink(c.coverImageId) : null,
+          markdown: c.markdown,
+          keywords: c.keywords,
+          checks: c.checks,
+          internalLinks: c.internalLinks,
+          questions: c.questions,
+          updatedAt: c.updatedAt.toISOString(),
+        });
       }),
   );
 

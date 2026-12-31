@@ -16,6 +16,7 @@ import {
   upsertPatch,
   weekCompare,
   writingStarts,
+  reviewHolds,
   zonedInstant,
   type PlanShape,
 } from "../lib/crm/blog-rules";
@@ -131,5 +132,19 @@ describe("progress, keywords, urls, google", () => {
     assert.ok(Math.abs(Number(w.now.position) - 11) < 0.01);
     assert.equal(w.before.impressions, 5);
     assert.equal(weekCompare([]), null);
+  });
+});
+
+describe("review of one exact text", () => {
+  const old = { source: "a", coverImageId: "c1" };
+  it("holds when source and cover are left out or unchanged", () => {
+    assert.equal(reviewHolds(old, {}), true);
+    assert.equal(reviewHolds(old, { source: "a", coverImageId: "c1" }), true);
+  });
+  it("ends when the source or the cover changes, or there was nothing before", () => {
+    assert.equal(reviewHolds(old, { source: "a " }), false);
+    assert.equal(reviewHolds(old, { coverImageId: "c2" }), false);
+    assert.equal(reviewHolds(old, { coverImageId: null }), false);
+    assert.equal(reviewHolds(null, {}), false);
   });
 });

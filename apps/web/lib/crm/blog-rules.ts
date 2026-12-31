@@ -270,3 +270,11 @@ export function weekCompare(rows: { date: string; impressions: number; clicks: n
   };
   return { lastDay: last, now: sum(from, last), before: sum(prevFrom, addDays(from, -1)) };
 }
+
+/** Whether a stored review still holds after a content write: a changed source or cover ends it, a left-out field keeps it. */
+export function reviewHolds(old: { source: string | null; coverImageId: string | null } | null, next: { source?: string | null; coverImageId?: string | null }): boolean {
+  if (!old) return false;
+  if (next.source !== undefined && next.source !== old.source) return false;
+  if (next.coverImageId !== undefined && next.coverImageId !== old.coverImageId) return false;
+  return true;
+}

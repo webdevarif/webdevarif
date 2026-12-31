@@ -142,7 +142,9 @@ export async function listBlogContents(topicIds: string[]): Promise<BlogContentR
 }
 
 export async function saveBlogContent(v: Omit<typeof blogContents.$inferInsert, "updatedAt">): Promise<BlogContentRow> {
-  const { topicId: _t, ...set } = v;
+  const { topicId: _t, ...rest } = v;
+  // A field left undefined keeps its stored value (source, cover and review are optional for older callers).
+  const set = Object.fromEntries(Object.entries(rest).filter(([, x]) => x !== undefined));
   const [row] = await db
     .insert(blogContents)
     .values(v)
@@ -181,4 +183,9 @@ export async function insertBlogImage(v: typeof blogImages.$inferInsert): Promis
   const [row] = await db.insert(blogImages).values(v).returning();
   if (!row) throw new Error("blog image insert returned no row");
   return row;
+}
+
+/** Marks the stored source as reviewed (the caller has checked the hash against it). */
+export async function setBlogReviewed(topicId: string, sha: string | null): Promise<void> {
+  await db.update(blogContents).set({ reviewedSha256: sha }).where(eq(blogContents.topicId, topicId));
 }

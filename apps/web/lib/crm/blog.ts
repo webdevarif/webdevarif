@@ -1,7 +1,10 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import {
   countBlogImages,
+  findBlogImage,
   findBlogTopic,
   findWorkspace,
   getBlogContent,
@@ -16,6 +19,7 @@ import {
   saveBlogPlan,
   saveBlogResult,
   saveBlogStage,
+  setBlogReviewed,
   updateBlogTopic,
   type BlogImageRow,
   type BlogPlanRow,
@@ -33,6 +37,7 @@ import {
   localMonth,
   planProblem,
   progressOf,
+  reviewHolds,
   sortTopics,
   statusAfter,
   upsertPatch,
@@ -148,13 +153,29 @@ export async function setTopic(scope: BlogScope, slug: string, f: { status?: Top
   return (await updateBlogTopic(scope, t.id, patch)) ?? t;
 }
 
-export type StageReport = { slug: string; stage: Stage; state: StageState; note?: string | null; url?: string | null; prNumber?: number | null; liveAt?: string | null };
+export type StageReport = { slug: string; stage: Stage; state: StageState; note?: string | null; url?: string | null; prNumber?: number | null; liveAt?: string | null; sourceSha256?: string | null };
+
+/** sha256 of the stored article file, hex, over its UTF-8 bytes. */
+export function sourceSha(source: string): string {
+  return createHash("sha256").update(source, "utf8").digest("hex");
+}
 
 export async function reportStage(scope: BlogScope, r: StageReport, now = new Date()): Promise<{ topic: BlogTopicRow; progress: ReturnType<typeof progressOf> }> {
   const t = await findBlogTopic(scope, r.slug);
   if (!t) throw new CrmError(`No blog topic "${r.slug}". Add it with blog_topic_upsert first.`);
   if (t.status === "skipped") throw new CrmError(`"${r.slug}" was skipped by the owner: stop work on it.`);
+  // A review belongs to one exact text: checked before anything is saved.
+  let reviewed: string | null = null;
+  if (r.sourceSha256) {
+    if (r.stage !== "review" || r.state !== "done") throw new CrmError("sourceSha256 goes only with stage review, state done.");
+    const c = await getBlogContent(t.id);
+    if (!c?.source) throw new CrmError(`"${r.slug}" has no stored source: send it with blog_post_content first.`);
+    const have = sourceSha(c.source);
+    if (have !== r.sourceSha256.toLowerCase()) throw new CrmError(`Review refused: sourceSha256 ${r.sourceSha256.slice(0, 12)}… is not the stored source (${have.slice(0, 12)}…). Send the reviewed text first, or review the stored one.`);
+    reviewed = have;
+  }
   await saveBlogStage(t.id, r.stage, r.state, r.note ?? null, now);
+  if (reviewed) await setBlogReviewed(t.id, reviewed);
   const patch: Partial<BlogTopicRow> = {};
   const status = statusAfter(r.stage, r.state, t.status as TopicStatus);
   if (status) patch.status = status;
@@ -229,12 +250,26 @@ export type ContentInput = {
   internalLinks: string[];
   questions: string[];
   published?: string | null;
+  /** The complete article file, kept byte for byte. Left out = keep the stored one; null = remove it. */
+  source?: string | null;
+  /** One of this article's own pictures. Left out = keep; null = no cover. */
+  coverImageId?: string | null;
 };
 
 export async function saveContent(scope: BlogScope, c: ContentInput) {
   const t = await findBlogTopic(scope, c.slug);
   if (!t) throw new CrmError(`No blog topic "${c.slug}". Add it with blog_topic_upsert first.`);
+  if (c.source && c.source.includes("\u0000")) throw new CrmError("source holds a NUL character, which cannot be stored.");
+  if (c.coverImageId) {
+    const img = await findBlogImage(c.coverImageId);
+    if (!img || img.topicId !== t.id || img.userId !== scope.userId) throw new CrmError("coverImageId is not a picture of this article.");
+  }
+  const old = await getBlogContent(t.id);
+  const holds = reviewHolds(old, { source: c.source, coverImageId: c.coverImageId });
   return saveBlogContent({
+    source: c.source,
+    coverImageId: c.coverImageId,
+    reviewedSha256: holds ? undefined : null,
     topicId: t.id,
     title: c.title,
     description: c.description ?? null,
