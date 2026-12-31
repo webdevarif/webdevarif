@@ -3,6 +3,8 @@ import "server-only";
 import { addOutreachEvent, getOutreachById, listDraftsWithBrokenLinks, listReviewsOfProspect, updateOutreach, type OutreachTrackerRow } from "@kit/database";
 
 import { chat } from "@/lib/ai/openrouter";
+import { workspaceLearning } from "@/lib/outreach/learn";
+import { ANGLES, lessonsBlock, pickAngle, type AngleKey } from "@/lib/outreach/learning";
 
 import { z } from "zod";
 
@@ -72,6 +74,8 @@ export type StoredDraft = Draft & {
   editedByOwner?: boolean;
   /** The personal store preview this draft links to, if one was made. */
   previewUrl?: string | null;
+  /** How the mail opens (learning.ts); results per angle steer the next drafts. */
+  angle?: AngleKey;
 };
 
 const MAX_ATTEMPTS = 8;
@@ -165,7 +169,10 @@ export async function qualifyLead(p: OutreachTrackerRow): Promise<QualifyOutcome
     await save(p, { leadStage: "not_fit", leadData: { ...kept, fit, situation } }, "Not a fit for GoFitment", why);
     return { stage: "not_fit", note: why };
   }
-  const draft = await writeDraft(brief, fit, situation, previewUrl);
+  // The angle that earns more opens and replies is used more often; lessons from replies bind every draft.
+  const learn = p.workspaceId ? await workspaceLearning(p.userId, p.workspaceId).catch(() => null) : null;
+  const angle = pickAngle(learn?.stats ?? [], Math.random(), learn?.waiting);
+  const draft = await writeDraft(brief, fit, situation, previewUrl, { angle, lessons: lessonsBlock(learn?.lessons ?? []) });
   if (!draft) {
     await save(p, { leadStage: "check", leadData: { ...kept, fit, situation } }, `Fits GoFitment (${fit.score}/100), draft failed`, `The AI could not write a draft that passes the checks (${lastDraftFailure || "no answer"}). Write one by hand or press Check again.`);
     return { stage: "check", note: "draft failed" };
@@ -174,7 +181,7 @@ export async function qualifyLead(p: OutreachTrackerRow): Promise<QualifyOutcome
     p,
     { leadStage: "drafted", leadData: { ...kept, fit, draft, situation } },
     `Draft ready (${fit.fit}, ${fit.score}/100)`,
-    `${situation.summary}\nTemplate: ${draft.templateName}. Subject: ${draft.subject}${draft.previewUrl ? `\nStore preview: ${draft.previewUrl}` : ""}${draft.renderError ? `\nHTML not rendered: ${draft.renderError}` : ""}`,
+    `${situation.summary}\nTemplate: ${draft.templateName}. Angle: ${draft.angle ? ANGLES[draft.angle].label : "-"}. Subject: ${draft.subject}${draft.previewUrl ? `\nStore preview: ${draft.previewUrl}` : ""}${draft.renderError ? `\nHTML not rendered: ${draft.renderError}` : ""}`,
   );
   return { stage: "drafted", note: draft.subject };
 }
@@ -182,11 +189,12 @@ export async function qualifyLead(p: OutreachTrackerRow): Promise<QualifyOutcome
 /** Writes a draft; one retry when the first breaks a rule. Null when both fail. */
 export let lastDraftFailure = "";
 
-export async function writeDraft(brief: StoreBrief, fit: Fit, situation?: Situation, previewUrl?: string | null): Promise<StoredDraft | null> {
+export async function writeDraft(brief: StoreBrief, fit: Fit, situation?: Situation, previewUrl?: string | null, how?: { angle: AngleKey; lessons: string }): Promise<StoredDraft | null> {
+  const style = how ? [ANGLES[how.angle].prompt, how.lessons].filter(Boolean).join("\n") : undefined;
   let extra = "";
   lastDraftFailure = "";
   for (let i = 0; i < 3; i++) {
-    const r = await askJson(draftSystem(previewUrl), draftUserPrompt(brief, fit, situation, previewUrl) + extra, DraftSchema, 0.5);
+    const r = await askJson(draftSystem(previewUrl), draftUserPrompt(brief, fit, situation, previewUrl, style) + extra, DraftSchema, 0.5);
     if (!r.ok) {
       lastDraftFailure = `the AI did not answer (${r.error})`;
       continue;
@@ -203,7 +211,7 @@ export async function writeDraft(brief: StoreBrief, fit: Fit, situation?: Situat
       return null;
     }
     const rendered = await renderDraft(d, fit.template);
-    return { ...d, template: fit.template, templateName: TEMPLATES[fit.template].name, html: rendered.html, renderError: rendered.error, problems, at: new Date().toISOString(), model: r.model, previewUrl: previewUrl ?? null };
+    return { ...d, template: fit.template, templateName: TEMPLATES[fit.template].name, html: rendered.html, renderError: rendered.error, problems, at: new Date().toISOString(), model: r.model, previewUrl: previewUrl ?? null, ...(how ? { angle: how.angle } : {}) };
   }
   return null;
 }

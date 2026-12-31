@@ -217,7 +217,7 @@ Answer JSON: {"intent": "...", "summary": "...", "backOn": null}`;
 export const SafetySchema = z.object({ ok: z.boolean(), issues: z.array(z.string().max(200)).max(5) });
 export type Safety = z.infer<typeof SafetySchema>;
 
-export function safetySystem(facts: readonly string[]): string {
+export function safetySystem(facts: readonly string[], lessons = ""): string {
   return `You check one cold email before it is sent automatically, with no human reading it first.
 The only true facts about GoFitment are:
 ${facts.map((f) => `* ${f}`).join("\n")}
@@ -226,7 +226,9 @@ Say ok=false if ANY of these is true:
 - it is addressed to a different store than the one named, or mixes up the store's products
 - it pretends a relationship (we met, you asked, following up on our call) or says we read their review
 - it is pushy, rude, misleading, or could embarrass the sender
-- it is not about GoFitment
+- it is not about GoFitment${lessons ? `
+- it repeats something stores already objected to, listed here:
+${lessons}` : ""}
 Answer JSON: {"ok": true|false, "issues": ["short reason", ...]}`;
 }
 

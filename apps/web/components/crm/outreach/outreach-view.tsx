@@ -14,6 +14,8 @@ import { FollowUpSlider } from "./followup-slider";
 import { OutreachToolbar, type FilterOption } from "./outreach-toolbar";
 import { MailboxBar, type MailboxInfo } from "./mailbox-bar";
 import { mailboxesOf } from "@/lib/outreach/mailbox";
+import { workspaceLearning } from "@/lib/outreach/learn";
+import { LearningPanel } from "./learning-panel";
 import { ProspectSheet, type ProspectDetail } from "./prospect-sheet";
 import { Chip, Field, type ChipTone } from "../ui";
 
@@ -117,6 +119,7 @@ export async function OutreachView({
           : null,
       }
     : null;
+  const learning = pinnedWorkspace && boxes?.sender ? await workspaceLearning(userId, pinnedWorkspace.id).catch(() => null) : null;
   const sentInfo = (openRow?.leadData as { sent?: { at: string; from: string } } | null)?.sent ?? null;
   const detail: ProspectDetail | null = openRow
     ? {
@@ -290,6 +293,7 @@ export async function OutreachView({
       ) : null}
 
       {mailbox ? <MailboxBar info={mailbox} /> : null}
+      {learning ? <LearningPanel learning={learning} /> : null}
       <OutreachToolbar basePath={basePath} status={params.status} q={params.q} sort={sort} source={params.source} stage={params.stage} sources={sources} stages={stages} />
 
       <div className="crm-card mt-3 overflow-hidden">

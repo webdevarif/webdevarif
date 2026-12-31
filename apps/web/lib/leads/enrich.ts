@@ -93,7 +93,7 @@ const hostOf = (u: string) => {
   }
 };
 
-type Candidate = { url: string; via: "myshopify" | "guess" | "search" | "manual" };
+type Candidate = { url: string; via: "myshopify" | "guess" | "search" | "manual" | "maps" };
 type Verified = { host: string; finalUrl: string; html: string; signals: ShopifySignals; score: number; via: Candidate["via"] };
 
 async function verify(storeName: string, c: Candidate): Promise<Verified | null> {
@@ -286,7 +286,7 @@ async function finishFound(
   };
 
   const parts = [
-    `Store: ${found.host}${myshopify ? ` (${myshopify})` : ""}, found by ${found.via === "myshopify" ? "its myshopify name" : found.via === "guess" ? "name guess" : found.via === "manual" ? "you (pasted links)" : "web search"}.`,
+    `Store: ${found.host}${myshopify ? ` (${myshopify})` : ""}, found by ${found.via === "myshopify" ? "its myshopify name" : found.via === "guess" ? "name guess" : found.via === "manual" ? "you (pasted links)" : found.via === "maps" ? "Google Maps" : "web search"}.`,
     email ? `Email: ${email}.` : rawEmails.length ? "Emails on the site, none deliverable." : "No email on the site.",
     Object.keys(socials).length ? `Social: ${Object.keys(socials).join(", ")}.` : "No social links on the site.",
     fitmentApps.length ? `Already uses: ${fitmentApps.join(", ")}.` : null,
@@ -310,6 +310,12 @@ async function finishFound(
     manual ? `manual:${new Date().toISOString()}` : undefined,
   );
   return { stage, domain: found.host, email, note: parts.join(" "), searched, costUsd };
+}
+
+/** A Shopify store found on Google Maps: its homepage is already open, so it is read like a found store. */
+export async function enrichFromMapsSite(p: OutreachTrackerRow, site: { host: string; finalUrl: string; html: string; signals: ShopifySignals }): Promise<EnrichOutcome> {
+  const found: Verified = { ...site, score: 1, via: "maps" };
+  return finishFound(p, { found, data: (p.leadData ?? {}) as LeadData, base: { checkedAt: new Date().toISOString(), tried: [site.host] }, handle: null, searched: false, costUsd: 0 });
 }
 
 const profileKey = (u: string) => u.toLowerCase().replace(/^https?:\/\/(www\.|m\.|web\.)?/, "").replace(/\/+$/, "");

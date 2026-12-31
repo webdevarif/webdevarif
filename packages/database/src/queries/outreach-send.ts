@@ -279,3 +279,26 @@ export async function claimManualSend(userId: string, id: string, draftAt: strin
     .returning();
   return row ?? null;
 }
+
+/** Every website on this owner's prospects (any status), to skip stores already in the list. */
+export async function listOutreachWebsites(userId: string): Promise<string[]> {
+  const rows = await db.select({ w: outreachTracker.website }).from(outreachTracker).where(and(eq(outreachTracker.userId, userId), isNotNull(outreachTracker.website)));
+  return rows.map((r) => r.w!).filter(Boolean);
+}
+
+/** Prospects of a workspace whose first mail went out (lead_data.sent), for the learning stats. */
+export async function listSentFirstMails(userId: string, workspaceId: string): Promise<{ status: string; leadData: Record<string, unknown> | null }[]> {
+  return db
+    .select({ status: outreachTracker.status, leadData: outreachTracker.leadData })
+    .from(outreachTracker)
+    .where(and(eq(outreachTracker.userId, userId), eq(outreachTracker.workspaceId, workspaceId), sql`${outreachTracker.leadData} ? 'sent'`));
+}
+
+/** Angles of drafts written but not sent yet, per angle. */
+export async function listDraftAngles(userId: string, workspaceId: string): Promise<{ angle: string | null; n: number }[]> {
+  return db
+    .select({ angle: sql<string | null>`${outreachTracker.leadData}->'draft'->>'angle'`, n: sql<number>`count(*)::int` })
+    .from(outreachTracker)
+    .where(and(eq(outreachTracker.userId, userId), eq(outreachTracker.workspaceId, workspaceId), eq(outreachTracker.status, "draft"), sql`${outreachTracker.leadData} -> 'draft' ? 'angle'`))
+    .groupBy(sql`1`);
+}

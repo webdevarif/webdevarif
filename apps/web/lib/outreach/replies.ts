@@ -1,6 +1,6 @@
 import "server-only";
 
-import { addOutreachEvent, getOutreachById, listAwaitingReplies, listOutreachEvents, updateOutreach, type ConnectionRow, type OutreachTrackerRow } from "@kit/database";
+import { addOutreachEvent, getOutreachById, listAwaitingReplies, listOutreachEvents, storeHost, updateOutreach, type ConnectionRow, type OutreachTrackerRow } from "@kit/database";
 
 import { logProspectEvent, setProspectStatus } from "@/lib/crm/outreach";
 import { askJson } from "@/lib/leads/qualify";
@@ -8,6 +8,8 @@ import { askJson } from "@/lib/leads/qualify";
 import { addressOf, textOf, type GmailMessage } from "./composio";
 import { MailError, allMailboxes, mailboxesOf, noteReaderRun, readMail } from "./mailbox";
 import { optOutScopeFor, without } from "./manual-rules";
+import { addWorkspaceLesson } from "./learn";
+import { lessonFromReply } from "./learning";
 import { REPLY_SYSTEM, ReplySchema, bounceKind, bouncedAddresses, followupAfterAway, matchSender, matchThread, replyQueries, returnDateOf } from "./rules";
 
 /**
@@ -93,6 +95,9 @@ async function storeReply(p: OutreachTrackerRow, m: GmailMessage, res: ReplySync
   res.replies += 1;
   await logProspectEvent(p.userId, p.id, { kind: "reply", subject: m.subject, body, at: when, externalId: ext, ...(intent === "not_now" ? { nextFollowUpDays: 30 } : {}) }, "email");
   await addOutreachEvent({ userId: p.userId, outreachId: p.id, kind: "note", subject: `Reply sorted by AI: ${intent.replace("_", " ")}`, body: summary, source: "pipeline", externalId: `sorted:${m.messageId}`.slice(0, 200) });
+  // What this reply teaches the next drafts (and the check before an automatic send).
+  const lesson = p.workspaceId && sorted.ok ? lessonFromReply(intent, summary, storeHost(p.website), new Date()) : null;
+  if (lesson && p.workspaceId) await addWorkspaceLesson(p.userId, p.workspaceId, lesson).catch(() => false);
   if (intent === "interested") {
     res.interested += 1;
     await setProspectStatus(p.userId, p.id, "interested", { source: "email", note: summary });

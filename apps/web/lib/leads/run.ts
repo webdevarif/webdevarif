@@ -3,6 +3,7 @@ import "server-only";
 import { claimFitRetry, claimLeadsAtStage, listProspectsWithPreview, logActivity, requeueDraftsWithoutPreview, requeueDraftsWithoutSituation, updateOutreach, type OutreachTrackerRow } from "@kit/database";
 
 import { enrichFromPaste, enrichLead, searchesLeft } from "./enrich";
+import { runMapsSource, type MapsRun } from "./maps-source";
 import { refreshPreviewViews } from "./preview";
 import { qualifyLead, repairBrokenDrafts } from "./qualify";
 
@@ -14,7 +15,7 @@ import { qualifyLead, repairBrokenDrafts } from "./qualify";
  */
 let running = false;
 
-export type LeadRunResult = { processed: number; found: number; withEmail: number; notFound: number; waiting: number; qualified: number; drafted: number; notFit: number; repaired?: number; requeued?: number; costUsd: number; seconds: number; skipped?: string };
+export type LeadRunResult = { processed: number; found: number; withEmail: number; notFound: number; waiting: number; qualified: number; drafted: number; notFit: number; repaired?: number; requeued?: number; maps?: MapsRun | null; costUsd: number; seconds: number; skipped?: string };
 
 export async function runLeadFinder(opts: { limit: number; budgetMs: number }): Promise<LeadRunResult> {
   const started = Date.now();
@@ -24,6 +25,8 @@ export async function runLeadFinder(opts: { limit: number; budgetMs: number }): 
   const touched = new Map<string, { userId: string; workspaceId: string | null; found: number; email: number; none: number }>();
   let retried = 0;
   try {
+    // New stores from Google Maps (workspaces that turned it on), one search per run.
+    res.maps = await runMapsSource(Math.min(90_000, Math.round(opts.budgetMs / 3))).catch(() => null);
     res.repaired = await repairBrokenDrafts(10).catch(() => 0);
     // Drafts written before the situation check are judged and written again.
     res.requeued = await requeueDraftsWithoutSituation(8).catch(() => 0);

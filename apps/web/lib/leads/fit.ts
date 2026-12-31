@@ -256,10 +256,10 @@ ${
 Answer JSON: {"subject":string,"heading":string|null,"body":string}`;
 }
 
-export function draftUserPrompt(b: StoreBrief, fit: Fit, situation?: Situation, previewUrl?: string | null): string {
+export function draftUserPrompt(b: StoreBrief, fit: Fit, situation?: Situation, previewUrl?: string | null, style?: string): string {
   return `${storeBriefText(b)}\n\nQualification: ${fit.fit} (${fit.score}/100). Current tool: ${fit.currentTool ?? "none"}. Angle: ${fit.angle}${situation ? `\n${situationBrief(situation, b.domain)}` : ""}${
     previewUrl ? `\nPREVIEW: their personal preview is ready at ${previewUrl} (their own home page and one product page, with the GoFitment vehicle search, garage and fit badge added). Make it the main point and the one link.` : ""
-  }\nWrite the email.`;
+  }${style ? `\n${style}` : ""}\nWrite the email.`;
 }
 
 export const BANNED = /\b(guarantee[ds]?|unlimited|number one|best[- ]in)\b|#1\b|\d+\s?%/i;

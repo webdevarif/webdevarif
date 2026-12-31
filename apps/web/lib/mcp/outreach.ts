@@ -11,6 +11,9 @@ import { discardManualDraft, optOut, sendManualFollowup, setManualDraft, setPros
 import { KIND_LABEL, LANGUAGE_RE, PROSPECT_KINDS, kindOf } from "@/lib/outreach/manual-rules";
 import { mailHostOf } from "@/lib/outreach/mx";
 import { sendProspect } from "@/lib/outreach/send";
+import { addWorkspaceLesson, setMapsSource, workspaceLearning } from "@/lib/outreach/learn";
+import { ANGLES, angleScore } from "@/lib/outreach/learning";
+import { MAPS_MAX_CALLS_PER_DAY, MAPS_MAX_PER_DAY, mapsDoneReason } from "@/lib/leads/maps-rules";
 
 /** Outreach (prospects) over MCP, under the crm:read / crm:write scopes. */
 
@@ -295,6 +298,78 @@ export function registerOutreachTools(server: Pick<McpServer, "registerTool">, k
         return text(r.message, !r.ok);
       }),
   );
+
+  const wsOf = async (ref: string) => {
+    const ws = await findWorkspace(userId, ref);
+    if (!ws) throw new CrmError(`No workspace "${ref}".`);
+    return ws;
+  };
+
+  const leS = z.object({ workspace: z.string().trim().min(1).describe("Workspace slug, name or id.") });
+  server.registerTool(
+    "outreach_learning",
+    {
+      title: "What cold mail has learned",
+      description:
+        "For a workspace's cold mail: first mails sent per angle (how the mail opens) with preview opens, replies and positive replies, the score that steers the next drafts, the lessons every draft and the automatic pre-send check must follow, and today's Google Maps lead source (on/off, stores with an email added today of the daily target, searches used, the last search).",
+      inputSchema: leS,
+      annotations: { readOnlyHint: true },
+    },
+    async (args: unknown) =>
+      guard(key, "crm:read") ??
+      run(async () => {
+        const f = leS.parse(args);
+        const ws = await wsOf(f.workspace);
+        const l = await workspaceLearning(userId, ws.id);
+        const angles = l.stats.map((s) => `- ${ANGLES[s.angle].label} (${s.angle}): sent ${s.sent}, preview opened ${s.opened}, replied ${s.replied}, positive ${s.positive}, score ${angleScore(s).toFixed(2)}`);
+        const m = l.maps;
+        const maps = !m
+          ? "Google Maps leads: no mailbox connected."
+          : `Google Maps leads: ${m.enabled ? "on" : "off"} · today ${m.added}/${m.perDay} stores with an email · searches ${m.calls}/${MAPS_MAX_CALLS_PER_DAY}${mapsDoneReason(m) && m.enabled ? ` (${mapsDoneReason(m)})` : ""}${m.last ? ` · last: "${m.last.query}" ${m.last.places} places, ${m.last.shopify} Shopify, ${m.last.added} with email (${m.last.at.slice(0, 16).replace("T", " ")} UTC)` : ""}`;
+        const lessons = l.lessons.length ? l.lessons.map((x) => `- [${x.source}${x.from ? `, ${x.from}` : ""}, ${x.at.slice(0, 10)}] ${x.text}`).join("\n") : "- none yet";
+        return text(`Mailbox: ${l.mailbox ?? "none"}\nAngles:\n${angles.join("\n")}\nLessons:\n${lessons}\n${maps}`);
+      }),
+  );
+
+  const laS = z.object({ workspace: z.string().trim().min(1), text: z.string().trim().min(8).max(300).describe("One rule for future cold mails, e.g. what a store objected to or what drew replies.") });
+  server.registerTool(
+    "outreach_lesson_add",
+    {
+      title: "Teach cold mail a lesson",
+      description: "Adds one lesson to the workspace's cold mail. Every new draft and the automatic pre-send check follow the newest 12. Duplicates are merged; at most 25 are kept.",
+      inputSchema: laS,
+    },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = laS.parse(args);
+        const ws = await wsOf(f.workspace);
+        const ok = await addWorkspaceLesson(userId, ws.id, { at: new Date().toISOString(), text: f.text, source: key.name?.toLowerCase().includes("hermes") ? "analyst" : "owner", from: null });
+        if (!ok) throw new CrmError("This workspace has no mailbox connected, so it has no cold mail to teach.");
+        await logActivity({ userId, workspaceId: ws.id, kind: "outreach_step", summary: `Cold mail lesson added: ${f.text.slice(0, 160)}`, source: "mcp" });
+        return text("Lesson saved. The next drafts follow it.");
+      }),
+  );
+
+  const msS = z.object({ workspace: z.string().trim().min(1), enabled: z.boolean().optional(), perDay: z.number().int().min(1).max(MAPS_MAX_PER_DAY).optional().describe("Stores with an email to add a day.") });
+  server.registerTool(
+    "outreach_lead_source_set",
+    {
+      title: "Daily Google Maps leads",
+      description: `Turns the daily Google Maps lead source on or off for a workspace and sets how many Shopify stores with an email it adds a day (1 to ${MAPS_MAX_PER_DAY}, at most ${MAPS_MAX_CALLS_PER_DAY} searches a day). Found stores go through the normal pipeline: email and mail-server check, fit check, preview, draft.`,
+      inputSchema: msS,
+    },
+    async (args: unknown) =>
+      guard(key, "crm:write") ??
+      run(async () => {
+        const f = msS.parse(args);
+        const ws = await wsOf(f.workspace);
+        const m = await setMapsSource(userId, ws.id, { enabled: f.enabled, perDay: f.perDay });
+        if (!m) throw new CrmError("This workspace has no mailbox connected.");
+        await logActivity({ userId, workspaceId: ws.id, kind: "outreach_step", summary: `Google Maps leads ${m.enabled ? `on, ${m.perDay} a day` : "off"}`, source: "mcp" });
+        return text(`Google Maps leads ${m.enabled ? `on: ${m.perDay} stores with an email a day` : "off"}.`);
+      }),
+  );
 }
 
 export const OUTREACH_TOOL_SCOPES: Record<string, "crm:read" | "crm:write" | "outreach:send"> = {
@@ -309,4 +384,7 @@ export const OUTREACH_TOOL_SCOPES: Record<string, "crm:read" | "crm:write" | "ou
   outreach_draft_discard: "crm:write",
   outreach_opt_out: "crm:write",
   outreach_set_type: "crm:write",
+  outreach_learning: "crm:read",
+  outreach_lesson_add: "crm:write",
+  outreach_lead_source_set: "crm:write",
 };

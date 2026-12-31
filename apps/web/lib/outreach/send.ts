@@ -46,6 +46,7 @@ import {
   sendableStages,
   type SendCandidate,
 } from "./rules";
+import { lessonsBlock, lessonsOf } from "./learning";
 import { mailHostOf } from "./mx";
 
 /**
@@ -110,7 +111,7 @@ export async function sendProspect(userId: string, id: string, by: By, sender?: 
   // Nobody read an auto-mode draft: a second free-LLM pass checks it first.
   if (by === "auto" && p.leadStage === "drafted") {
     const facts = previewLinkIn(c.draft!.body) ? [...GOFITMENT_FACTS, PREVIEW_FACT] : GOFITMENT_FACTS;
-    const verdict = await askJson(safetySystem(facts), `Store: ${who(p)} (${p.website ?? "no site"})\nSubject: ${c.draft!.subject}\n\nEmail:\n"""${c.draft!.body}"""`, SafetySchema, 0);
+    const verdict = await askJson(safetySystem(facts, lessonsBlock(lessonsOf(s.conn.config as Record<string, unknown>), 8)), `Store: ${who(p)} (${p.website ?? "no site"})\nSubject: ${c.draft!.subject}\n\nEmail:\n"""${c.draft!.body}"""`, SafetySchema, 0);
     if (!verdict.ok || !verdict.data.ok) {
       const why = verdict.ok ? verdict.data.issues.join("; ") || "no reason given" : `the check did not answer (${verdict.error})`;
       await updateOutreach(p.id, userId, { leadStage: "check" });
