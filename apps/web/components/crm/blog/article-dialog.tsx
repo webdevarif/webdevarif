@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { cn } from "@kit/ui/lib/utils";
 
 import { blogArticleAction, type ArticleView } from "@/app/(app)/dashboard/_crm/blog-actions";
+import { parseMarkdown, safeHref, type Inline } from "@/lib/crm/blog-markdown";
 import { STAGE_LABEL, keywordSpans, type Stage } from "@/lib/crm/blog-rules";
 
 /**
@@ -36,89 +37,115 @@ function highlight(text: string, marks: Marks, key: string): React.ReactNode[] {
   return out;
 }
 
-const safeHref = (h: string) => (/^(https?:\/\/|\/)/i.test(h) ? h : null);
-
-/** Inline Markdown: **bold**, `code`, [text](url). Everything else is plain text. */
-function inline(text: string, marks: Marks, key: string): React.ReactNode[] {
-  const out: React.ReactNode[] = [];
-  const re = /(\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\))/g;
-  let at = 0;
-  let m: RegExpExecArray | null;
-  let n = 0;
-  while ((m = re.exec(text))) {
-    if (m.index > at) out.push(...highlight(text.slice(at, m.index), marks, `${key}t${n}`));
-    if (m[2]) out.push(<strong key={`${key}b${n}`}>{highlight(m[2], marks, `${key}bb${n}`)}</strong>);
-    else if (m[3]) out.push(<code key={`${key}c${n}`} className="rounded bg-[#f2f2ef] px-1 text-[0.8125em]">{m[3]}</code>);
-    else if (m[4]) {
-      const href = safeHref(m[5]!);
-      out.push(
-        href ? (
-          <a key={`${key}a${n}`} href={href.startsWith("/") ? `https://gofitment.com${href}` : href} target="_blank" rel="noopener noreferrer" className="text-[#c2410c] underline underline-offset-2">
-            {highlight(m[4], marks, `${key}aa${n}`)}
-          </a>
-        ) : (
-          <Fragment key={`${key}a${n}`}>{m[4]}</Fragment>
-        ),
-      );
-    }
-    at = m.index + m[0].length;
-    n++;
-  }
-  if (at < text.length) out.push(...highlight(text.slice(at), marks, `${key}e`));
-  return out;
+function Inlines({ c, marks, k }: { c: Inline[]; marks: Marks; k: string }): React.ReactNode {
+  return c.map((x, n) => {
+    const key = `${k}.${n}`;
+    if (x.t === "text") return <Fragment key={key}>{highlight(x.v, marks, key)}</Fragment>;
+    if (x.t === "code") return <code key={key} className="rounded bg-[#f2f2ef] px-1 text-[0.8125em]">{x.v}</code>;
+    if (x.t === "b") return <strong key={key}><Inlines c={x.c} marks={marks} k={key} /></strong>;
+    if (x.t === "i") return <em key={key}><Inlines c={x.c} marks={marks} k={key} /></em>;
+    return x.href ? (
+      <a key={key} href={x.href} target="_blank" rel="noopener noreferrer" className="text-[#c2410c] underline underline-offset-2">
+        <Inlines c={x.c} marks={marks} k={key} />
+      </a>
+    ) : (
+      <Fragment key={key}><Inlines c={x.c} marks={marks} k={key} /></Fragment>
+    );
+  });
 }
 
-function Markdown({ md, marks }: { md: string; marks: Marks }) {
-  const blocks = md.replace(/\r\n/g, "\n").split(/\n{2,}/);
+function Markdown({ md, marks, site }: { md: string; marks: Marks; site: string | null }) {
+  const blocks = parseMarkdown(md, site);
   return (
-    <div className="space-y-3 text-[0.9375rem] leading-relaxed text-[var(--crm-ink-1,#1f2023)]">
+    <div className="space-y-3 text-[0.9375rem] leading-relaxed text-[var(--crm-ink-1,#1f2023)] [overflow-wrap:anywhere]">
       {blocks.map((b, i) => {
-        const t = b.trim();
-        if (!t) return null;
-        const h = t.match(/^(#{1,4})\s+(.*)$/);
-        if (h && !t.includes("\n")) {
-          const lvl = h[1]!.length;
-          const cls = lvl <= 2 ? "pt-2 text-[1.125rem] font-semibold" : "pt-1 text-[1rem] font-semibold";
-          return lvl <= 2 ? (
-            <h3 key={i} className={cls}>
-              {inline(h[2]!, marks, `h${i}`)}
-            </h3>
-          ) : (
-            <h4 key={i} className={cls}>
-              {inline(h[2]!, marks, `h${i}`)}
-            </h4>
-          );
+        const k = `b${i}`;
+        switch (b.t) {
+          case "h":
+            return b.level === 2 ? (
+              <h3 key={k} className="pt-3 text-[1.1875rem] font-semibold leading-snug">
+                <Inlines c={b.c} marks={marks} k={k} />
+              </h3>
+            ) : (
+              <h4 key={k} className="pt-1.5 text-[1rem] font-semibold leading-snug">
+                <Inlines c={b.c} marks={marks} k={k} />
+              </h4>
+            );
+          case "p":
+            return (
+              <p key={k} className={cn(b.lead && "text-[1.0625rem] text-foreground")}>
+                <Inlines c={b.c} marks={marks} k={k} />
+              </p>
+            );
+          case "ul":
+          case "ol": {
+            const L = b.t;
+            return (
+              <L key={k} className={cn("space-y-1 pl-5", L === "ul" ? "list-disc" : "list-decimal")}>
+                {b.items.map((it, j) => (
+                  <li key={j}>
+                    <Inlines c={it} marks={marks} k={`${k}.${j}`} />
+                  </li>
+                ))}
+              </L>
+            );
+          }
+          case "quote":
+            return (
+              <blockquote key={k} className="border-l-2 border-[#ffd9c4] pl-3 text-[var(--crm-ink-2)]">
+                <Inlines c={b.c} marks={marks} k={k} />
+              </blockquote>
+            );
+          case "table":
+            return (
+              <div key={k} className="overflow-x-auto rounded-[8px] border border-[var(--crm-line)]" role="region" aria-label="Table" tabIndex={0}>
+                <table className="w-full min-w-[480px] border-collapse text-left text-[0.8125rem] leading-snug [overflow-wrap:normal]">
+                  {b.head.length ? (
+                    <thead className="bg-[#f7f7f5]">
+                      <tr>
+                        {b.head.map((c, j) => (
+                          <th key={j} className="border-b border-[var(--crm-line)] px-3 py-2 font-semibold">
+                            <Inlines c={c} marks={marks} k={`${k}h${j}`} />
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                  ) : null}
+                  <tbody>
+                    {b.rows.map((r, j) => (
+                      <tr key={j} className="border-t border-[var(--crm-line)] align-top first:border-t-0">
+                        {r.map((c, q) => (
+                          <td key={q} className="px-3 py-2">
+                            <Inlines c={c} marks={marks} k={`${k}r${j}.${q}`} />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          case "code":
+            return (
+              <pre key={k} className="overflow-x-auto rounded-[8px] bg-[#f7f7f5] p-3 text-[0.75rem] leading-snug [overflow-wrap:normal]">
+                <code>{b.v}</code>
+              </pre>
+            );
+          case "img":
+            return (
+              <figure key={k} className="rounded-[8px] border border-dashed border-[#d6d6d0] px-3 py-2.5 text-[0.8125rem] text-[var(--crm-ink-2)]">
+                <span className="font-medium text-foreground">Picture:</span> {b.alt}
+                {b.caption ? <figcaption className="mt-0.5 text-[0.75rem] text-muted-foreground">{b.caption}</figcaption> : null}
+                {b.src ? (
+                  <a href={b.src} target="_blank" rel="noopener noreferrer" className="mt-0.5 block text-[0.75rem] text-[#c2410c] underline-offset-2 hover:underline">
+                    open picture
+                  </a>
+                ) : null}
+              </figure>
+            );
+          default:
+            return null;
         }
-        const lines = t.split("\n");
-        if (lines.every((l) => /^\s*[-*]\s+/.test(l)))
-          return (
-            <ul key={i} className="list-disc space-y-1 pl-5">
-              {lines.map((l, j) => (
-                <li key={j}>{inline(l.replace(/^\s*[-*]\s+/, ""), marks, `u${i}.${j}`)}</li>
-              ))}
-            </ul>
-          );
-        if (lines.every((l) => /^\s*\d+[.)]\s+/.test(l)))
-          return (
-            <ol key={i} className="list-decimal space-y-1 pl-5">
-              {lines.map((l, j) => (
-                <li key={j}>{inline(l.replace(/^\s*\d+[.)]\s+/, ""), marks, `o${i}.${j}`)}</li>
-              ))}
-            </ol>
-          );
-        if (lines.every((l) => l.startsWith(">")))
-          return (
-            <blockquote key={i} className="border-l-2 border-[#ffd9c4] pl-3 text-[var(--crm-ink-2)]">
-              {inline(lines.map((l) => l.replace(/^>\s?/, "")).join(" "), marks, `q${i}`)}
-            </blockquote>
-          );
-        if (lines.length > 1 && lines.every((l) => l.trim().startsWith("|")))
-          return (
-            <pre key={i} className="overflow-x-auto rounded-[8px] bg-[#f7f7f5] p-3 text-[0.75rem] leading-snug">
-              {t}
-            </pre>
-          );
-        return <p key={i}>{inline(lines.join(" "), marks, `p${i}`)}</p>;
       })}
     </div>
   );
@@ -129,7 +156,7 @@ const fmtN = (n: number | null) => (n === null ? "not read" : n.toLocaleString("
 function Facts({ a, workspace }: { a: ArticleView; workspace: string }) {
   void workspace;
   const passed = a.checks.filter((c) => c.ok).length;
-  const url = a.url ?? `https://gofitment.com/blog/${a.slug}/`;
+  const url = a.url ?? (a.site ? `${a.site}/blog/${a.slug}/` : `/blog/${a.slug}/`);
   return (
     <div className="space-y-5 text-[0.8125rem]">
       <section>
@@ -224,11 +251,11 @@ function Facts({ a, workspace }: { a: ArticleView; workspace: string }) {
         {a.internalLinks.length ? (
           <ul className="space-y-0.5">
             {a.internalLinks.map((l) => {
-              const href = safeHref(l);
+              const href = safeHref(l, a.site);
               return (
                 <li key={l} className="truncate">
                   {href ? (
-                    <a href={href.startsWith("/") ? `https://gofitment.com${href}` : href} target="_blank" rel="noopener noreferrer" className="text-[#c2410c] underline-offset-2 hover:underline">
+                    <a href={href} target="_blank" rel="noopener noreferrer" className="text-[#c2410c] underline-offset-2 hover:underline">
                       {l.replace(/^https?:\/\//, "")}
                     </a>
                   ) : (
@@ -318,7 +345,7 @@ export function ArticleButton({ workspace, slug, title, sub, children, className
                         </span>
                         {a.updatedAt ? <span>Sent {new Date(a.updatedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dhaka" })}</span> : null}
                       </div>
-                      <Markdown md={a.markdown} marks={marks} />
+                      <Markdown md={a.markdown} marks={marks} site={a.site} />
                     </>
                   ) : (
                     <p className="text-[0.875rem] text-muted-foreground">The text is not written yet. It shows here as soon as the worker sends it.</p>

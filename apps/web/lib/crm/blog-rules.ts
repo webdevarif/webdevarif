@@ -202,11 +202,13 @@ export function progressOf(stages: { stage: string; state: string }[]): {
   after: { indexed: StageState | null; result14: StageState | null };
 } {
   const by = new Map(stages.map((s) => [s.stage, s.state as StageState]));
+  // Live means every step before it happened, even when only "live" was reported (articles older than the line).
+  const isLive = by.get("live") === "done";
   let done = 0;
-  for (const s of BAR_STAGES) if (by.get(s) === "done") done++;
+  for (const s of BAR_STAGES) if (isLive || by.get(s) === "done") done++;
   const failed = STAGES.find((s) => by.get(s) === "failed") ?? null;
   const running = STAGES.find((s) => by.get(s) === "running") ?? null;
-  const next = BAR_STAGES.find((s) => by.get(s) !== "done") ?? null;
+  const next = isLive ? "live" : (BAR_STAGES.find((s) => by.get(s) !== "done") ?? null);
   return {
     done,
     total: BAR_STAGES.length,

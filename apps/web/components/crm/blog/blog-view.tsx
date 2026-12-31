@@ -113,18 +113,21 @@ function ArticleLine({ a, ws, data, right, autoOpen }: { a: BlogArticle; ws: str
         <StageBar a={a} />
         <span className={cn("mt-1 block truncate text-[0.75rem]", a.progress.failed ? "text-[#b42318]" : "text-muted-foreground")}>{sub}</span>
       </span>
-      {right ? <span className="shrink-0 text-right">{right}</span> : null}
     </span>
   );
+  // An action (Approve) sits beside the row, never inside it: a button may not hold another button.
   return (
-    <li className="border-t border-[var(--crm-line)] first:border-t-0">
-      {tracked ? (
-        <ArticleButton workspace={ws} slug={a.slug} title={a.title} sub={sub} autoOpen={autoOpen} className="block w-full rounded-none transition-colors hover:bg-[#fafaf8] focus-visible:bg-[#fafaf8] focus-visible:outline-none">
-          {body}
-        </ArticleButton>
-      ) : (
-        body
-      )}
+    <li className="flex items-center border-t border-[var(--crm-line)] first:border-t-0">
+      <div className="min-w-0 flex-1">
+        {tracked ? (
+          <ArticleButton workspace={ws} slug={a.slug} title={a.title} sub={sub} autoOpen={autoOpen} className="block w-full rounded-none transition-colors hover:bg-[#fafaf8] focus-visible:bg-[#fafaf8] focus-visible:outline-none">
+            {body}
+          </ArticleButton>
+        ) : (
+          body
+        )}
+      </div>
+      {right ? <div className="shrink-0 pr-4 text-right">{right}</div> : null}
     </li>
   );
 }
@@ -132,7 +135,7 @@ function ArticleLine({ a, ws, data, right, autoOpen }: { a: BlogArticle; ws: str
 const n = (v: number | null | undefined) => (v === null || v === undefined ? "–" : v.toLocaleString("en-US"));
 
 function LiveRow({ a, ws, data, autoOpen }: { a: BlogArticle; ws: string; data: BlogData; autoOpen: boolean }) {
-  const url = a.feed?.url ?? a.topic?.url ?? `https://gofitment.com/blog/${a.slug}/`;
+  const url = a.feed?.url ?? a.topic?.url ?? `${data.site ?? ""}/blog/${a.slug}/`;
   const g = data.google.state === "ok" ? googleFor(data.google.value, url) : null;
   const logged = a.results[0] ?? null; // worker's last row, used only when our own Google read failed
   const indexed = a.results.find((r) => r.indexed !== null)?.indexed ?? null;
@@ -201,7 +204,9 @@ function LiveRow({ a, ws, data, autoOpen }: { a: BlogArticle; ws: string; data: 
       </td>
       <td className="px-2 py-2.5 text-center text-[0.8125rem]">{indexed === true ? <Chip tone="green">Yes</Chip> : indexed === false ? <Chip tone="rose">No</Chip> : <span className="text-[0.75rem] text-muted-foreground">not read</span>}</td>
       <td className="px-4 py-2.5 text-right">
-        {data.clicks.state !== "ok" ? (
+        {data.clicks.state === "absent" ? (
+          <span className="text-[0.75rem] text-muted-foreground">–</span>
+        ) : data.clicks.state === "failed" ? (
           <span className="text-[0.75rem] text-[#b42318]">could not read</span>
         ) : per.every((x) => x.v === undefined) ? (
           <span className="text-[0.75rem] text-muted-foreground">no buttons</span>
@@ -298,6 +303,21 @@ export function BlogView({ data, ws, open }: { data: BlogData; ws: string; open?
   const gDay = data.google.state === "ok" ? lastGoogleDay(data.google.value) : null;
   const anyRunning = working.some((a) => a.progress.running);
   const planText = plan.weekdays.length ? `${plan.perWeek} a week, ${plan.weekdays.map((d) => WD[d]).join(" and ")} ${plan.time}` : "No days set";
+
+  if (!plan.exists && !data.topics.length) {
+    return (
+      <section className="crm-card px-5 py-8 text-center" aria-label="Blog plan">
+        <h2 className="text-[1rem] font-semibold">No blog line yet</h2>
+        <p className="mx-auto mt-1 max-w-[46ch] text-[0.875rem] text-muted-foreground">
+          Set the days and the time. The worker then picks topics, writes, checks and publishes by itself, and every article shows up here.
+        </p>
+        <div className="mt-4 flex justify-center">
+          <EditPlan workspace={ws} label="Set up the plan" plan={{ weekdays: [], time: plan.time, mode: plan.mode, startsOn: null, timezone: plan.timezone }} />
+        </div>
+        {data.site ? null : <p className="mt-3 text-[0.75rem] text-muted-foreground">No site is connected yet: connect Search Console in Settings so live articles and Google numbers show here.</p>}
+      </section>
+    );
+  }
 
   return (
     <>

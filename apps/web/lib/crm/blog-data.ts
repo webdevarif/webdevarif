@@ -57,6 +57,8 @@ export type BlogData = {
   feed: Read<FeedArticle[]>;
   clicks: Read<ClickRow[]>;
   google: Read<GoogleRow[]>;
+  /** The workspace's site, or null when none is connected. */
+  site: string | null;
   now: string;
 };
 
@@ -71,9 +73,24 @@ async function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
   return v;
 }
 
-const SITE = "https://gofitment.com";
+/** The workspace's own site, from its Search Console property: sc-domain:x.com -> https://x.com, a URL prefix as it is. */
+export function siteOf(gsc: string | null | undefined): string | null {
+  if (!gsc) return null;
+  if (gsc.startsWith("sc-domain:")) return `https://${gsc.slice(10).replace(/\/+$/, "")}`;
+  const m = gsc.match(/^(https?:\/\/[^/]+)/i);
+  return m ? m[1]!.toLowerCase() : null;
+}
 
-async function readFeed(): Promise<Read<FeedArticle[]>> {
+/** Install clicks come from the GoFitment admin, so they belong to gofitment.com only. */
+const CLICKS_SITE = "https://gofitment.com";
+
+export async function siteFor(userId: string, workspaceId: string): Promise<string | null> {
+  const conn = (await listConnections(userId, { workspaceId })).find((c) => c.provider === "google");
+  return siteOf((conn?.config as { gsc?: string } | null)?.gsc);
+}
+
+async function readFeed(SITE: string | null): Promise<Read<FeedArticle[]>> {
+  if (!SITE) return { state: "absent", why: "No site is connected to this workspace (connect Search Console)." };
   const at = new Date().toISOString();
   try {
     const r = await fetch(`${SITE}/blog/feed.json`, { signal: AbortSignal.timeout(15_000), cache: "no-store" });
@@ -117,7 +134,8 @@ async function readFeed(): Promise<Read<FeedArticle[]>> {
   }
 }
 
-async function readClicks(): Promise<Read<ClickRow[]>> {
+async function readClicks(site: string | null): Promise<Read<ClickRow[]>> {
+  if (site !== CLICKS_SITE) return { state: "absent", why: "Install clicks are counted for gofitment.com only." };
   const at = new Date().toISOString();
   const r = await adminTool<{ code: string; humanClicks?: number; totalClicks?: number; lastClickedAt?: string | null; campaign?: string }[]>("campaign_links_list", {}, 20_000);
   if (!r.ok) return { state: "failed", error: r.error.includes("not connected") ? "GoFitment admin is not connected here." : "The GoFitment admin did not answer.", at };
@@ -155,6 +173,7 @@ async function readGoogle(userId: string, workspaceId: string): Promise<Read<Goo
 
 export async function loadBlog(scope: BlogScope, now = new Date()): Promise<BlogData> {
   const plan = planOf(await getBlogPlan(scope));
+  const site = await siteFor(scope.userId, scope.workspaceId);
   const topics = sortTopics(await listBlogTopics(scope));
   const ids = topics.map((t) => t.id);
   const [stages, contents, images, results, feed, clicks, google] = await Promise.all([
@@ -162,8 +181,8 @@ export async function loadBlog(scope: BlogScope, now = new Date()): Promise<Blog
     listBlogContents(ids),
     listBlogImages(ids),
     listBlogResults(ids),
-    cached("blog-feed", readFeed),
-    cached("blog-clicks", readClicks),
+    cached(`blog-feed:${site}`, () => readFeed(site)),
+    cached(`blog-clicks:${site}`, () => readClicks(site)),
     cached(`blog-gsc:${scope.workspaceId}`, () => readGoogle(scope.userId, scope.workspaceId)),
   ]);
 
@@ -217,6 +236,7 @@ export async function loadBlog(scope: BlogScope, now = new Date()): Promise<Blog
     feed,
     clicks,
     google,
+    site,
     now: now.toISOString(),
   };
 }

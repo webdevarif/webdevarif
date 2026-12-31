@@ -104,6 +104,7 @@ describe("progress, keywords, urls, google", () => {
     assert.deepEqual(pick(progressOf([...["topic", "research", "draft", "factcheck", "page", "review", "live"].map((s) => ({ stage: s, state: "done" })), { stage: "indexed", state: "running" }]), { done: 7, current: "indexed", after: { indexed: "running", result14: null } }), { done: 7, current: "indexed", after: { indexed: "running", result14: null } });
     assert.equal(progressOf([{ stage: "topic", state: "done" }, { stage: "draft", state: "failed" }]).failed, true);
     assert.equal(progressOf([]).current, "topic");
+    assert.deepEqual(pick(progressOf([{ stage: "live", state: "done" }]), { done: 7, current: "live", failed: false }), { done: 7, current: "live", failed: false });
   });
   it("marks whole keywords only, longest first", () => {
     const s = keywordSpans("Parts lookup by VIN: a VIN lookup, not vinyl.", ["parts lookup by vin", "VIN", "lookup"]);

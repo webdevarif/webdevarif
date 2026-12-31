@@ -52,7 +52,7 @@ const DAYS: [string, string][] = [
   ["sun", "Sun"],
 ];
 
-export function EditPlan({ workspace, plan }: { workspace: string; plan: { weekdays: string[]; time: string; mode: string; startsOn: string | null; timezone: string } }) {
+export function EditPlan({ workspace, plan, label = "Edit plan" }: { workspace: string; label?: string; plan: { weekdays: string[]; time: string; mode: string; startsOn: string | null; timezone: string } }) {
   const [open, setOpen] = useState(false);
   const [days, setDays] = useState<string[]>(plan.weekdays);
   const [time, setTime] = useState(plan.time);
@@ -61,8 +61,8 @@ export function EditPlan({ workspace, plan }: { workspace: string; plan: { weekd
   const { pending, run } = useRun();
   return (
     <>
-      <button type="button" className="crm-btn crm-btn-secondary crm-btn-sm" onClick={() => setOpen(true)}>
-        Edit plan
+      <button type="button" className={cn("crm-btn crm-btn-sm", label === "Edit plan" ? "crm-btn-secondary" : "crm-btn-primary")} onClick={() => setOpen(true)}>
+        {label}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-[440px]">

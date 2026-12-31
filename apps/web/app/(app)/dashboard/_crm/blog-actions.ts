@@ -6,6 +6,7 @@ import { getBlogContent, listBlogImages, listBlogResults, listBlogStages } from 
 
 import { requireUser } from "@/lib/auth/session";
 import { addOwnerTopic, approveTopic, blogWorkspace, moveTopic, readContent, setPlan, setTopic } from "@/lib/crm/blog";
+import { siteFor } from "@/lib/crm/blog-data";
 import { WEEKDAYS, type PlanShape, type Weekday } from "@/lib/crm/blog-rules";
 import { CrmError } from "@/lib/crm/service";
 
@@ -96,6 +97,8 @@ export type ArticleView = {
   published: string | null;
   updatedAt: string | null;
   url: string | null;
+  /** The workspace's site, for links to its own pages; null when none is connected. */
+  site: string | null;
   images: { id: string; role: string; scene: string; model: string; costUsd: number | null; width: number | null; height: number | null }[];
   stages: { stage: string; state: string; note: string | null; at: string }[];
   results: { day: string; impressions: number | null; clicks: number | null; position: number | null; indexed: boolean | null }[];
@@ -106,6 +109,7 @@ export async function blogArticleAction(workspace: string, slug: string): Promis
   try {
     const { scope } = await scoped(workspace);
     const r = await readContent(scope, slug);
+    const site = await siteFor(scope.userId, scope.workspaceId);
     if (!r) return { ok: false, message: "This article is not tracked by the blog line." };
     const c = r.content ?? (await getBlogContent(r.topic.id));
     const [stages, results, images] = await Promise.all([listBlogStages([r.topic.id]), listBlogResults([r.topic.id]), r.images.length ? Promise.resolve(r.images) : listBlogImages([r.topic.id])]);
@@ -123,6 +127,7 @@ export async function blogArticleAction(workspace: string, slug: string): Promis
         published: c?.published ?? null,
         updatedAt: c?.updatedAt.toISOString() ?? null,
         url: r.topic.url,
+        site,
         images: images.map((i) => ({ id: i.id, role: i.role, scene: i.scene, model: i.model, costUsd: i.costUsd, width: i.width, height: i.height })),
         stages: stages.map((s) => ({ stage: s.stage, state: s.state, note: s.note, at: s.updatedAt.toISOString() })),
         results: results.slice(0, 14).map((x) => ({ day: x.day, impressions: x.impressions, clicks: x.clicks, position: x.position, indexed: x.indexed })),
