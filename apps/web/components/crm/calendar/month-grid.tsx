@@ -50,6 +50,8 @@ const isPending = (it: WorkItemRow) => it.publishStatus === "scheduled" || it.pu
  * is still left. Past days are read-only; today and later open the plan menu.
  */
 export type GhostStep = { itemId: string; title: string; stepKey: string; label: string; owner: string; dueDate: string };
+/** A blog post on a day (from the blog line, not a work item): planned or live. */
+export type BlogMark = { day: string; slug: string; title: string; live: boolean };
 
 export function MonthGrid({
   ym,
@@ -64,6 +66,7 @@ export function MonthGrid({
   connectHref,
   progress,
   ghosts,
+  blogs,
 }: {
   ym: string;
   today: string;
@@ -80,8 +83,12 @@ export function MonthGrid({
   progress?: Map<string, { done: number; total: number }>;
   /** Open steps with a due day, shown as small ghost entries on that day. */
   ghosts?: GhostStep[];
+  /** Blog posts of the blog line, shown with a blog mark. */
+  blogs?: BlogMark[];
 }) {
   const { start } = monthRange(ym);
+  const blogsByDay = new Map<string, BlogMark[]>();
+  for (const b of blogs ?? []) blogsByDay.set(b.day, [...(blogsByDay.get(b.day) ?? []), b]);
   const ghostsByDay = new Map<string, GhostStep[]>();
   for (const g of ghosts ?? []) ghostsByDay.set(g.dueDate, [...(ghostsByDay.get(g.dueDate) ?? []), g]);
   const byDay = new Map<string, WorkItemRow[]>();
@@ -126,7 +133,7 @@ export function MonthGrid({
             !inMonth && "opacity-55",
             day === selected && "bg-[#fff6f0] ring-1 ring-inset ring-[#ffcfb6]",
           );
-          const content = <CellContent day={day} today={today} list={list} workspaceColor={workspaceColor} progress={progress} ghosts={ghostsByDay.get(day)} />;
+          const content = <CellContent day={day} today={today} list={list} workspaceColor={workspaceColor} progress={progress} ghosts={ghostsByDay.get(day)} blogs={blogsByDay.get(day)} />;
           return past ? (
             <Link key={day} href={hrefFor({ d: day })} scroll={false} className={cellClass} aria-label={`${day}, ${list.length} items`}>
               {content}
@@ -159,6 +166,7 @@ function CellContent({
   workspaceColor,
   progress,
   ghosts,
+  blogs,
 }: {
   day: string;
   today: string;
@@ -166,6 +174,7 @@ function CellContent({
   workspaceColor?: (workspaceId: string | null) => string;
   progress?: Map<string, { done: number; total: number }>;
   ghosts?: GhostStep[];
+  blogs?: BlogMark[];
 }) {
   const posts = list.filter(isPost);
   const tasks = list.filter((i) => !isPost(i));
@@ -211,6 +220,17 @@ function CellContent({
             <Chip key={t.id} item={t} today={today} dot={workspaceColor?.(t.workspaceId) ?? colorOf(null).solid} prog={progress?.get(t.id)} />
           ))}
           {tasks.length > 3 ? <span className="px-1.5 text-[0.6875rem] font-medium text-muted-foreground">+{tasks.length - 3} more</span> : null}
+        </span>
+      ) : null}
+
+      {blogs?.length ? (
+        <span className="flex flex-col gap-0.5">
+          {blogs.slice(0, 2).map((b) => (
+            <span key={b.slug} title={`${b.live ? "Blog live" : "Blog planned"}: ${b.title}`} className={cn("flex items-center gap-1 truncate rounded-[5px] px-1 py-px text-[0.625rem] font-medium leading-tight", b.live ? "bg-[#e9f8ef] text-[#15803d]" : "border border-dashed border-[#f6b893] text-[#c2410c]")}>
+              <span className="font-semibold">Blog</span>
+              <span className="truncate font-normal">{b.title}</span>
+            </span>
+          ))}
         </span>
       ) : null}
 

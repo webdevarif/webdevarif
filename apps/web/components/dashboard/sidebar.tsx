@@ -14,6 +14,7 @@ import {
   CheckIcon,
   CodeIcon,
   LogoutIcon,
+  FileEditIcon,
   FileTextIcon,
   GearIcon,
   InvoiceIcon,
@@ -87,6 +88,7 @@ function workspaceNav(ws: SidebarWorkspace): Leaf[] {
   const all: (Leaf & { tab: WorkspaceTab })[] = [
     { tab: "overview", href: base, label: "Overview", icon: BoardIcon, exact: true },
     { tab: "production", href: `${base}/production`, label: "Production", icon: VideoIcon },
+    { tab: "blog", href: `${base}/blog`, label: "Blog", icon: FileEditIcon },
     { tab: "calendar", href: `${base}/calendar`, label: "Calendar", icon: CalendarIcon },
     { tab: "outreach", href: `${base}/outreach`, label: "Outreach", icon: RocketIcon },
     { tab: "analytics", href: `${base}/analytics`, label: "Analytics", icon: AnalyticsIcon },

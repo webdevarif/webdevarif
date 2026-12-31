@@ -6,7 +6,7 @@ import type { ProviderId } from "./channels";
  * (a Shopify app can have its own YouTube, Pinterest and Instagram).
  */
 
-export type WorkspaceTab = "overview" | "production" | "calendar" | "outreach" | "analytics" | "roadmap";
+export type WorkspaceTab = "overview" | "production" | "blog" | "calendar" | "outreach" | "analytics" | "roadmap";
 
 type TypeDef = { label: string; blurb: string; suggest: ProviderId[]; tabs: WorkspaceTab[] };
 
@@ -16,15 +16,15 @@ export const WORKSPACE_TYPES = {
     label: "Shopify app",
     blurb: "App installs, MRR and churn, plus its own marketing channels",
     suggest: ["shopify_app", "youtube", "pinterest", "instagram", "facebook", "linkedin"],
-    tabs: ["overview", "production", "calendar", "outreach", "analytics", "roadmap"],
+    tabs: ["overview", "production", "blog", "calendar", "outreach", "analytics", "roadmap"],
   },
   saas: {
     label: "SaaS product",
     blurb: "A web product outside Shopify: signups, payments, roadmap and its marketing",
     suggest: ["website", "facebook", "youtube", "linkedin", "instagram"],
-    tabs: ["overview", "production", "calendar", "outreach", "analytics", "roadmap"],
+    tabs: ["overview", "production", "blog", "calendar", "outreach", "analytics", "roadmap"],
   },
-  website: { label: "Website", blurb: "Site analytics, content and posts", suggest: ["website", "facebook", "pinterest", "linkedin"], tabs: ["overview", "production", "calendar", "analytics", "roadmap"] },
+  website: { label: "Website", blurb: "Site analytics, content and posts", suggest: ["website", "facebook", "pinterest", "linkedin"], tabs: ["overview", "production", "blog", "calendar", "analytics", "roadmap"] },
   social: {
     label: "Social & affiliate",
     blurb: "Pinterest, Instagram and other accounts that earn from products or affiliate links",

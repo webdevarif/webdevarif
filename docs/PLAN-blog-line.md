@@ -103,6 +103,39 @@ Topics, status `next`, in this order, volume and difficulty absent:
 
 They get `ownerPosition` null and `priority` 40, 30, 20, 10, so Arif's own moves still win.
 
+## Added by Arif, 31 December 2026, 12:10 (built on staging the same day, Opus 5.5; corrected against the code)
+His words, summarised: show each blog post with a progress bar like the videos; a click opens a dialog with the post, what was
+made for it, which keywords it focuses on (highlighted) and its SEO state; a featured image, or several pictures, made with our
+image model. "Automatic, no approval needed, I only want to see it."
+
+At launch: the worker shows the line today as 4 `work_items` (kind `post`, channel `blog`, titles "Blog: ...", 5/12/19/26 Jan,
+ids in the worker's `crm-blog-items.json`). Drop those at the live release, together with the SEO session, and tell it to stop
+`blog_crm.py sync`, so nothing shows twice.
+
+As built (differences from the first draft of this section are marked "corrected"):
+1. **Progress bar.** One bar per article from `blog_stages`, the 7 steps Topic, Research, Writing, Fact check, Page, Review, Live
+   (corrected: "Writing" is the tool's stage `draft`; "Ready" is the status after `review: done`, not a step; `indexed` and
+   `result14` come after Live and show in the dialog, not on the bar). Running step pulses orange, failed step red with its note.
+   Line under it: "Ready since Thu 31 Dec, goes live Tue 5 Jan 10:00", "Research failed: <note>", or for a planned article
+   "Writing starts <the last Wednesday at least 5 days before>, goes live ...". Slots go to ready first, then writing, then the
+   topic list (`blog-rules.ts` `writingStarts`, `blog-data.ts`).
+2. **Dialog on click** (`components/crm/blog/article-dialog.tsx`), from the Blog tab and from the Calendar tab (corrected: the
+   calendar cell shows a "Blog" mark; the day's "Blog on this day" card links to `/blog?a=<slug>`, which opens the dialog).
+   Left: the article, main keyword orange, others blue. Right: how Google may show it, keyword table (in post, a month,
+   difficulty; null = "not read"), SEO checks pass/fail, pictures, links to our pages, questions, steps with notes. Markdown is
+   turned into React text (headings, lists, quotes, bold, code, links to http(s) or site paths only); a `<script>` in it shows as
+   text. No Approve button in `auto`; in `approve` a "Waiting for you" section has one. Phone: one column, facts first.
+3. **`blog_post_content`** as written; table `blog_contents` (topicId PK/FK). Last write wins.
+4. **`blog_image_generate`** `{workspace, slug, scene, role}` and **`blog_image_list`** `{workspace, slug}` (one-hour links to
+   `/api/crm/blog-image?id=..&exp=..&sig=..`, own HMAC label, so a film link never opens a picture). Corrected: model
+   `black-forest-labs/flux.2-pro` on OpenRouter's `/api/v1/images`, `aspect_ratio 16:9`, JPEG; it returns 1824x1024 at $0.045
+   (OpenRouter's `usage.cost`), not 1792x1024. The old `image_generate` path asks for `openai/dall-e-3`, which OpenRouter no
+   longer lists. Limits in the tool, checked before any money is spent: 4 per article, 20 per workspace month (Dhaka month).
+   Style added by the server. The worker must look at each picture: the first test cover had the letters "VIN" on a plate.
+5. Tests: `tests/blog-rules.test.ts` (18, pure). On staging over HTTP with real keys: 44 checks (scopes, read-only key,
+   other user, upsert twice, null numbers, stages, skipped, results, content, script as text). Limits with a fake model:
+   fifth picture refused, 21st in a month refused, last month not counted.
+
 ## Step 7: proof, then live on Arif's word
 Staging only: tsc, full suite, tool checks, screenshots at 1440 and 390 (empty, running, failed stage, failed Google read), console
 clean. Then ask Arif. Live order: live backup, migration proven on a restore of that dump, migration on live, `scripts/release.sh`,

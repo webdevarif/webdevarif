@@ -400,6 +400,13 @@
       "when": 1798612220979,
       "tag": "0056_video_vertical",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1798698214245,
+      "tag": "0057_blog_line",
+      "breakpoints": true
     }
   ]
 }

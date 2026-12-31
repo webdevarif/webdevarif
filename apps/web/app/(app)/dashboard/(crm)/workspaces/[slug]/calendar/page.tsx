@@ -1,9 +1,12 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { findWorkspace, listConnections, listOpenSteps, listWorkItems, listWorkspaces, stepCounts } from "@kit/database";
 
 import { DayPanel } from "@/components/crm/calendar/day-panel";
-import { MonthGrid, itemDay, monthOf, monthRange } from "@/components/crm/calendar/month-grid";
+import { MonthGrid, itemDay, monthOf, monthRange, type BlogMark } from "@/components/crm/calendar/month-grid";
+import { blogMarks } from "@/lib/crm/blog-marks";
+import { hasTab } from "@/lib/crm/workspace-types";
 import { PageShell } from "@/components/crm/ui";
 import { requireUser } from "@/lib/auth/session";
 import { PROVIDERS } from "@/lib/crm/channels";
@@ -35,6 +38,8 @@ export default async function WorkspaceCalendar({
     listConnections(user.id, { workspaceId: ws.id }),
     listWorkspaces(user.id),
   ]);
+  const blogs: BlogMark[] = hasTab(ws.type, "blog") ? await blogMarks({ userId: user.id, workspaceId: ws.id }, start, end) : [];
+  const dayBlogs = blogs.filter((b) => b.day === selected);
   const overdue = selected === t ? await listWorkItems(user.id, { workspaceId: ws.id, overdueBefore: t, limit: 30 }) : [];
   const progress = await stepCounts(user.id, [...items, ...overdue].map((i) => i.id));
   const dueSteps = (await listOpenSteps(user.id, { workspaceId: ws.id, to: end, withDueOnly: true })).filter((s) => s.dueDate);
@@ -75,6 +80,7 @@ export default async function WorkspaceCalendar({
           connectHref={`/dashboard/workspaces/${ws.slug}/settings#connections`}
           progress={progress}
           ghosts={ghosts}
+          blogs={blogs}
         />
         <DayPanel
           day={selected}
@@ -87,6 +93,21 @@ export default async function WorkspaceCalendar({
           steps={panelSteps}
         />
       </div>
+      {dayBlogs.length ? (
+        <section className="crm-card mt-3 p-0" aria-label="Blog on this day">
+          <h2 className="border-b border-[var(--crm-line)] px-4 py-3 text-[0.9375rem] font-semibold">Blog on this day</h2>
+          <ul>
+            {dayBlogs.map((b) => (
+              <li key={b.slug} className="border-t border-[var(--crm-line)] first:border-t-0">
+                <Link href={`/dashboard/workspaces/${ws.slug}/blog?a=${encodeURIComponent(b.slug)}`} className="flex items-center justify-between gap-3 px-4 py-2.5 text-[0.875rem] hover:bg-[#fafaf8]">
+                  <span className="min-w-0 truncate font-medium">{b.title}</span>
+                  <span className="shrink-0 text-[0.75rem] text-muted-foreground">{b.live ? "Live" : "Planned"} · open</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </PageShell>
   );
 }

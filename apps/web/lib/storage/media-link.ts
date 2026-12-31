@@ -25,3 +25,21 @@ export function verifyMediaLink(item: string, kind: string, exp: string | null, 
   const got = Buffer.from(sig);
   return want.length === got.length && timingSafeEqual(want, got);
 }
+
+/** Blog pictures: a one-hour read link for one picture id (its own label, so a film link never opens a picture). */
+const blogMac = (id: string, exp: number, s?: string) => createHmac("sha256", `blog-image:${secret(s)}`).update(`${id}.${exp}`).digest("base64url");
+
+export function signBlogImageLink(id: string, ttlSeconds = 3600, now = Date.now(), s?: string): { exp: number; sig: string } {
+  if (!secret(s)) throw new Error("Signing key is not set.");
+  const exp = Math.floor(now / 1000) + ttlSeconds;
+  return { exp, sig: blogMac(id, exp, s) };
+}
+
+export function verifyBlogImageLink(id: string, exp: string | null, sig: string | null, now = Date.now(), s?: string): boolean {
+  if (!secret(s) || !exp || !sig || !/^[0-9a-f-]{36}$/i.test(id)) return false;
+  const e = Number(exp);
+  if (!Number.isInteger(e) || e * 1000 < now || e * 1000 > now + 86_400_000) return false;
+  const want = Buffer.from(blogMac(id, e, s));
+  const got = Buffer.from(sig);
+  return want.length === got.length && timingSafeEqual(want, got);
+}

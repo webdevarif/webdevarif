@@ -19,6 +19,7 @@ import {
   workspacePatch,
 } from "@/lib/crm/schemas";
 import { ITEM_TEMPLATES, TEMPLATE_KEYS } from "@/lib/crm/item-templates";
+import { BLOG_TOOL_SCOPES, registerBlogTools } from "./blog";
 import { CHANNEL_TOOL_SCOPES, registerChannelTools } from "./channels";
 import { OUTREACH_TOOL_SCOPES, registerOutreachTools } from "./outreach";
 import { POST_TOOL_SCOPES, registerPostTools } from "./posts";
@@ -520,6 +521,7 @@ export function registerCrmTools(server: Pick<McpServer, "registerTool">, key: A
   registerOutreachTools(server, key);
   registerPostTools(server, key);
   registerChannelTools(server, key);
+  registerBlogTools(server, key);
 }
 
 export const CRM_TOOL_SCOPES: Record<string, string> = {
@@ -546,4 +548,5 @@ export const CRM_TOOL_SCOPES: Record<string, string> = {
   ...OUTREACH_TOOL_SCOPES,
   ...POST_TOOL_SCOPES,
   ...CHANNEL_TOOL_SCOPES,
+  ...BLOG_TOOL_SCOPES,
 };
