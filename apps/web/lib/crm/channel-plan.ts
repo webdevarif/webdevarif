@@ -224,6 +224,7 @@ export function planSummary(p: ChannelPlan, nicheLabel: (k: string | null) => st
       : p.profile?.phoneLabel
         ? `phone ${p.profile.phoneLabel}: no verification date`
         : "phone: not recorded",
+    p.profile?.notes ? `rules:\n${p.profile.notes}` : null,
     `competitors watched: ${p.profile?.competitors.map((c) => c.title).join(", ") || "none"} · open ideas: ${p.ideas.length}`,
     p.analytics.connected
       ? `YouTube Analytics: connected${p.analytics.syncedAt ? `, synced ${p.analytics.syncedAt.slice(0, 16)}` : ""}${p.analytics.lastError ? ` (last error: ${p.analytics.lastError})` : ""}`

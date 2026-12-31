@@ -374,6 +374,7 @@ export async function claimDuePosts(limit = 10): Promise<WorkItemRow[]> {
     WHERE id IN (
       SELECT id FROM ${workItems}
       WHERE publish_status = 'scheduled' AND scheduled_at <= now() AND connection_id IS NOT NULL
+        AND status <> 'dropped' -- a post the owner dropped never goes out, even when it still says scheduled
       ORDER BY scheduled_at
       LIMIT ${limit}
       FOR UPDATE SKIP LOCKED

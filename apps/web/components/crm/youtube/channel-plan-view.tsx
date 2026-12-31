@@ -108,6 +108,13 @@ export function ChannelPlanView({ plan, ytError }: { plan: ChannelPlan; ytError?
         </dl>
       </div>
 
+      {p?.notes ? (
+        <div className="border-t border-[var(--crm-line)] px-4 py-3">
+          <h3 className="text-[0.8125rem] font-semibold">Rules</h3>
+          <p className="mt-1 max-w-[75ch] whitespace-pre-line break-words text-[0.8125rem] leading-relaxed">{p.notes}</p>
+        </div>
+      ) : null}
+
       {plan.youtube ? (
         <div className="border-t border-[var(--crm-line)] px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
