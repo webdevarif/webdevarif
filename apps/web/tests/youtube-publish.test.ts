@@ -140,3 +140,16 @@ test("manual move: the owner's time wins over the day rule; only uploads within 
   assert.match(manualSlotProblem(taken, ["x"], D("2027-01-09T22:30:00+06:00"))!, /within an hour/);
   assert.equal(manualSlotProblem(taken, ["x", "b"], D("2027-01-09T22:30:00+06:00")), null); // swap partner ignored
 });
+
+test("a plan of 14 reels a week: two a day, 4 hours apart, never three", () => {
+  const plan = { reelsPerWeek: 14, longPerWeek: 0 };
+  const T = (s: string) => Date.parse(`2027-01-04T${s}:00+06:00`);
+  const eve = [{ id: "a", at: T("20:00"), reel: true, title: "A" }];
+  assert.equal(slotProblem(eve, "x", T("14:00"), true, plan), null);
+  assert.match(slotProblem(eve, "x", T("17:00"), true, plan)!, /less than 4 hours/);
+  const two = [...eve, { id: "b", at: T("14:00"), reel: true, title: "B" }];
+  assert.match(slotProblem(two, "x", T("08:00"), true, plan)!, /2 reels a day/);
+  assert.equal(slotProblem(two, "b", T("14:00"), true, plan), null); // its own slot
+  assert.match(slotProblem(eve, "x", T("14:00"), true, { reelsPerWeek: 7, longPerWeek: 0 })!, /one upload a day/);
+  assert.equal(dhakaIso(nextFreeSlot(eve, "x", true, T("09:00"), 20, 0, 60, plan)!), "2027-01-05T20:00:00+06:00");
+});

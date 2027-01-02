@@ -1,6 +1,7 @@
 /**
  * Publish-time rules for a channel, kept in code so agents running at the same
- * time cannot double-book a day: one YouTube upload a day, and at most the
+ * time cannot double-book a day: one YouTube upload a day (a plan of 8+ reels a
+ * week allows two reels a day, 15+ three, at least 4 hours apart), and at most the
  * channel plan's reels and long videos a week (lib/crm/cadence; defaults 3 + 1);
  * weeks run Monday to Sunday, Dhaka time.
  * Pure: the caller passes what is already on the calendar.
@@ -12,6 +13,7 @@ const TZ_MS = 6 * 3_600_000; // Asia/Dhaka, no DST
 export const REELS_PER_WEEK = 3;
 export const LONGS_PER_WEEK = 1;
 export const SLOT_MIN_LEAD_MS = 2 * 3_600_000;
+export const REEL_GAP_MS = 4 * 3_600_000;
 
 export const dhakaDay = (ms: number) => new Date(ms + TZ_MS).toISOString().slice(0, 10);
 export function dhakaWeek(ms: number): string {
@@ -31,8 +33,14 @@ export function slotProblem(taken: Slotted[], selfId: string, at: number, reel: 
   const day = dhakaDay(at);
   // One upload a day; a plan with more uploads than days (e.g. 7 reels + 1 long) lets a long video share a day with one reel.
   const shareDay = rules.reelsPerWeek + rules.longPerWeek > 7;
-  const same = others.find((t) => dhakaDay(t.at) === day && (!shareDay || t.reel === reel));
-  if (same) return `${day} already has ${shareDay ? `a ${reel ? "reel" : "long video"}` : "a video"} on this channel${same.title ? ` (${same.title.slice(0, 60)})` : ""}; ${shareDay ? "one of each a day" : "one upload a day"}.`;
+  const sameDay = others.filter((t) => dhakaDay(t.at) === day && (!shareDay || t.reel === reel));
+  const perDay = reel ? Math.max(1, Math.ceil(rules.reelsPerWeek / 7)) : 1;
+  if (perDay > 1 && sameDay.length < perDay) {
+    const near = others.find((t) => t.reel && Math.abs(t.at - at) < REEL_GAP_MS);
+    if (near) return `Another reel${near.title ? ` (${near.title.slice(0, 60)})` : ""} is less than 4 hours from that time.`;
+  }
+  const same = sameDay.length >= perDay ? sameDay[0] : undefined;
+  if (same) return `${day} already has ${shareDay ? `a ${reel ? "reel" : "long video"}` : "a video"} on this channel${same.title ? ` (${same.title.slice(0, 60)})` : ""}; ${shareDay ? perDay > 1 ? `${perDay} reels a day` : "one of each a day" : "one upload a day"}.`;
   const week = dhakaWeek(at);
   const n = others.filter((t) => t.reel === reel && dhakaWeek(t.at) === week).length;
   const cap = reel ? rules.reelsPerWeek : rules.longPerWeek;

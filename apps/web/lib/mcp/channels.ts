@@ -466,7 +466,7 @@ export function registerChannelTools(server: Pick<McpServer, "registerTool">, ke
     "youtube_next_slot",
     {
       title: "Next free publish time",
-      description: "The next free publish time for this video on its channel: 22:30 Dhaka, at least 2 hours ahead, one upload a day, at most 3 reels and 1 long video a week (Mon-Sun). Use this time for youtube_publish; publish and reschedule refuse a taken day.",
+      description: "The next free publish time for this video on its channel: 22:30 Dhaka, at least 2 hours ahead, one upload a day (two reels a day when the plan has 8 or more a week), within the plan's reels and long videos a week (Mon-Sun). Use this time for youtube_publish; publish and reschedule refuse a taken day.",
       inputSchema: nsS,
       annotations: { readOnlyHint: true },
     },
